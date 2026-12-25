@@ -5,7 +5,17 @@ import Foundation
 @main
 struct StoryBridge {
     @MainActor static func main() throws {
+        try checkMigration()
         let game = try Simulation()
+        let first = game.levels.count - game.chapters.count
+        guard game.chapters.count == 23, game.chapters.last?.title == "Home at last" else {
+            throw Failure("Incomplete campaign in the chapter picker.")
+        }
+        for chapter in game.chapters.indices {
+            let field = try game.load(first + chapter)
+            let frame = try game.step(0)
+            guard field.chapter == chapter, !frame.dogs.isEmpty else { throw Failure("Missing chapter or team.") }
+        }
         // Exercise all weather values at the real Swift decoding boundary.
         for (index, expected): (Int, Weather) in [(15, .storm), (16, .rain), (17, .clearing), (0, .clear)] {
             guard try game.load(index).weather == expected else {
@@ -23,7 +33,7 @@ struct StoryBridge {
 
         // These cues are optional fields. A renamed key can silently drop one
         // on the Swift side even when JavaScript sends a valid frame.
-        _ = try game.load(19)
+        _ = try game.load(first + 8)
         let friends = try game.step(0).dogs.filter { $0.state == "lost" }
         guard friends.count == 2 else { throw Failure("Missing heart targets.") }
         let duke = friends[0]
@@ -32,19 +42,44 @@ struct StoryBridge {
             throw Failure("Missing first rescuer for the dog switch.")
         }
 
-        _ = try game.load(20)
-        guard let gap = try game.step(0).gap else { throw Failure("Missing shield.") }
-        let held = try go(to: gap)
-        guard held.guard == "ace", let paw = held.guidePoint else {
+        _ = try game.load(first + 10)
+        guard let gap = try game.step(0).gaps.first else { throw Failure("Missing shield.") }
+        let held = try go(to: Point2(x: gap.x, y: gap.y))
+        guard held.gaps.first?.guard == "ace", let paw = held.guidePoint else {
             throw Failure("Missing guard or paw behind the ewe.")
         }
         try game.toggle("ace")
         try game.toggle("shep")
         let drive = try go(to: paw)
-        guard drive.guard == "ace", drive.guidePoint == nil else {
+        guard drive.gaps.first?.guard == "ace", drive.guidePoint == nil else {
             throw Failure("Expected only the guard marker while the ewe moves.")
         }
-        print("JavaScriptCore delivered both hearts, the rescuer, the guard and the paw.")
+        let ford = try game.load(first + 21)
+        guard !ford.water.isEmpty else { throw Failure("Missing floodwater.") }
+        _ = try game.load(first + 22)
+        let finale = try game.step(0)
+        guard finale.gaps.count == 3, finale.regrouping else { throw Failure("Missing final pasture cues.") }
+        print("JavaScriptCore decoded all 23 chapters, lost dogs, guards, strays and floodwater.")
+    }
+
+    static func checkMigration() throws {
+        let name = "Herdle-StoryBridge-" + UUID().uuidString
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set([0, 1, 2, 3, 4, 5, 6], forKey: "completedChapters")
+        defaults.set(6, forKey: "storyChapter")
+        defaults.set([0, 4], forKey: "finished")
+        CampaignProgress.migrate(in: defaults)
+        guard defaults.array(forKey: CampaignProgress.completions) as? [Int] == [0, 3, 4, 7, 9, 10],
+              defaults.integer(forKey: CampaignProgress.location) == 11,
+              defaults.array(forKey: "finished") as? [Int] == [0, 4] else {
+            throw Failure("Migration must preserve completed lessons and Classic progress.")
+        }
+        defaults.set(20, forKey: CampaignProgress.location)
+        CampaignProgress.migrate(in: defaults)
+        guard defaults.integer(forKey: CampaignProgress.location) == 20 else {
+            throw Failure("Reopening the app overwrote the saved chapter.")
+        }
     }
 
     private struct Failure: Error {

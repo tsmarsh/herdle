@@ -143,8 +143,8 @@ final class Pasture {
     let surface = Entity()
     private var terrain: Entity?
     private var rain: Rain?
-    private let hearts, checks: [ModelEntity]
-    private let shield, paw, gate: ModelEntity
+    private let hearts, checks, gates, shields: [ModelEntity]
+    private let paw, stray: ModelEntity
     private var herd: [String: Puppet] = [:]
     private var prototypes: [String: Parts] = [:]
 
@@ -170,7 +170,14 @@ final class Pasture {
             check.box(Float(i - 3) * 6, 6, z, 8, 4, 8, 0xfffdeb)
         }
         let tick = check.model("Dog in position")
-        checks = [tick, tick.clone(recursive: false)]
+        checks = [tick, tick.clone(recursive: false), tick.clone(recursive: false)]
+
+        var mark = Blocks()
+        mark.box(0, 0, 0, 18, 8, 17, 0x99501e)
+        mark.box(0, 0, 20, 18, 8, 34, 0x99501e)
+        mark.box(0, 5, 3, 12, 4, 11, 0xffda41)
+        mark.box(0, 5, 23, 12, 4, 28, 0xffda41)
+        stray = mark.model("Stray lamb")
 
         // Low, flat targets keep a gaze-directed pinch on the grass. The
         // blue shield and gold paw have distinct silhouettes as well as hues.
@@ -198,21 +205,24 @@ final class Pasture {
         badge.box(0, -23, 3, 96, 43, 1, 0x166fd4)
         badge.box(0, -5, 4, 10, 48, 1, 0xfffdeb)
         badge.box(0, -14, 4, 46, 10, 1, 0xfffdeb)
-        shield = badge.model("Guard the gap")
+        let shield = badge.model("Guard the gap")
+        shields = [shield, shield.clone(recursive: false), shield.clone(recursive: false)]
         var rails = Blocks()
         for side: Float in [-1, 1] {
-            let length: Float = side < 0 ? 195 : 180
-            for i in 0...3 {
-                let x = side * (80 + Float(i) * length / 3)
+            let length: Float = 92
+            for i in 0...2 {
+                let x = side * (60 + Float(i) * length / 2)
                 rails.box(x, 0, 0, 12, 12, 37, 0xa45d34)
                 rails.box(x, 0, 37, 14, 14, 4, 0xffcf80)
             }
             for z: Float in [8, 23] {
-                rails.box(side * (80 + length / 2), 0, z, length, 6, 7, 0xdc914e)
+                rails.box(side * (60 + length / 2), 0, z, length, 6, 7, 0xdc914e)
             }
         }
-        gate = rails.model("Open gate")
-        for cue in hearts + checks + [paw, shield, gate] {
+        let gate = rails.model("Open gate")
+        gates = [gate, gate.clone(recursive: false), gate.clone(recursive: false)]
+        let cues = hearts + checks + [paw, stray] + shields + gates
+        for cue in cues {
             cue.isEnabled = false
             root.addChild(cue)
         }
@@ -255,34 +265,40 @@ final class Pasture {
         rain?.advance(seconds)
     }
 
-    func update(_ frame: Frame, time: Double) {
+    func update(_ frame: Frame, time: Double, showPaw: Bool) {
         let lost = frame.dogs.filter { $0.state == "lost" }
         let height = (86 + 9 * sin(Float(time) * 4)) * unit
-        for i in hearts.indices {
+        // Search and herding are disjoint. Reuse the check marks for
+        // covered gaps and for dogs waiting with a rescued friend.
+        for i in checks.indices {
             let dog = lost.indices.contains(i) ? lost[i] : nil
-            let matched = dog?.matchedBy != nil
-            let guarding = i == 0 && frame.guard != nil && !frame.complete
-            hearts[i].isEnabled = dog != nil && !matched
-            checks[i].isEnabled = matched || guarding
-            if let dog {
-                let cue = matched ? checks[i] : hearts[i]
-                cue.position = position(dog.x, dog.y)
-                cue.position.y = height
-            } else if guarding, let gap = frame.gap {
-                checks[i].position = position(gap.x, gap.y)
-                checks[i].position.y = height
+            let gap = frame.gaps.indices.contains(i) ? frame.gaps[i] : nil
+            let posted = dog?.matchedBy != nil || gap?.guard != nil
+            checks[i].isEnabled = posted && !frame.complete
+            gates[i].isEnabled = gap != nil
+            shields[i].isEnabled = gap != nil && !posted && !frame.complete
+            if let gap {
+                let point = position(gap.x, gap.y)
+                gates[i].position = point
+                shields[i].position = point
+                checks[i].position = point + V3(0, height, 0)
+            }
+            if hearts.indices.contains(i) {
+                hearts[i].isEnabled = dog != nil && !posted
+                if let dog {
+                    let cue = posted ? checks[i] : hearts[i]
+                    cue.position = position(dog.x, dog.y) + V3(0, height, 0)
+                }
             }
         }
-        paw.isEnabled = frame.guidePoint != nil && !frame.complete
-        if let point = frame.guidePoint {
+        stray.isEnabled = frame.regrouping && !frame.complete
+        if stray.isEnabled, let sheep = frame.sheep.dropFirst().first {
+            stray.position = position(sheep.x, sheep.y) + V3(0, height, 0)
+        }
+        paw.isEnabled = showPaw && frame.guidePoint != nil && !frame.complete
+        if let point = frame.guidePoint, paw.isEnabled {
             paw.position = position(point.x, point.y)
             paw.scale = V3(repeating: 1 + 0.07 * sin(Float(time) * 4))
-        }
-        gate.isEnabled = frame.gap != nil
-        shield.isEnabled = gate.isEnabled && frame.guard == nil && !frame.complete
-        if let gap = frame.gap {
-            gate.position = position(gap.x, gap.y)
-            shield.position = gate.position
         }
         for dog in frame.dogs { pose(dog, kind: dog.id, time: Float(time)) }
         for sheep in frame.sheep { pose(sheep, kind: "sheep", time: Float(time)) }
@@ -351,10 +367,13 @@ private extension Blocks {
         for i in 0..<300 {
             let x = random() * 1170, y = random() * 870
             if x + 26 > p.x && x < p.x + p.width && y + 26 > p.y && y < p.y + p.height { continue }
-            if chapter == 2 && y < 130 { continue }
+            if chapter == 4 && y < 130 { continue }
+            if field.water.contains(where: {
+                x + 28 > $0.x && x < $0.x + $0.width && y + 28 > $0.y && y < $0.y + $0.height
+            }) { continue }
             // Keep flowers and tall grass outside the changing paw targets.
-            if (chapter == 3 || chapter == 5) && i < 96 && x > 175 && x < 855 && y > 65 && y < 725 { continue }
-            if chapter == 6 && x > p.x && y < p.y { continue }
+            if chapter >= 0 && i < 96 && x > 175 && x < 855 && y > 65 && y < 725 { continue }
+            if chapter == 22 && x > p.x && y < p.y { continue }
             if field.cliffs.contains(where: {
                 abs(x - $0.x) < $0.width / 2 + 25 && abs(y - $0.y) < $0.height / 2 + 25
             }) { continue }
@@ -390,7 +409,22 @@ private extension Blocks {
         }
         for rock in field.obstacles {
             let x = rock.x, y = rock.y, r = rock.radius
-            if chapter == 1 {
+            if chapter == 2 {
+                box(x, y, 0, 1.55 * r, 1.9 * r, 39, 0x416f33)
+                box(x, y, 39, 1.48 * r, 1.8 * r, 27, 0x559232)
+                box(x + 2, y, 66, 1.18 * r, 1.6 * r, 9, 0x86c54e)
+                box(x - r / 3, y + r / 4, 75, 19, 13, 4, 0xbada50)
+                continue
+            }
+            if chapter == 6 {
+                box(x, y, 0, 1.45 * r, 1.95 * r, 34, 0x818683)
+                for side: Float in [-1, 1] {
+                    box(x, y + side * r * 0.46, 34, r * 1.4, r * 0.87, 19, side < 0 ? 0xc4c8b8 : 0xb7baa7)
+                }
+                box(x - r * 0.4, y, 53, 26, 25, 4, 0x86a844)
+                continue
+            }
+            if chapter == 3 {
                 box(x, y, 0, 1.7 * r, 1.6 * r, 5, 0x6b8f3b)
                 box(x, y, 5, 1.5 * r, 1.4 * r, 2, 0x97bc53)
                 tree(x, y, 2)
@@ -407,14 +441,13 @@ private extension Blocks {
         for edge in field.cliffs { cliff(edge) }
         let center = p.x + p.width / 2
         let row = p.y + p.height / 2
-        if wet {
-            if chapter != 1 {
-                puddle(307, 164, 136)
-                puddle(687, 758, 108)
-            }
+        for water in field.water { flood(water) }
+        if wet && field.water.isEmpty {
+            puddle(307, 164, 136)
+            puddle(687, 758, 108)
             puddle(164, 756, 80)
             if chapter == 0 { brokenTree(438, 85) }
-            if chapter != 1 { brokenTree(273, 813) }
+            if chapter != 2 { brokenTree(273, 813) }
         }
         switch chapter {
         case 0:
@@ -422,20 +455,55 @@ private extension Blocks {
             puddle(615, 459, 129)
             brokenTree(911, 647)
         case 1:
-            break // The orchard rows are the obstacles above.
-        case 2:
-            brook()
-            fence(p)
-        case 4:
-            haystack(655, 797)
-        case 6:
-            cottage(center, p.y)
+            puddle(570, 357, 144)
+            brokenTree(703, 783)
+        case 2, 3, 16:
+            break // The hedge, apple rows or flooded brook define the search.
+        case 8, 9:
+            haystack(chapter == 9 ? 1085 : 655, 797)
         default:
-            if chapter == 3 {
+            if chapter == 4 { brook() }
+            if chapter == 7 {
                 brokenTree(410, 114)
                 puddle(325, 803, 119)
             }
-            fence(p)
+            if (12...15).contains(chapter) || chapter == 20 {
+                let buttercup = chapter < 14 ? 0xffdb2c : 0xff94ae
+                for i in 0..<42 {
+                    let x = 100 + random() * 630
+                    let y = i % 2 == 0 ? 26 + random() * 92 : 782 + random() * 94
+                    flower(x, y, buttercup)
+                    flower(x + 17, y + 13, 0xfffcda)
+                }
+            }
+            if chapter == 22 { cottage(center + 45, 246) }
+            fence(p, openRight: chapter == 5)
+        }
+    }
+
+    // Water blocks movement to its exact rectangular edge. A sharp wet bank
+    // and whitecaps distinguish deep water from the small, shallow puddles.
+    mutating func flood(_ water: FieldRect) {
+        let x = water.x + water.width / 2
+        let y = water.y + water.height / 2
+        box(x, y, 0, water.width, water.height, 2, 0x755336)
+        box(x, y, 2, water.width - 10, water.height - 9, 1, 0x85e3ed)
+        box(x, y, 3, water.width - 25, water.height - 18, 1, 0x2087ba)
+        box(x, y, 4, water.width - 54, water.height - 28, 1, 0x16659c)
+        for i in 0..<Int(water.height / 32) {
+            let u = (Float(i * 13 % 19) / 19 - 0.5) * (water.width - 72)
+            let v = water.y + 18 + Float(i) * 32
+            box(x + u, v, 5, 34, 6, 1, i % 3 == 0 ? 0xe8ffff : 0x5cbdda)
+            box(x + u + 18, v + 6, 5, 11, 5, 1, 0x68d3e2)
+        }
+        for side: Float in [-1, 1] {
+            let u = x + side * (water.width / 2 + 4)
+            for step in 0..<4 {
+                let v = water.y + 66 + Float(step) * (water.height - 106) / 4
+                box(u, v, 0, 6, 7, 28, 0x4a8739)
+                box(u, v, 28, 7, 7, 14, 0xbf6b28)
+                box(u + 8, v + 6, 0, 6, 7, 21, 0x86ab36)
+            }
         }
     }
 
@@ -532,7 +600,7 @@ private extension Blocks {
         box(x, y - 2, 3, 43, 6, 71, 0x1f7365)
         box(x, y + 1, 47, 24, 6, 18, 0xffd85e)
         box(x + 14, y + 3, 30, 6, 5, 6, 0xffbb3c)
-        // The welcome mat and garden follow the simulation's home rectangle.
+        // The welcome mat faces the last pen.
         box(x, y + 27, 0, 112, 49, 3, terra)
         box(x, y + 27, 3, 105, 41, 1, 0xf7b34f)
         for side: Float in [-1, 1] {
@@ -600,9 +668,9 @@ private extension Blocks {
         }
     }
 
-    mutating func fence(_ p: FieldRect) {
+    mutating func fence(_ p: FieldRect, openRight: Bool) {
         let x = p.x + p.width / 2, y = p.y + p.height / 2
-        let far = p.x + p.width
+        let far = openRight ? p.x : p.x + p.width
         box(x, y, 0, p.width, p.height, 1, 0x498f46)
         box(x, y, 1, p.width - 12, p.height - 12, 0.7, 0x86db63)
         for i in 0..<35 {
@@ -612,7 +680,7 @@ private extension Blocks {
                 13, 4, 0.3, i % 2 == 0 ? 0x69bb55 : 0xc4ed6d)
         }
         // Keep the open side clear. A blue trough sits against the far rail.
-        let trough = far - 32
+        let trough = far + (openRight ? 32 : -32)
         box(trough, y, 1.8, 52, 106, 12, 0x864c30)
         box(trough, y, 13.8, 52, 106, 5, 0xffcf80)
         box(trough, y, 18.8, 44, 98, 1, 0x158ace)
@@ -648,7 +716,7 @@ private extension Blocks {
         box(far, p.y, 101, 10, 10, 9, 0xffcf80)
         for i in 0..<5 {
             let n = Float(i)
-            box(far + 7.5 + n * 9, p.y, 68 + n * 3, 9, 4, 30 - n * 6, i == 1 ? 0xfffbee : 0xf65037)
+            box(far + (openRight ? -1 : 1) * (7.5 + n * 9), p.y, 68 + n * 3, 9, 4, 30 - n * 6, i == 1 ? 0xfffbee : 0xf65037)
         }
     }
 }

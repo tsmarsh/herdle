@@ -27,20 +27,51 @@ enum Weather: String, Codable {
     case storm, rain, clearing, clear
 }
 
+struct Chapter: Decodable {
+    let name, lesson, title, passage, action, hint: String
+}
+
+struct Gap: Codable, Equatable {
+    let x, y: Float
+    let `guard`: String?
+}
+
 struct Field: Codable, Equatable {
     let weather: Weather
     let chapter: Int
     let pen: FieldRect
     let obstacles: [Rock]
-    let cliffs: [FieldRect]
+    let cliffs, water: [FieldRect]
 }
 
 struct Frame: Codable, Equatable {
     let dogs, sheep: [Animal]
     let penned, fallen: Int
     let complete: Bool
-    let guidePoint, gap: Point2?
-    let `guard`: String?
+    let guidePoint: Point2?
+    let gaps: [Gap]
+    let feedback: String
+    let regrouping: Bool
+}
+
+// Preserve the original save, including the retired homecoming. Only
+// transfer checkmarks for skills the player has already demonstrated.
+enum CampaignProgress {
+    static let location = "campaignChapter"
+    static let completions = "completedCampaignChapters"
+
+    static func migrate(in defaults: UserDefaults) {
+        let lessons = [0, 3, 4, 7, 9, 10]
+        if defaults.object(forKey: completions) == nil {
+            let prior = defaults.array(forKey: "completedChapters") as? [Int] ?? []
+            defaults.set(prior.filter { lessons.indices.contains($0) }.map { lessons[$0] }, forKey: completions)
+        }
+        if defaults.object(forKey: location) == nil {
+            let selected = defaults.integer(forKey: "storyChapter")
+            let routes = lessons + [11]
+            defaults.set(routes.indices.contains(selected) ? routes[selected] : 0, forKey: location)
+        }
+    }
 }
 
 @MainActor
@@ -54,6 +85,7 @@ final class Simulation {
     private let game: JSValue
     private let decoder = JSONDecoder()
     private(set) var levels: [String] = []
+    private(set) var chapters: [Chapter] = []
 
     init() throws {
         guard let url = Bundle.main.url(forResource: "Simulation", withExtension: "js"),
@@ -69,6 +101,10 @@ final class Simulation {
         }
         game = api
         levels = try read("levels", [])
+        chapters = try read("passages", [])
+        guard !chapters.isEmpty, levels.suffix(chapters.count).elementsEqual(chapters.map(\.name)) else {
+            throw Failure(reason: "The chapters don’t match the pasture list.")
+        }
     }
 
     func load(_ index: Int) throws -> Field { try read("load", [index]) }
