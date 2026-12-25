@@ -53,6 +53,7 @@ export class Camera {
 }
 export default class Renderer extends Camera {
     canvas;
+    showGuide = true;
     ctx;
     meadow = new Meadow();
     ratio = 1;
@@ -89,10 +90,12 @@ export default class Renderer extends Camera {
                 y >= p.y - 83 * this.scale - hit && y <= p.y + hit)
                 return dog.pos;
         }
-        for (const point of [journey.guidePoint, journey.guarded ? undefined : journey.gap]) {
-            if (point && this.worldToScreen(point).dist(new Vector(x, y)) <= hit)
-                return point;
-        }
+        const tap = new Vector(x, y);
+        const guide = this.showGuide && journey.guidePoint;
+        if (guide && this.worldToScreen(guide).dist(tap) <= hit)
+            return guide;
+        const guards = journey.guards;
+        return journey.gaps.find((point, i) => !guards[i] && this.worldToScreen(point).dist(tap) <= hit);
     }
     dogAt(dogs, x, y) {
         const tap = new Vector(x, y);
@@ -140,10 +143,10 @@ export default class Renderer extends Camera {
         const ctx = this.ctx;
         const p = project(point);
         ctx.save();
-        ctx.translate(p.x, p.y - (symbol === 'check' ? 83 : 0));
+        ctx.translate(p.x, p.y - (symbol === 'check' || symbol === 'stray' ? 83 : 0));
         const unit = Math.max(4.5, 1.7 / this.scale);
         ctx.scale(unit, unit);
-        const base = symbol === 'paw' ? '#ffcf45' : symbol === 'shield' ? '#276ab6' : '#247551';
+        const base = { paw: '#ffcf45', shield: '#276ab6', check: '#247551', stray: '#bf5227' }[symbol];
         for (const [color, offset, radius] of [['#26473499', .85, 7.4], ['#fffce0', 0, 7.4], [base, 0, 6.35]]) {
             ctx.fillStyle = color;
             ctx.beginPath();
@@ -159,6 +162,10 @@ export default class Renderer extends Camera {
             }
             ctx.fillRect(-2, -.65, 4, 4);
             ctx.fillRect(-3, .7, 6, 2.9);
+        }
+        else if (symbol === 'stray') {
+            ctx.fillRect(-1.2, -4.5, 2.4, 5.2);
+            ctx.fillRect(-1.2, 2, 2.4, 2.4);
         }
         else if (symbol === 'shield') {
             ctx.fillRect(-3.6, -3.4, 7.2, 4.9);
@@ -179,7 +186,7 @@ export default class Renderer extends Camera {
         }
         ctx.restore();
     }
-    draw(dogs, sheep, obstacles, pen, cliffs, time, chapter = -1, journey) {
+    draw(dogs, sheep, obstacles, pen, cliffs, time, chapter = -1, journey, complete = false) {
         const ctx = this.ctx;
         ctx.resetTransform();
         ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -221,30 +228,35 @@ export default class Renderer extends Camera {
                     this.ring(to, 15, dog.color);
                 } });
         }
-        const guide = journey?.guidePoint;
-        const gap = journey?.gap;
-        if (guide && !isRaining(weather))
-            actors.push({ depth: -1, draw: () => this.badge(guide, 'paw') });
-        if (gap && !journey?.guarded)
-            actors.push({ depth: -1, draw: () => this.badge(gap, 'shield') });
-        this.meadow.draw(ctx, this.width, this.height, pen, obstacles, cliffs, actors, chapter, skyTime);
+        const gaps = journey?.gaps ?? [];
+        this.meadow.draw(ctx, this.width, this.height, pen, obstacles, cliffs, actors, chapter, skyTime, gaps);
         if (isRaining(weather)) {
             ctx.save();
             ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
             rain(ctx, weather, skyTime, w, h);
             ctx.restore();
+        }
+        // Paint the clues last. A moving cloud or hedge should never hide the next decision.
+        if (journey && !complete) {
+            const guide = this.showGuide && journey.guidePoint;
             if (guide)
                 this.badge(guide, 'paw');
-        }
-        if (journey) {
+            if (journey.regrouping)
+                this.badge(sheep[1].pos, 'stray');
             for (const friend of journey.lostDogs) {
                 if (journey.rescuer(friend))
                     this.badge(friend.pos, 'check');
                 else
                     this.heart(friend, time);
             }
-            if (journey.guard)
-                this.badge(journey.guard.pos, 'check');
+            const guards = journey.guards;
+            gaps.forEach((gap, i) => {
+                const guard = guards[i];
+                if (guard)
+                    this.badge(guard.pos, 'check');
+                else
+                    this.badge(gap, 'shield');
+            });
         }
         if (this.aim)
             this.ring(project(this.aim), 20, '#fff');

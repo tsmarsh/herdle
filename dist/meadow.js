@@ -1,4 +1,4 @@
-import { weatherForChapter } from './story.js';
+import { lessons, weatherForChapter } from './story.js';
 import { isRaining, splashes } from './weather.js';
 const turf = ['#a4d958', '#75b73e', '#559734'];
 const bark = ['#e1a159', '#a45d34', '#73412c'];
@@ -198,6 +198,34 @@ function brook(c) {
         c.fillRect(555, 50 + i * 18, 90, 17);
     }
 }
+// The deep blue part follows the impassable bank exactly. Stepped shallows,
+// whitecaps and broken reeds separate floodwater from rain puddles.
+function flood(c, x, y, w, h) {
+    c.save();
+    c.translate(x, y);
+    c.fillStyle = '#78895a';
+    c.fillRect(-7, 0, w + 14, h + 7);
+    c.fillStyle = '#5fd0cd';
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = '#318eb7';
+    c.fillRect(8, 0, w - 16, h - 8);
+    for (let j = 0; j < h - 25; j += 24) {
+        const left = 22 + Math.floor(2 + 2 * Math.sin(j / 48)) * 8;
+        const right = 20 + Math.floor(2 + 2 * Math.cos(j / 48)) * 8;
+        c.fillStyle = '#27769f';
+        c.fillRect(left, j, w - left - right, 24);
+        const foam = left + (j * 37) % (w - left - right - 24);
+        c.fillStyle = j % 5 < 2 ? '#c3f8ed' : '#64c7db';
+        c.fillRect(foam, j + 6, 23, 4);
+        c.fillRect(foam + 12, j + 10, 16, 3);
+        if (j % 120 === 24) {
+            c.fillStyle = '#66803b';
+            c.fillRect(-16, j + 6, 18, 5);
+            c.fillRect(w - 3, j + 23, 14, 6);
+        }
+    }
+    c.restore();
+}
 function bridgeRail(c) {
     box(c, -3, -72, 22, 6, 144, 7, rail);
     for (const y of [-72, 72]) {
@@ -254,7 +282,19 @@ export class Meadow {
     ground;
     puddles = [];
     scenery = [];
-    draw(ctx, width, height, pen, obstacles, cliffs, actors, chapter = -1, time = 0) {
+    // Each open stretch follows its own guard post as the flock turns.
+    brokenFence = sprite(321, 155, -159, -96, c => {
+        for (const start of [-147, 51]) {
+            for (let i = 0; i <= 2; i++) {
+                c.save();
+                const x = start + i * 48;
+                c.translate(horizontal(x, 0), depth(x, 0) * .72);
+                fence(c, i < 2 ? 48 : 0, 0);
+                c.restore();
+            }
+        }
+    });
+    draw(ctx, width, height, pen, obstacles, cliffs, actors, chapter = -1, time = 0, gaps = []) {
         const weather = weatherForChapter(chapter);
         if (pen !== this.pen || chapter !== this.chapter) {
             this.chapter = chapter;
@@ -269,12 +309,19 @@ export class Meadow {
         if (isRaining(weather))
             onGround(ctx, () => splashes(ctx, weather, time, width, height, this.puddles));
         const scene = this.scenery.concat(actors);
+        for (const { x, y } of gaps) {
+            scene.push({ depth: depth(x, y), draw: () => this.brokenFence(ctx, x, y) });
+        }
         scene.sort((a, b) => a.depth - b.depth);
         for (const item of scene)
             item.draw();
     }
     paint(c, ctx, w, h, pen, obstacles, cliffs) {
         const chapter = this.chapter, storm = isRaining(weatherForChapter(chapter));
+        const level = chapter + 1;
+        const lesson = lessons[chapter];
+        const water = lesson?.water ?? [];
+        const farmhouse = level === lessons.length;
         let seed = 2137 + Math.max(0, chapter) * 53;
         const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
         const place = (x, y, model) => this.scenery.push({ depth: depth(x, y), draw: () => model(ctx, x, y) });
@@ -284,9 +331,11 @@ export class Meadow {
         ];
         for (let i = 0; i < 180; i++) {
             const x = random() * (w - 35), y = random() * (h - 35);
-            if (chapter === 2 && y < 130)
+            if (level === 5 && y < 130)
                 continue;
-            if (chapter === 6 && x > pen.x && y < pen.y + pen.height)
+            if (water.some(pool => x > pool.x - 16 && x < pool.x + pool.width + 8 && y < pool.y + pool.height + 6))
+                continue;
+            if (farmhouse && x > pen.x && y < pen.y + pen.height)
                 continue;
             if (storm && i < 96) {
                 const color = ['#df954a', '#f5c244', '#7a9e35'][i % 3];
@@ -294,7 +343,7 @@ export class Meadow {
                 if (i % 3 === 0)
                     box(c, x + 10, y + 6, 0, 9, 6, 1, bark);
             }
-            else if (i < 32) {
+            else if (i < (level === 15 || level === 16 || level === 21 ? 75 : 32)) {
                 const petals = flowers[i % flowers.length];
                 flower(c, x, y, petals);
                 flower(c, x + 18, y + 8, petals);
@@ -332,7 +381,23 @@ export class Meadow {
             }
             for (const { pos: { x, y }, radius: r } of obstacles) {
                 shadow(c, x + r * .3, y + r * .08, 2.15 * r, 1.7 * r);
-                if (chapter === 1) {
+                if (level === 3 || level === 7) {
+                    place(x, y, sprite(3.5 * r, 3.5 * r, -1.75 * r, -2.2 * r, b => {
+                        if (level === 3) {
+                            box(b, -r, -r, 0, r * 2, r * 2, 47, moss);
+                            box(b, -r + 8, -r + 8, 47, r * 2 - 16, r * 2 - 16, 17, leaf);
+                            box(b, -r + 8, r - 16, 35, 19, 15, 9, lime);
+                        }
+                        else {
+                            const granite = ['#c9cbbb', '#929a98', '#6e7778'];
+                            box(b, -r, -r, 0, r * 2, r * 2, 23, granite);
+                            for (const offset of [-r, 0])
+                                box(b, offset, -r, 23, r - 2, r * 2, 20, granite);
+                            box(b, -r + 4, -r + 6, 43, r * 2 - 10, r * 2 - 12, 5, turf);
+                        }
+                    }));
+                }
+                else if (level === 4) {
                     // Each raised bed marks the footprint Ace must go around.
                     place(x, y, sprite(190, 206, -95, -141, b => {
                         box(b, -r + 6, -r + 6, 0, 2 * r - 12, 2 * r - 12, 9, bark);
@@ -364,52 +429,43 @@ export class Meadow {
             }
             for (const [x, y, size] of this.puddles)
                 puddle(c, x, y, size);
-            if (chapter === 0 || chapter === 3) {
+            for (const pool of water)
+                flood(c, pool.x, pool.y, pool.width, pool.height);
+            if (level === 1 || level === 2 || level === 8) {
                 const log = sprite(250, 150, -46, -52, fallenTree);
                 const logs = storm ? [[438, 85], [273, 813]] : [[410, 114]];
-                if (chapter === 0)
+                if (level === 1)
                     logs.push([911, 647]);
                 for (const [x, y] of logs) {
                     shadow(c, x + 95, y + 6, 210, 45);
                     place(x, y, log);
                 }
             }
-            if (chapter === 0 || chapter === 4) {
-                const u = chapter === 0 ? pen.center.x + 60 : 655;
-                const v = chapter === 0 ? pen.center.y - 119 : 797;
+            if ([1, 10, 12, 13].includes(level)) {
+                const u = level === 1 ? pen.center.x + 60 : level === 10 ? 1085 : 655;
+                const v = level === 1 ? pen.center.y - 119 : level === 10 ? 797 : 122;
                 shadow(c, u + 25, v, 180, 80);
                 place(u, v, sprite(208, 176, -104, -118, haystack));
             }
-            if (chapter === 5) {
-                shadow(c, 590, 133, 104, 76);
-                place(560, 125, trees[2]);
-                // Leave the guard's post open between the broken rails.
-                for (const [start, end] of [[375, 570], [730, 910]]) {
-                    const step = (end - start) / 3;
-                    for (let i = 0; i <= 3; i++) {
-                        place(start + i * step, 235, sprite(96, 85, -14, -48, b => fence(b, i === 3 ? 0 : step, 0)));
-                    }
-                }
-            }
-            if (chapter === 2) {
+            if (level === 5) {
                 brook(c);
                 const handrail = sprite(96, 170, -48, -96, bridgeRail);
                 for (const x of [555, 645])
                     place(x, 58, handrail);
             }
-            if (chapter === 3)
+            if (level === 8)
                 puddle(c, 325, 803, 119);
-            if (chapter === 6) {
-                const x = pen.center.x, y = pen.y;
+            if (farmhouse) {
+                const x = pen.center.x + 45, y = pen.y - 154;
                 shadow(c, x + 38, y - 66, 274, 181);
                 place(x, y, sprite(346, 345, -150, -270, cottage));
                 for (const side of [-1, 1]) {
                     for (let i = 0; i < 5; i++) {
-                        place(x + 132 * side, y + 26 + i * 40, sprite(32, 32, -16, -20, b => flower(b, 0, 0, i % 2 ? milk : apple)));
+                        place(x + side * (56 + i * 18), y + 35, sprite(32, 32, -16, -20, b => flower(b, 0, 0, i % 2 ? milk : apple)));
                     }
                 }
             }
-            if (chapter === 0 || chapter === 1 || chapter === 4 || chapter === 6)
+            if (lesson?.friends?.length)
                 return;
             const { x, y, width, height } = pen;
             c.fillStyle = '#498f46';
@@ -420,7 +476,9 @@ export class Meadow {
                 c.fillStyle = i % 2 ? '#69bb55' : '#c4ed6d';
                 c.fillRect(x + random() * (width - 16), y + random() * (height - 8), 14, 5);
             }
-            place(x + width - 32, pen.center.y, sprite(106, 124, -53, -70, trough));
+            const mirrored = chapter >= 0 && pen.center.x < w / 2;
+            const back = mirrored ? x : x + width;
+            place(back + (mirrored ? 32 : -32), pen.center.y, sprite(106, 124, -53, -70, trough));
             const horizontalRail = sprite(104, 88, -14, -48, brush => fence(brush, width / 4, 0));
             const verticalRail = sprite(64, 114, -39, -48, brush => fence(brush, 0, height / 4));
             for (let i = 0; i < 4; i++) {
@@ -430,11 +488,11 @@ export class Meadow {
                     c.fillRect(u, edge, width / 4, 9);
                     place(u, edge, horizontalRail);
                 }
-                c.fillRect(x + width, v, 13, height / 4);
-                place(x + width, v, verticalRail);
+                c.fillRect(back, v, 13, height / 4);
+                place(back, v, verticalRail);
             }
-            place(x + width, y + height, sprite(32, 60, -16, -44, b => fence(b, 0, 0)));
-            place(x + width, y, sprite(72, 108, -12, -90, flag));
+            place(back, y + height, sprite(32, 60, -16, -44, b => fence(b, 0, 0)));
+            place(back, y, sprite(72, 108, -12, -90, flag));
         });
     }
 }

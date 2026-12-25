@@ -3,8 +3,10 @@
 import { Dog } from './entities.js';
 import { LEVELS } from './levels.js';
 import { chapters, weatherForChapter } from './story.js';
+import { passages as story } from './passages.js';
 import { createSession } from './session.js';
 let session;
+export function passages() { return JSON.stringify(story); }
 export function levels() {
     return JSON.stringify(LEVELS.map(level => level.name).concat(chapters));
 }
@@ -13,7 +15,7 @@ export function load(index) {
     const { chapter, field } = session;
     const { pen, obstacles, cliffs = [] } = field;
     return JSON.stringify({
-        chapter, weather: weatherForChapter(chapter),
+        chapter, weather: weatherForChapter(chapter), water: field.water ?? [],
         pen: { x: pen.x, y: pen.y, width: pen.width, height: pen.height },
         obstacles: obstacles.map(({ pos, radius }) => ({ ...pos, radius })),
         cliffs: cliffs.map(({ pos, width, height }) => ({ ...pos, width, height }))
@@ -44,9 +46,11 @@ export function step(seconds) {
     const score = session.step(seconds);
     const toPose = (animal, i) => pose(animal, i, score.complete);
     const { dogs, sheep, journey } = session;
+    const guards = journey?.guards;
     return JSON.stringify({
         dogs: dogs.map(toPose), sheep: sheep.map(toPose), ...score,
-        guidePoint: journey?.guidePoint, gap: journey?.gap,
-        guard: journey?.guard?.id, guarded: journey?.guarded ?? false
+        guidePoint: journey?.guidePoint, feedback: journey?.feedback ?? '',
+        regrouping: journey?.regrouping ?? false,
+        gaps: journey?.gaps.map((gap, i) => ({ ...gap, guard: guards?.[i]?.id })) ?? []
     });
 }
