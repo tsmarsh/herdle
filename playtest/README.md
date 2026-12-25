@@ -51,3 +51,7 @@ node --test tests/player.test.mjs tests/playtest.test.mjs tests/report.test.mjs
 The player can keep 12 recent tactic outcomes. It stores the tactic, whether obstacles were present and the outcome, without coordinates. A pen entry earns one point. Otherwise the player takes the net decrease in distance to a point inside the gate, divides it by 300, subtracts 0.55 and limits the result to the range −1 to 0.5. A result on the same terrain type counts fully and one on a different terrain type counts 40%. This reward guides the bot. It does not estimate a person's enjoyment.
 
 The initial relative preferences for chase, behind, circle and detour are 4, 3, 2 and 1. Detour is available only when there are obstacles or floodwater. On 15% of openings the player favours unfamiliar tactics instead. It can reconsider after five seconds of little movement or nine seconds without gaining 25 units. It can also try something new out of curiosity while making progress. These are hand-set assumptions. A bot can prefer an inefficient technique because it previously led to a win.
+
+## All 23 chapters
+
+The [campaign speedrun experiment](speedrun.md) starts with known routes, tries quicker turns and fewer commands, then checks whether the gains survive small aiming errors. Run it separately to compare practiced play across the whole story.
