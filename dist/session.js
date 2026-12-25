@@ -21,8 +21,8 @@ export function createSession(chapter, config = DEFAULT_CONFIG) {
     const teamSize = lesson.team;
     const dogs = active.map(({ id, name, key, color, personality }, i) => {
         // Stagger the pack so the front dogs leave the back row visible at tabletop height.
-        const x = teamSize === 1 ? width * .15 : (i % 2 === 0 ? 210 : 125);
-        const y = field.pen.x < 100 ? 745 : height / 2 + (i - (teamSize - 1) / 2) * 120;
+        const x = lesson.dogStart?.x ?? (teamSize === 1 ? width * .15 : (i % 2 === 0 ? 210 : 125));
+        const y = lesson.dogStart?.y ?? height / 2 + (i - (teamSize - 1) / 2) * 120;
         const dog = new Dog(id, name, key, color, x, y, personality);
         dog.selected = i === 0;
         return dog;
@@ -37,10 +37,7 @@ export function createSession(chapter, config = DEFAULT_CONFIG) {
         for (const dog of dogs) {
             if (!dog.selected || journey.lostDogs.includes(dog))
                 continue;
-            const target = journey.destination(dog, point);
-            if (dog.destination && dog.destination.dist(target) > 22)
-                dog.destination = null;
-            dog.setDestination(target.x, target.y);
+            journey.order(dog, point);
             if (dog.destination)
                 sent.push(dog);
         }

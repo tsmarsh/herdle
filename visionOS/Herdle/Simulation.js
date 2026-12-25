@@ -426,15 +426,18 @@ var Herdle = (() => {
       trail: [at(400, 155), at(635, 710)]
     },
     // One sheep, an opposite-facing pen, a corner and a switchback.
-    { team: 1, drive: [at(475, 450), at(955, 450)] },
-    { team: 1, drive: [at(620, 490), at(245, 490)] },
+    { team: 1, reactOnApproach: true, dogStart: at(235, 450), drive: [at(475, 450), at(955, 450)] },
+    { team: 1, reactOnApproach: true, dogStart: at(520, 700), drive: [at(620, 490), at(245, 490)] },
     {
       team: 1,
+      reactOnApproach: true,
+      dogStart: at(185, 315),
       obstacles: row(594, [138, 268, 398], 72),
       drive: [at(410, 275), at(410, 610), at(955, 610)]
     },
     {
       team: 1,
+      reactOnApproach: true,
       obstacles: row(555, [405, 535, 665], 76),
       drive: [at(365, 530), at(365, 228), at(770, 228), at(770, 540), at(955, 540)]
     },
@@ -533,6 +536,7 @@ var Herdle = (() => {
       __publicField(this, "waypoint", 0);
       __publicField(this, "chase", 0);
       __publicField(this, "escape");
+      __publicField(this, "approach", null);
       this.lesson = lesson;
       this.dogs = dogs;
       this.sheep = sheep;
@@ -571,14 +575,18 @@ var Herdle = (() => {
     get arrived() {
       return this.lostDogs.filter((friend) => this.rescuer(friend)).length;
     }
-    destination(_dog, point) {
+    order(dog, point) {
       this.feedback = "";
       if (this.lostDogs.length > 1) {
         const friend = this.lostDogs.find((d) => d.pos.dist(point) < 70);
         if (friend)
-          return at(friend.pos.x - 68, friend.pos.y);
+          point = at(friend.pos.x - 68, friend.pos.y);
       }
-      return point;
+      if (dog.destination && dog.destination.dist(point) > 22)
+        dog.destination = null;
+      dog.setDestination(point.x, point.y);
+      if (this.lesson.reactOnApproach)
+        this.approach = dog.destination;
     }
     // At a fixed 60 Hz even the fastest dog travels less than its radius per tick.
     // Roll back the last stride rather than letting a blocked order slide along the bank.
@@ -636,12 +644,17 @@ var Herdle = (() => {
       }
       if (sheep.state === SheepState.GRAZING) {
         const toward = target.sub(sheep.pos).normalize();
-        const nudges = this.dogs.filter((dog) => {
-          if (guards.includes(dog) || dog.destination)
-            return false;
-          const away = sheep.pos.sub(dog.pos);
+        const behind = (point) => {
+          const away = sheep.pos.sub(point);
           const distance = away.mag();
           return distance > 0 && distance <= Math.min(sheep.warnRadius, 170) && away.x * toward.x + away.y * toward.y >= distance * 0.5;
+        };
+        const nudges = this.dogs.filter((dog) => {
+          if (guards.includes(dog))
+            return false;
+          if (!this.lesson.reactOnApproach)
+            return !dog.destination && behind(dog.pos);
+          return this.approach && behind(this.approach) && (behind(dog.pos) || !dog.destination);
         });
         if (!nudges.length) {
           this.escape = void 0;
@@ -662,9 +675,10 @@ var Herdle = (() => {
           return false;
         }
         this.feedback = "";
+        this.approach = null;
         sheep.state = SheepState.FLOCKING;
       }
-      const reached = this.walk(sheep, target, dt);
+      const reached = this.walk(sheep, target, dt, this.lesson.reactOnApproach ? 180 : 132);
       if (this.sheep.length === 2 && !this.regrouping) {
         const follower = this.sheep[1];
         follower.state = SheepState.FLOCKING;
@@ -737,8 +751,8 @@ var Herdle = (() => {
     const active = lesson.timid ? config.dogs.filter((d) => d.id === "shep" || d.id === "fido") : config.dogs.slice(0, lesson.team + (lesson.friends?.length ?? 0));
     const teamSize = lesson.team;
     const dogs = active.map(({ id, name, key, color, personality }, i) => {
-      const x = teamSize === 1 ? width * 0.15 : i % 2 === 0 ? 210 : 125;
-      const y = field.pen.x < 100 ? 745 : height / 2 + (i - (teamSize - 1) / 2) * 120;
+      const x = lesson.dogStart?.x ?? (teamSize === 1 ? width * 0.15 : i % 2 === 0 ? 210 : 125);
+      const y = lesson.dogStart?.y ?? height / 2 + (i - (teamSize - 1) / 2) * 120;
       const dog = new Dog(id, name, key, color, x, y, personality);
       dog.selected = i === 0;
       return dog;
@@ -753,10 +767,7 @@ var Herdle = (() => {
       for (const dog of dogs) {
         if (!dog.selected || journey.lostDogs.includes(dog))
           continue;
-        const target = journey.destination(dog, point);
-        if (dog.destination && dog.destination.dist(target) > 22)
-          dog.destination = null;
-        dog.setDestination(target.x, target.y);
+        journey.order(dog, point);
         if (dog.destination)
           sent.push(dog);
       }
