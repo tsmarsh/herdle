@@ -1,0 +1,251 @@
+const turf = ['#a4d958', '#75b73e', '#559734'];
+const bark = ['#e1a159', '#a45d34', '#73412c'];
+const rail = ['#ffe1a1', '#dc914e', '#985436'];
+const pine = ['#80c854', '#389655', '#216e51'];
+const lime = ['#bfdf4b', '#7fb939', '#489432'];
+const leaf = ['#9dda49', '#58ad38', '#308749'];
+const moss = ['#75bd3b', '#488e37', '#286e3a'];
+function depth(x, y) { return .342 * x + .94 * y; }
+function horizontal(x, y) { return .94 * x - .342 * y; }
+// Work in the local coordinates of each visible plane of an orthographic cuboid.
+function box(c, x, y, z, w, d, h, [top, front, side]) {
+    const u = horizontal(x, y), v = depth(x, y) * .72 - (z + h) * .694;
+    c.save();
+    c.translate(u, v);
+    c.save();
+    c.transform(.94, .342 * .72, 0, .694, -.342 * d, .94 * .72 * d);
+    c.fillStyle = front;
+    c.fillRect(0, -.45, w + .4, h + .45);
+    c.restore();
+    c.save();
+    c.transform(-.342, .94 * .72, 0, .694, .94 * w, .342 * .72 * w);
+    c.fillStyle = side;
+    c.fillRect(0, -.45, d, h + .45);
+    c.restore();
+    c.transform(.94, .342 * .72, -.342, .94 * .72, 0, 0);
+    c.fillStyle = top;
+    c.fillRect(0, 0, w + .25, d + .25);
+    c.restore();
+}
+function onGround(c, paint) {
+    c.save();
+    c.transform(.94, .342 * .72, -.342, .94 * .72, 0, 0);
+    paint();
+    c.restore();
+}
+// Rasterize once at high resolution. Keep tall objects separate for depth sorting.
+function sprite(w, h, left, top, paint) {
+    const image = document.createElement('canvas');
+    image.width = Math.ceil(w * 1.5);
+    image.height = Math.ceil(h * 1.5);
+    const c = image.getContext('2d');
+    c.scale(1.5, 1.5);
+    c.translate(-left, -top);
+    paint(c);
+    return (ctx, x, y) => ctx.drawImage(image, horizontal(x, y) + left, depth(x, y) * .72 + top, image.width / 1.5, image.height / 1.5);
+}
+function tree(c, fir, light) {
+    box(c, -10, -10, 0, 20, 20, 65, bark);
+    box(c, -14, -12, 0, 27, 24, 8, bark);
+    if (fir) {
+        for (let i = 0; i < 4; i++) {
+            const r = 44 - i * 10;
+            box(c, -r, -r, 37 + i * 23, 2 * r, 2 * r, 24, i === 3 ? leaf : pine);
+        }
+    }
+    else {
+        const crown = light ? lime : leaf;
+        box(c, -39, -39, 40, 78, 78, 51, light ? leaf : moss);
+        box(c, -51, -26, 52, 96, 54, 42, crown);
+        box(c, -29, -46, 56, 59, 91, 44, crown);
+        box(c, -30, -31, 92, 61, 61, 24, crown);
+        box(c, -22, -25, 116, 34, 32, 9, light ? lime : leaf);
+        box(c, 17, 18, 51, 28, 21, 23, light ? leaf : lime);
+        if (!light) {
+            const apple = ['#ffad5a', '#ff6450', '#ce3836'];
+            box(c, -19, 43, 74, 10, 10, 10, apple);
+            box(c, 40, 2, 86, 10, 10, 10, apple);
+            box(c, 8, 43, 59, 10, 10, 10, apple);
+        }
+    }
+}
+function boulder(c, r, warm) {
+    const stone = warm ? ['#c3c4a7', '#91958b', '#626d72'] : ['#bcc5bb', '#899196', '#636978'];
+    box(c, -.8 * r, -.75 * r, 0, 1.55 * r, 1.49 * r, .72 * r, stone);
+    box(c, -.54 * r, -.55 * r, .71 * r, 1.05 * r, r, .28 * r, stone);
+    box(c, .37 * r, .11 * r, 0, .58 * r, .54 * r, .42 * r, stone);
+    box(c, -.5 * r, .66 * r, 0, .51 * r, .3 * r, .24 * r, stone);
+    if (warm)
+        box(c, -.55 * r, -.56 * r, .99 * r, .6 * r, .44 * r, .08 * r, turf);
+}
+function pasture(c, width, height, random) {
+    const w = width + 48, h = height + 48;
+    box(c, -24, -24, -75, w, h, 62, ['#a25e40', '#b46f43', '#854931']);
+    // Break up the two exposed walls with soil strata, pebbles and sod.
+    for (const front of [true, false]) {
+        const length = front ? w : h;
+        for (let i = 0; i < length; i += 32) {
+            const run = Math.min(32, length - i);
+            const slice = (z, size, hue, span = run, offset = 0) => box(c, front ? i - 24 + offset : w - 25, front ? h - 25 : i - 24 + offset, z, front ? span : 2, front ? 2 : span, size, [hue, hue, hue]);
+            slice(-75, 8 + Math.floor(random() * 3) * 5, front ? '#945032' : '#693e31');
+            slice(-42, 28, front ? '#c7804b' : '#995c37');
+            if (random() < .7)
+                slice(-54 + random() * 19, 7, front ? '#e79b5d' : '#b47146', Math.min(11, run), 2);
+            slice(-27 - Math.floor(random() * 3) * 5, 22, front ? '#538d31' : '#357737');
+            slice(-20 - Math.floor(random() * 3) * 5, 17, front ? '#75b33a' : '#4b9131');
+        }
+    }
+    box(c, -24, -24, -15, w, h, 15, turf);
+    onGround(c, () => {
+        const greens = ['#93cc51', '#99d152', '#9fd454', '#a4d958', '#a9dc59', '#b0df5c', '#b6e260'];
+        for (let x = -24; x < width + 24; x += 36) {
+            for (let y = -24; y < height + 24; y += 36) {
+                const wave = Math.sin(x / 90 + y / 71) + Math.cos(y / 82 - x / 145);
+                c.fillStyle = greens[Math.round(3 + wave + random() * 2 - 1)];
+                c.fillRect(x, y, Math.min(36.6, width + 24 - x), Math.min(36.6, height + 24 - y));
+            }
+        }
+        for (let i = 0; i < 630; i++) {
+            const x = random() * width, y = random() * height;
+            c.fillStyle = random() < .5 ? '#89bf46' : '#c6e96b';
+            c.fillRect(x, y, 5 + random() * 10, 4);
+            if (random() < .35)
+                c.fillRect(x + 7, y + 6, 6, 4);
+        }
+    });
+}
+function flower(c, x, y, petal) {
+    box(c, x, y, 0, 3, 3, 11, moss);
+    box(c, x - 4, y - 4, 10, 10, 10, 4, petal);
+    box(c, x - 1, y - 1, 14, 4, 4, 2, ['#ffcc31', '#ffa31e', '#ff822b']);
+}
+function shadow(c, x, y, w, d) {
+    c.fillStyle = '#30683540';
+    c.beginPath();
+    c.rect(x - w * .5, y - d * .35, w, d * .7);
+    c.rect(x - w * .35, y - d * .5, w * .7, d);
+    c.fill();
+}
+function fence(c, w, h) {
+    for (const z of [8, 23])
+        box(c, -3, -3, z, w + 6, h + 6, 7, rail);
+    box(c, -6, -6, 0, 12, 12, 37, bark);
+    box(c, -7, -7, 35, 14, 14, 4, rail);
+}
+function flag(c) {
+    box(c, -3, -3, 0, 6, 6, 101, bark);
+    box(c, -5, -5, 101, 10, 10, 9, rail);
+    const red = ['#ff9261', '#f65037', '#bc322f'];
+    const cream = ['#fff9d9', '#ffedb7', '#ffdcab'];
+    for (let i = 0; i < 5; i++) {
+        box(c, 3 + i * 9, -2, 68 + i * 3, 9, 4, 30 - i * 6, i === 1 ? cream : red);
+    }
+}
+export class Meadow {
+    pen;
+    ground;
+    scenery = [];
+    draw(ctx, width, height, pen, obstacles, cliffs, actors) {
+        if (pen !== this.pen) {
+            this.pen = pen;
+            this.scenery = [];
+            this.ground = sprite(.94 * width + .342 * height + 224, depth(width, height) * .72 + 250, -.342 * height - 112, -150, c => this.paint(c, ctx, width, height, pen, obstacles, cliffs));
+        }
+        this.ground(ctx, 0, 0);
+        const scene = this.scenery.concat(actors);
+        scene.sort((a, b) => a.depth - b.depth);
+        for (const item of scene)
+            item.draw();
+    }
+    paint(c, ctx, w, h, pen, obstacles, cliffs) {
+        let seed = 2137;
+        const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+        const place = (x, y, model) => this.scenery.push({ depth: depth(x, y), draw: () => model(ctx, x, y) });
+        pasture(c, w, h, random);
+        const flowers = [
+            ['#ffffec', '#fff6da', '#ffe4ab'], ['#ffdb43', '#ffb523', '#ff8c29'], ['#ff9a80', '#ff6653', '#db3d4d']
+        ];
+        for (let i = 0; i < 180; i++) {
+            const x = random() * (w - 35), y = random() * (h - 35);
+            if (i < 32) {
+                const petals = flowers[i % flowers.length];
+                flower(c, x, y, petals);
+                flower(c, x + 18, y + 8, petals);
+                if (i % 2)
+                    flower(c, x + 7, y + 23, flowers[0]);
+            }
+            else {
+                box(c, x, y, 0, 4, 4, 9, turf);
+                box(c, x + 6, y, 0, 4, 4, 5, turf);
+            }
+        }
+        const trees = [0, 1, 2].map(i => sprite(150, 200, -75, -150, brush => tree(brush, i === 0, i === 1)));
+        const shrubs = [lime, leaf, pine].map(color => sprite(92, 84, -46, -58, brush => {
+            box(brush, -24, -14, 0, 39, 33, 28, color);
+            box(brush, -16, -10, 28, 23, 21, 10, color);
+            box(brush, 9, 1, 0, 22, 22, 18, leaf);
+        }));
+        onGround(c, () => {
+            c.beginPath();
+            c.rect(-24, -24, w + 48, h + 48);
+            c.clip();
+            for (const [u, v, type] of [[.016, .043, 2], [.085, .012, 0], [.31, .008, 1], [.71, .015, 0],
+                [.79, .006, 2], [.98, .05, 1], [.99, .28, 0], [.003, .66, 1], [.013, .8, 0]]) {
+                const x = w * u, y = h * v;
+                shadow(c, x + 39, y + 7, 105, 82);
+                shadow(c, x + 5, y + 2, 43, 36);
+                place(x, y, trees[type]);
+            }
+            for (const [u, v] of [[.12, .03], [.26, 0], [.34, .04], [.66, .01], [.845, .02], [.96, .095],
+                [.997, .34], [.995, .61], [.007, .195], [0, .235], [0, .735], [.045, .832], [.115, .987],
+                [.15, .998], [.44, .999], [.685, .99], [.712, .999]]) {
+                const x = w * u, y = h * v;
+                shadow(c, x + 9, y + 2, 64, 44);
+                place(x, y, shrubs[Math.floor(random() * 3)]);
+            }
+            for (const { pos: { x, y }, radius: r } of obstacles) {
+                shadow(c, x + r * .3, y + r * .08, 2.15 * r, 1.7 * r);
+                place(x, y, sprite(3 * r, 3 * r, -1.5 * r, -2 * r, b => boulder(b, r, random() < .4)));
+            }
+            // Mark the exact lethal rectangles with a dark chasm and a warning stripe.
+            for (const { pos, width, height } of cliffs) {
+                c.save();
+                c.translate(pos.x, pos.y);
+                if (height > width)
+                    c.rotate(Math.PI / 2);
+                const length = Math.max(width, height), size = Math.min(width, height);
+                c.fillStyle = '#4b3645';
+                c.fillRect(-length / 2, -size / 2, length, size);
+                c.fillStyle = '#a85a39';
+                c.fillRect(-length / 2, -size / 2, length, size * .36);
+                c.fillStyle = '#ffbb3c';
+                for (let i = 0; i < length; i += 24)
+                    c.fillRect(i - length / 2, -size / 2 - 4, Math.min(13, length - i), 5);
+                c.restore();
+            }
+            const { x, y, width, height } = pen;
+            c.fillStyle = '#efbf62';
+            c.fillRect(x, y, width, height);
+            c.fillStyle = '#ffdf80';
+            c.fillRect(x + 6, y + 6, width - 12, height - 12);
+            for (let i = 0; i < 65; i++) {
+                c.fillStyle = i % 2 ? '#efc666' : '#fff09d';
+                c.fillRect(x + random() * (width - 16), y + random() * (height - 8), 14, 5);
+            }
+            const horizontalRail = sprite(92, 80, -14, -48, brush => fence(brush, width / 4, 0));
+            const verticalRail = sprite(54, 92, -36, -48, brush => fence(brush, 0, height / 4));
+            for (let i = 0; i < 4; i++) {
+                const u = x + i * width / 4, v = y + i * height / 4;
+                for (const edge of [y, y + height]) {
+                    c.fillStyle = '#aa6a333f';
+                    c.fillRect(u, edge, width / 4, 9);
+                    place(u, edge, horizontalRail);
+                }
+                c.fillRect(x + width, v, 13, height / 4);
+                place(x + width, v, verticalRail);
+            }
+            place(x + width, y + height, sprite(32, 60, -16, -44, b => fence(b, 0, 0)));
+            place(x + width, y, sprite(72, 108, -12, -90, flag));
+        });
+    }
+}
