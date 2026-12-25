@@ -57,6 +57,50 @@ test('the orchard blocks a straight run, but the two turns lead Ace to Shep', ()
     assert.equal(send(game, shep.pos).complete, true);
 });
 
+test('the first solo sheep move as soon as Ace reaches the right side, before he brakes', () => {
+    const settings = structuredClone(DEFAULT_CONFIG);
+    settings.dogs[0].personality.distractibility = 0;
+    for (const [n, deadline] of [[5, .5], [6, 1.2], [7, 1], [8, 1]]) {
+        const game = lesson(n, settings);
+        const [ace] = game.dogs;
+        const [sheep] = game.sheep;
+        const start = sheep.pos;
+        const paw = game.journey.guidePoint;
+        const toward = start.sub(paw).normalize();
+        game.move(paw.x, paw.y);
+        for (let frame = 0; frame < deadline * 60; frame++) {
+            game.step(1/60);
+            const away = start.sub(ace.pos);
+            const behind = away.x * toward.x + away.y * toward.y >= away.mag() * .5;
+            if (behind && away.mag() <= sheep.warnRadius) break;
+            assert.deepEqual(sheep.pos, start, 'wait until Ace is in position');
+        }
+        assert.ok(ace.destination, 'Ace is still heading towards the paw');
+        assert.equal(sheep.state, 'flocking', chapters[n - 1]);
+        assert.ok(sheep.pos.dist(start) > 0);
+        assert.equal(game.journey.guidePoint, undefined);
+    }
+    const game = lesson(5, settings);
+    const paw = game.journey.guidePoint;
+    game.move(paw.x, paw.y);
+    assert.equal(wait(game, 3.25).penned, 1, 'the lamb trots straight home');
+});
+
+test('cancelling just outside the pressure zone keeps the lamb grazing as Ace coasts in', () => {
+    const game = lesson(5);
+    const [ace] = game.dogs;
+    const [sheep] = game.sheep;
+    const paw = game.journey.guidePoint;
+    game.move(paw.x, paw.y);
+    wait(game, .4);
+    assert.ok(ace.pos.dist(sheep.pos) > sheep.warnRadius);
+    game.move(paw.x, paw.y);
+    wait(game, 1);
+    assert.ok(ace.pos.dist(sheep.pos) < sheep.warnRadius);
+    assert.equal(sheep.state, 'grazing');
+    assert.equal(send(game, paw).penned, 1);
+});
+
 test('the ewe needs a position behind her, with room for an off-centre approach', () => {
     const game = lesson(5);
     const [ewe] = game.sheep;

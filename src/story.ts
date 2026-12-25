@@ -7,6 +7,8 @@ export interface Water { x: number; y: number; width: number; height: number }
 
 interface Lesson {
     team: number;
+    dogStart?: Vector;
+    reactOnApproach?: boolean;
     weather?: Weather;
     friends?: Vector[];
     // Shep runs on each time Ace catches up.
@@ -48,14 +50,14 @@ export const lessons: Lesson[] = [
         trail: [at(400, 155), at(635, 710)]
     },
     // One sheep, an opposite-facing pen, a corner and a switchback.
-    { team: 1, drive: [at(475, 450), at(955, 450)] },
-    { team: 1, drive: [at(620, 490), at(245, 490)] },
+    { team: 1, reactOnApproach: true, dogStart: at(235, 450), drive: [at(475, 450), at(955, 450)] },
+    { team: 1, reactOnApproach: true, dogStart: at(520, 700), drive: [at(620, 490), at(245, 490)] },
     {
-        team: 1, obstacles: row(594, [138, 268, 398], 72),
+        team: 1, reactOnApproach: true, dogStart: at(185, 315), obstacles: row(594, [138, 268, 398], 72),
         drive: [at(410, 275), at(410, 610), at(955, 610)]
     },
     {
-        team: 1, obstacles: row(555, [405, 535, 665], 76),
+        team: 1, reactOnApproach: true, obstacles: row(555, [405, 535, 665], 76),
         drive: [at(365, 530), at(365, 228), at(770, 228), at(770, 540), at(955, 540)]
     },
     // Learn to split up, then leave one dog on watch.
@@ -133,6 +135,7 @@ export class Journey {
     private waypoint = 0;
     private chase = 0;
     private escape?: Vector[];
+    private approach: Vector | null = null;
 
     constructor(private lesson: Lesson, private dogs: Dog[], private sheep: Sheep[]) {
         this.lostDogs = dogs.slice(lesson.team);
@@ -175,13 +178,16 @@ export class Journey {
         return this.lostDogs.filter(friend => this.rescuer(friend)).length;
     }
 
-    destination(_dog: Dog, point: Vector): Vector {
+    order(dog: Dog, point: Vector) {
         this.feedback = '';
         if (this.lostDogs.length > 1) {
             const friend = this.lostDogs.find(d => d.pos.dist(point) < 70);
-            if (friend) return at(friend.pos.x - 68, friend.pos.y);
+            if (friend) point = at(friend.pos.x - 68, friend.pos.y);
         }
-        return point;
+        if (dog.destination && dog.destination.dist(point) > 22) dog.destination = null;
+        dog.setDestination(point.x, point.y);
+        // Remember Ace's intended position through braking, but drop it on cancellation.
+        if (this.lesson.reactOnApproach) this.approach = dog.destination;
     }
 
     // At a fixed 60 Hz even the fastest dog travels less than its radius per tick.
@@ -239,12 +245,18 @@ export class Journey {
         }
         if (sheep.state === SheepState.GRAZING) {
             const toward = target.sub(sheep.pos).normalize();
-            const nudges = this.dogs.filter(dog => {
-                if (guards.includes(dog) || dog.destination) return false;
-                const away = sheep.pos.sub(dog.pos);
+            const behind = (point: Vector) => {
+                const away = sheep.pos.sub(point);
                 const distance = away.mag();
                 return distance > 0 && distance <= Math.min(sheep.warnRadius, 170) &&
                     away.x * toward.x + away.y * toward.y >= distance * .5;
+            };
+            const nudges = this.dogs.filter(dog => {
+                if (guards.includes(dog)) return false;
+                if (!this.lesson.reactOnApproach) return !dog.destination && behind(dog.pos);
+                // On the first solo drives, respond as Ace closes in. Running
+                // through the right spot on the way to the wrong side won't do.
+                return this.approach && behind(this.approach) && (behind(dog.pos) || !dog.destination);
             });
             if (!nudges.length) {
                 this.escape = undefined;
@@ -268,9 +280,10 @@ export class Journey {
                 return false;
             }
             this.feedback = '';
+            this.approach = null;
             sheep.state = SheepState.FLOCKING;
         }
-        const reached = this.walk(sheep, target, dt);
+        const reached = this.walk(sheep, target, dt, this.lesson.reactOnApproach ? 180 : 132);
         // The straggler follows the leader's current position, not its future goal.
         // They must catch up before the next turn and both must be inside to finish.
         if (this.sheep.length === 2 && !this.regrouping) {
