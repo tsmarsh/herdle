@@ -36,7 +36,7 @@ struct Smoke {
         try await waitFor("document.title.includes('The Way Home')")
         _ = try await game.evaluateJavaScript("document.getElementById('story-action')?.click()")
         try await waitFor("!document.querySelector('dialog[open]')")
-        try await waitFor("document.title.includes('After the Storm')")
+        try await waitFor("document.title.includes('Caught in the Storm')")
         shortcut("p")
         try await waitFor("document.getElementById('paused').open")
         _ = try await game.evaluateJavaScript("document.getElementById('resume').click()")
