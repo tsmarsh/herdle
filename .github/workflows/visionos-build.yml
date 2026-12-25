@@ -22,6 +22,13 @@ jobs:
           npm run build:visionos
           node --test tests/simulation.test.mjs
           git diff --exit-code -- dist visionOS/Herdle/Simulation.js
+      - name: Check story cues through JavaScriptCore
+        run: |
+          mkdir -p "$RUNNER_TEMP/StoryBridge"
+          cp visionOS/Herdle/Simulation.js "$RUNNER_TEMP/StoryBridge/"
+          xcrun swiftc -parse-as-library visionOS/Herdle/Simulation.swift tests/StoryBridge.swift \
+            -o "$RUNNER_TEMP/StoryBridge/check"
+          "$RUNNER_TEMP/StoryBridge/check"
       - name: Build for Apple Vision Pro Simulator
         run: |
           xcodebuild -project visionOS/Herdle.xcodeproj -scheme Herdle \
