@@ -68,6 +68,8 @@ node --test tests/*.test.mjs    # Check camera, game sessions and native bundle
 npm run build:ios    # Build the web assets for Capacitor
 ```
 
+For the public site, run `npm run build:ios` in a staging checkout and publish the resulting `www/` directory as a unit. The build puts the game modules, stylesheet and fonts under a shared content hash. When a module changes, a returning browser fetches the matching set, including imports. Keep the entry page revalidating on each visit.
+
 A pre-push hook runs `lint && build` automatically. The `dist/` directory is committed for GitHub Pages deployment.
 
 ## Architecture
@@ -81,7 +83,7 @@ src/
   passages.ts    Field names, lesson groups, clues and story cards shared by all platforms
   entities.ts    Dog movement, sheep state, obstacles and pens
   renderer.ts    Orthographic camera, ground picking, selection and destinations
-  meadow.ts      Cached voxel scenery and depth sorting
+  meadow.ts      Camera-sized voxel scenery cache, direct drawing fallback and depth sorting
   weather.ts     Cloud banks, rain, splashes and puddle ripples
   animals.ts     Animated block models for dogs and sheep
   progress.ts    Saved chapters, resume position and migration from older saves
