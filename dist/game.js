@@ -3,7 +3,7 @@ import { chapters, weatherForChapter } from './story.js';
 import { passages } from './passages.js';
 import { createSession } from './session.js';
 import Renderer from './renderer.js';
-import { LEVELS } from './levels.js';
+import { progressKey, restoreJourney } from './progress.js';
 import Vector from './vector.js';
 import { loadConfig, saveConfig, DEFAULT_CONFIG } from './config.js';
 import SoundEngine from './sound.js';
@@ -19,46 +19,6 @@ function optionalPaw(chapter) {
     return chapter >= passages.length - 3 ||
         (chapter >= 5 && chapter % 2 === 1 && chapter !== 9);
 }
-function readProgress(key) {
-    try {
-        const saved = JSON.parse(localStorage.getItem(key) || '[]');
-        if (Array.isArray(saved))
-            return saved.filter(Number.isInteger);
-    }
-    catch { /* Play without progress when storage is unavailable. */ }
-    return [];
-}
-function saveProgress(key, values) {
-    try {
-        localStorage.setItem(key, JSON.stringify([...values]));
-    }
-    catch {
-        element('save-warning').textContent = 'Progress could not be saved on this device.';
-    }
-}
-// Match old saves by the skills each field actually taught. Home used to
-// finish the story, so resume at the next lesson without granting a finale.
-function restoreJourney() {
-    const [current] = readProgress('herdle-current');
-    const chapters = readProgress('herdle-chapters');
-    const saved = { current, chapters };
-    try {
-        if (localStorage.getItem('herdle-route-version') === '2')
-            return saved;
-        const old = [0, 3, 4, 7, 9, 10];
-        const chapter = current - LEVELS.length;
-        if ((current === undefined || chapter <= old.length) && chapters.every(c => c >= 0 && c <= old.length)) {
-            localStorage.setItem('herdle-journey-v1', JSON.stringify(saved));
-            if (chapter >= 0)
-                saved.current = LEVELS.length + (old[chapter] ?? 11);
-            saved.chapters = chapters.filter(c => c < old.length).map(c => old[c]);
-            localStorage.setItem('herdle-chapters', JSON.stringify(saved.chapters));
-        }
-        localStorage.setItem('herdle-route-version', '2');
-    }
-    catch { /* Progress remains available in memory on a read-only device. */ }
-    return saved;
-}
 class Game {
     canvas;
     renderer;
@@ -67,11 +27,9 @@ class Game {
     keysPressed = {};
     lastTime;
     sceneTime = 0;
-    currentLevelIndex = 0;
-    levelComplete = false;
-    currentLevelName = '';
+    chapterComplete = false;
+    chapterTitle = '';
     config = loadConfig();
-    completedLevels = new Set(readProgress('herdle-completed'));
     completedChapters;
     sound = new SoundEngine();
     audioEnabled = false;
@@ -83,9 +41,7 @@ class Game {
         this.renderer = new Renderer(this.canvas, this.worldWidth, this.worldHeight);
         this.setupInput();
         this.setupConfigUI();
-        element('levels').addEventListener('click', () => this.showLevelSelect());
-        element('story-mode').addEventListener('click', () => this.populatePicker(true));
-        element('classic-mode').addEventListener('click', () => this.populatePicker(false));
+        element('levels').addEventListener('click', () => this.showChapters());
         element('pause').addEventListener('click', () => this.pause());
         element('resume').addEventListener('click', () => dialog('paused').close());
         element('show-hint').addEventListener('click', () => {
@@ -95,18 +51,18 @@ class Game {
         });
         element('restart').addEventListener('click', () => {
             dialog('paused').close();
-            this.loadLevel(this.currentLevelIndex);
+            this.loadChapter(this.session.chapter);
         });
         element('story-action').addEventListener('click', () => {
-            if (this.levelComplete)
-                this.loadLevel(this.nextChapter());
+            if (this.chapterComplete)
+                this.loadChapter(this.nextChapter());
             else
                 this.enterField();
         });
         for (const modal of document.querySelectorAll('dialog')) {
             modal.querySelector('.close')?.addEventListener('click', () => modal.close());
             modal.addEventListener('click', e => {
-                if (e.target === modal && modal.id !== 'complete') {
+                if (e.target === modal) {
                     const r = modal.getBoundingClientRect();
                     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
                         modal.close();
@@ -114,11 +70,6 @@ class Game {
             });
             modal.addEventListener('close', () => this.updateView());
         }
-        dialog('complete').addEventListener('cancel', e => e.preventDefault());
-        element('continue').addEventListener('click', () => {
-            dialog('complete').close();
-            this.showLevelSelect();
-        });
         window.addEventListener('resize', () => this.resize());
         document.addEventListener('visibilitychange', () => {
             this.lastTime = undefined;
@@ -126,22 +77,29 @@ class Game {
         });
         window.addEventListener('focus', () => this.updateRain());
         window.addEventListener('blur', () => this.updateRain());
-        const { current: saved, chapters: finished } = restoreJourney();
-        this.completedChapters = new Set(finished);
-        this.loadLevel(saved >= 0 && saved < LEVELS.length + chapters.length ? saved : LEVELS.length);
+        const { current, finished } = restoreJourney(key => localStorage.getItem(key));
+        this.completedChapters = finished;
+        this.loadChapter(current);
         document.fonts.ready.then(() => this.resize());
         requestAnimationFrame((t) => this.loop(t));
     }
     nextChapter() {
-        return LEVELS.length + (this.session.chapter + 1) % chapters.length;
+        return (this.session.chapter + 1) % chapters.length;
     }
-    loadLevel(index) {
-        this.currentLevelIndex = index;
+    saveJourney(current) {
+        try {
+            localStorage.setItem(progressKey, JSON.stringify({ current, chapters: [...this.completedChapters] }));
+        }
+        catch {
+            element('save-warning').textContent = 'Progress could not be saved on this device.';
+        }
+    }
+    loadChapter(index) {
         this.session = createSession(index, this.config);
         const { chapter, journey, dogs } = this.session;
-        this.activeDogs = dogs.filter(dog => !journey?.lostDogs.includes(dog));
-        this.currentLevelName = journey ? chapters[chapter] + ' · The Way Home' : LEVELS[index].name;
-        this.levelComplete = false;
+        this.activeDogs = dogs.filter(dog => !journey.lostDogs.includes(dog));
+        this.chapterTitle = chapters[chapter] + ' · The Way Home';
+        this.chapterComplete = false;
         this.keysPressed = {};
         this.renderer.aim = null;
         this.renderer.showGuide = !optionalPaw(chapter);
@@ -149,9 +107,9 @@ class Game {
         element('zoom').setAttribute('aria-pressed', 'false');
         document.body.dataset.chapter = String(chapter);
         document.body.dataset.weather = weatherForChapter(chapter);
-        element('level-number').textContent = journey ? 'Ch. ' + (chapter + 1) : 'Level ' + (index + 1);
-        element('level-name').textContent = journey ? chapters[chapter] : LEVELS[index].name.split(': ')[1];
-        element('levels').setAttribute('aria-label', 'Choose a chapter or level. Current: ' + this.currentLevelName);
+        element('level-number').textContent = 'Ch. ' + (chapter + 1);
+        element('level-name').textContent = chapters[chapter];
+        element('levels').setAttribute('aria-label', 'Choose a chapter. Chapter ' + (chapter + 1) + '. ' + this.chapterTitle);
         element('hud').replaceChildren(...this.activeDogs.map(dog => {
             const button = document.createElement('button');
             button.id = 'dog-' + dog.id;
@@ -160,14 +118,14 @@ class Game {
             button.addEventListener('click', () => this.toggleDog(dog));
             return button;
         }));
-        this.canvas.setAttribute('aria-label', this.currentLevelName + ' pasture');
+        this.canvas.setAttribute('aria-label', this.chapterTitle + ' pasture');
         this.updateHUD();
-        this.updateScore(0, 0);
+        this.updateScore(0);
         if (chapter === 0)
             this.showStory(opening);
         else
             this.enterField();
-        saveProgress('herdle-current', [index]);
+        this.saveJourney(chapter);
     }
     showStory(beat) {
         element('story-title').textContent = beat.title;
@@ -198,13 +156,13 @@ class Game {
     updateView() {
         this.updateRain();
         const story = !element('story-card').hidden && element('story-title').textContent;
-        document.title = (document.querySelector('dialog[open] h2')?.textContent || story || this.currentLevelName) + ' · Herdle';
+        document.title = (document.querySelector('dialog[open] h2')?.textContent || story || this.chapterTitle) + ' · Herdle';
     }
-    updateScore(penned, fallen) {
+    updateScore(penned) {
         const { journey, sheep } = this.session;
-        let score = penned + ' / ' + (sheep.length - fallen);
+        let score = penned + ' / ' + sheep.length;
         let label = ' sheep penned';
-        if (journey?.lostDogs.length) {
+        if (journey.lostDogs.length) {
             score = journey.arrived + ' / ' + journey.lostDogs.length;
             label = ' friends reached';
         }
@@ -225,9 +183,6 @@ class Game {
         const { chapter, journey } = this.session;
         const selected = this.activeDogs.filter(d => d.selected);
         const action = this.coarsePointer.matches ? 'Tap' : 'Click';
-        if (!journey)
-            return selected.length ? action + ' the field to move ' +
-                (selected.length > 1 ? 'your dogs' : selected[0].name) : 'Choose a dog to move.';
         if (journey.feedback)
             return journey.feedback;
         const guards = journey.guards;
@@ -279,7 +234,7 @@ class Game {
         return passages[chapter].hint;
     }
     updateHint() {
-        const prompt = !this.renderer.showGuide && this.session.journey?.guidePoint ? ' Pause for a paw.' : '';
+        const prompt = !this.renderer.showGuide && this.session.journey.guidePoint ? ' Pause for a paw.' : '';
         const message = this.hint() + prompt + (this.renderer.zoomed ? ' · Drag to pan' : '');
         const hint = element('controls-hint');
         if (hint.textContent !== message)
@@ -317,7 +272,7 @@ class Game {
             const key = e.key.toLowerCase();
             if (key === 'p' && !e.repeat)
                 return this.pause();
-            if (this.levelComplete)
+            if (this.chapterComplete)
                 return;
             if (this.activeDogs.some(d => d.key === key)) {
                 this.keysPressed[key] = true;
@@ -328,7 +283,7 @@ class Game {
         window.addEventListener('keyup', e => delete this.keysPressed[e.key.toLowerCase()]);
         window.addEventListener('blur', () => this.keysPressed = {});
         this.canvas.addEventListener('keydown', e => {
-            if (this.levelComplete)
+            if (this.chapterComplete)
                 return;
             if (e.key === 'Enter' && this.renderer.aim) {
                 this.moveDogs(this.renderer.aim);
@@ -372,14 +327,11 @@ class Game {
         this.canvas.addEventListener('pointerup', e => {
             if (dragged || !this.canvas.hasPointerCapture(e.pointerId))
                 return;
-            if (this.levelComplete)
+            if (this.chapterComplete)
                 return;
-            const journey = this.session.journey;
-            if (journey) {
-                const marker = this.renderer.markerAt(journey, e.clientX, e.clientY);
-                if (marker)
-                    return this.moveDogs(marker);
-            }
+            const marker = this.renderer.markerAt(this.session.journey, e.clientX, e.clientY);
+            if (marker)
+                return this.moveDogs(marker);
             const dog = this.renderer.dogAt(this.activeDogs, e.clientX, e.clientY);
             if (dog && !element('story-card').hidden)
                 this.enterField();
@@ -406,70 +358,49 @@ class Game {
             });
         }
     }
-    showLevelSelect() {
-        this.populatePicker(!!this.session.journey);
-        dialog('level-select').showModal();
-        this.updateView();
-        element('level-grid').querySelector('[aria-current]')?.focus();
-    }
-    populatePicker(story) {
-        element('story-mode').setAttribute('aria-pressed', String(story));
-        element('classic-mode').setAttribute('aria-pressed', String(!story));
+    showChapters() {
         const grid = element('level-grid');
         grid.replaceChildren();
-        const names = story ? chapters : LEVELS.map(level => level.name.split(': ')[1]);
-        const completed = story ? this.completedChapters : this.completedLevels;
-        element('route-progress').textContent = completed.size + ' / ' + names.length + ' complete';
-        grid.classList.toggle('journey', story);
+        element('route-progress').textContent = this.completedChapters.size + ' / ' + chapters.length + ' complete';
         grid.scrollTop = 0;
         let group = grid;
-        names.forEach((name, i) => {
-            const index = story ? i + LEVELS.length : i;
+        chapters.forEach((name, i) => {
             const card = document.createElement('button');
-            if (index === this.currentLevelIndex)
+            if (i === this.session.chapter)
                 card.setAttribute('aria-current', 'true');
             card.className = 'level-card';
             const label = document.createElement('span');
             label.className = 'level-number';
-            if (story) {
-                if (i === 0 || passages[i - 1].lesson !== passages[i].lesson) {
-                    const section = document.createElement('section');
-                    section.className = 'lesson';
-                    const heading = document.createElement('h3');
-                    heading.textContent = passages[i].lesson;
-                    group = document.createElement('div');
-                    group.className = 'lesson-fields';
-                    section.append(heading, group);
-                    grid.append(section);
-                }
-                label.textContent = String(i + 1);
-                const done = completed.has(i);
-                card.setAttribute('aria-label', 'Chapter ' + (i + 1) + '. ' + name + (done ? '. Complete' : ''));
-                card.append(label, name);
-                if (done) {
-                    const check = document.createElement('span');
-                    check.className = 'done-mark';
-                    check.textContent = '✓';
-                    card.classList.add('done');
-                    card.append(check);
-                }
+            if (i === 0 || passages[i - 1].lesson !== passages[i].lesson) {
+                const section = document.createElement('section');
+                section.className = 'lesson';
+                const heading = document.createElement('h3');
+                heading.textContent = passages[i].lesson;
+                group = document.createElement('div');
+                group.className = 'lesson-fields';
+                section.append(heading, group);
+                grid.append(section);
             }
-            else {
-                label.textContent = 'Level ' + (i + 1) + (completed.has(i) ? ' ✔ Complete' : '');
-                const details = document.createElement('span');
-                details.className = 'level-info';
-                const level = LEVELS[i];
-                const cliffs = level.setupEnvironment(this.worldWidth, this.worldHeight).cliffs;
-                details.textContent = level.numSheep + ' sheep · ' + level.availableDogs.length +
-                    (level.availableDogs.length === 1 ? ' dog' : ' dogs') + (cliffs?.length ? ' · cliffs' : '');
-                card.append(label, name, details);
+            label.textContent = String(i + 1);
+            const done = this.completedChapters.has(i);
+            card.setAttribute('aria-label', 'Chapter ' + (i + 1) + '. ' + name + (done ? '. Complete' : ''));
+            card.append(label, name);
+            if (done) {
+                const check = document.createElement('span');
+                check.className = 'done-mark';
+                check.textContent = '✓';
+                card.classList.add('done');
+                card.append(check);
             }
             card.addEventListener('click', () => {
                 dialog('level-select').close();
-                this.loadLevel(index);
+                this.loadChapter(i);
             });
             group.appendChild(card);
         });
+        dialog('level-select').showModal();
+        this.updateView();
+        grid.querySelector('[aria-current]')?.focus();
     }
     openConfig() {
         this.populateConfigUI(this.config);
@@ -491,18 +422,9 @@ class Game {
             setSlider('obedience', dc.personality.obedience);
             setSlider('distractibility', dc.personality.distractibility);
         }
-        const s = config.settings;
-        const setGameSlider = (id, value) => {
-            const el = document.getElementById(id);
-            if (el) {
-                el.value = String(value);
-                const display = el.parentElement?.querySelector('.slider-value');
-                if (display)
-                    display.textContent = String(value);
-            }
-        };
-        setGameSlider('cfg-panic-radius', s.sheepPanicRadius);
-        setGameSlider('cfg-flock-radius', s.sheepFlockRadius);
+        const radius = element('cfg-flock-radius');
+        radius.value = String(config.settings.sheepFlockRadius);
+        element('flock-value').textContent = radius.value;
     }
     readConfigFromUI() {
         for (const dc of this.config.dogs) {
@@ -514,12 +436,7 @@ class Game {
             dc.personality.obedience = readSlider('obedience') ?? dc.personality.obedience;
             dc.personality.distractibility = readSlider('distractibility') ?? dc.personality.distractibility;
         }
-        const readGameSlider = (id) => {
-            const el = document.getElementById(id);
-            return el ? parseFloat(el.value) : null;
-        };
-        this.config.settings.sheepPanicRadius = readGameSlider('cfg-panic-radius') ?? this.config.settings.sheepPanicRadius;
-        this.config.settings.sheepFlockRadius = readGameSlider('cfg-flock-radius') ?? this.config.settings.sheepFlockRadius;
+        this.config.settings.sheepFlockRadius = element('cfg-flock-radius').valueAsNumber;
     }
     applyConfig() {
         this.readConfigFromUI();
@@ -530,16 +447,16 @@ class Game {
             element('save-warning').textContent = 'Settings apply until this window closes.';
         }
         dialog('config-modal').close();
-        this.loadLevel(this.currentLevelIndex);
+        this.loadChapter(this.session.chapter);
     }
     resetConfig() {
         this.populateConfigUI(DEFAULT_CONFIG);
     }
     update(dt) {
-        const { sheep, chapter, journey } = this.session;
+        const { sheep, chapter } = this.session;
         const moving = this.activeDogs.filter(dog => dog.destination);
         const spooked = sheep.map(s => s.state === SheepState.SPOOKED);
-        const { penned, fallen, complete } = this.session.step(dt);
+        const { penned, complete } = this.session.step(dt);
         for (const dog of moving)
             if (!dog.destination)
                 this.sound.dogDone(dog.id);
@@ -549,26 +466,13 @@ class Game {
             else if (s.state === SheepState.FLOCKING && Math.random() < 0.003)
                 this.sound.bleat();
         });
-        this.levelComplete = complete;
-        this.updateScore(penned, fallen);
-        if (!complete) {
-            if (journey)
-                this.updateHint();
-            return;
-        }
-        if (journey) {
-            this.completedChapters.add(chapter);
-            saveProgress('herdle-chapters', this.completedChapters);
-            saveProgress('herdle-current', [this.nextChapter()]);
-            this.showStory(passages[chapter]);
-        }
-        else {
-            this.completedLevels.add(this.currentLevelIndex);
-            saveProgress('herdle-completed', this.completedLevels);
-            element('summary').textContent = penned + ' sheep penned' + (fallen ? ' · ' + fallen + ' fallen' : '');
-            dialog('complete').showModal();
-            this.updateView();
-        }
+        this.chapterComplete = complete;
+        this.updateScore(penned);
+        if (!complete)
+            return this.updateHint();
+        this.completedChapters.add(chapter);
+        this.saveJourney(this.nextChapter());
+        this.showStory(passages[chapter]);
     }
     loop(time) {
         if (document.hidden || document.querySelector('dialog[open]')) {
@@ -579,10 +483,10 @@ class Game {
             const elapsed = time - (this.lastTime ?? time);
             this.lastTime = time;
             this.sceneTime += elapsed;
-            if (elapsed > 0 && !this.levelComplete)
+            if (elapsed > 0 && !this.chapterComplete)
                 this.update(elapsed / 1000);
             const { dogs, sheep, field, chapter, journey } = this.session;
-            this.renderer.draw(dogs, sheep, field.obstacles, field.pen, field.cliffs ?? [], this.sceneTime, chapter, journey, this.levelComplete);
+            this.renderer.draw(dogs, sheep, field.obstacles, field.pen, this.sceneTime, chapter, journey, this.chapterComplete);
         }
         requestAnimationFrame((t) => this.loop(t));
     }

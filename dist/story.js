@@ -105,7 +105,6 @@ export class Journey {
     dogs;
     sheep;
     lostDogs;
-    home = false;
     feedback = '';
     regrouping;
     waypoint = 0;

@@ -1,4 +1,4 @@
-import { Dog, SheepState } from './entities.js';
+import { Dog } from './entities.js';
 import { clouds, rain, isRaining } from './weather.js';
 import { weatherForChapter } from './story.js';
 import { Meadow } from './meadow.js';
@@ -186,7 +186,7 @@ export default class Renderer extends Camera {
         }
         ctx.restore();
     }
-    draw(dogs, sheep, obstacles, pen, cliffs, time, chapter = -1, journey, complete = false) {
+    draw(dogs, sheep, obstacles, pen, time, chapter, journey, complete = false) {
         const ctx = this.ctx;
         ctx.resetTransform();
         ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -198,7 +198,7 @@ export default class Renderer extends Camera {
             clouds(ctx, weather, skyTime, w, h);
         ctx.translate(this.origin.x, this.origin.y);
         ctx.scale(this.scale, this.scale);
-        const actors = [...dogs, ...sheep.filter(s => s.state !== SheepState.FALLEN)].map(animal => ({
+        const actors = [...dogs, ...sheep].map(animal => ({
             depth: depth(animal.pos),
             draw: () => {
                 ctx.save();
@@ -228,8 +228,8 @@ export default class Renderer extends Camera {
                     this.ring(to, 15, dog.color);
                 } });
         }
-        const gaps = journey?.gaps ?? [];
-        this.meadow.draw(ctx, this.width, this.height, pen, obstacles, cliffs, actors, chapter, skyTime, gaps);
+        const gaps = journey.gaps;
+        this.meadow.draw(ctx, this.width, this.height, pen, obstacles, actors, chapter, skyTime, gaps);
         if (isRaining(weather)) {
             ctx.save();
             ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
@@ -237,7 +237,7 @@ export default class Renderer extends Camera {
             ctx.restore();
         }
         // Paint the clues last. A moving cloud or hedge should never hide the next decision.
-        if (journey && !complete) {
+        if (!complete) {
             const guide = this.showGuide && journey.guidePoint;
             if (guide)
                 this.badge(guide, 'paw');

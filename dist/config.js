@@ -6,11 +6,7 @@ export const DEFAULT_CONFIG = {
         { id: 'fido', name: 'Fido', key: 'f', color: '#C98AFF', personality: { speed: 0.65, obedience: 0.95, distractibility: 0.05 } },
     ],
     settings: {
-        sheepCount: 20,
-        sheepPanicRadius: 60,
         sheepFlockRadius: 150,
-        obstacleCount: 5,
-        penSize: 200,
     }
 };
 const STORAGE_KEY = 'herdle-config';
