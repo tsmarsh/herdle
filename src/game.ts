@@ -1,4 +1,6 @@
-import { Dog, Sheep, Obstacle, Pen, Cliff, SheepState } from './entities.js';
+import { Dog, SheepState } from './entities.js';
+import { chapters } from './story.js';
+import { createSession } from './session.js';
 import Renderer from './renderer.js';
 import { LEVELS } from './levels.js';
 import Vector from './vector.js';
@@ -9,43 +11,101 @@ import SoundEngine from './sound.js';
 const element = (id: string) => document.getElementById(id)!;
 const dialog = (id: string) => element(id) as HTMLDialogElement;
 
+const opening = {
+    title: 'The Way Home', action: 'Find Shep',
+    passage: 'Last night’s storm scattered the four sheepdogs across the farm. Ace hears a muffled woof from the haystack.'
+};
+const route = [
+    {
+        title: 'There’s Shep!', action: 'Find Duke',
+        passage: 'A wet nose pokes out of the straw. Shep sneezes. From the old orchard comes Duke’s answering bark.',
+        hint: 'Click the grass under the heart to send Ace to Shep.'
+    },
+    {
+        title: 'Duke makes three', action: 'Find Fido',
+        passage: 'Duke drops a little green apple at Ace’s feet. Then three pairs of ears prick up. Fido’s down by the brook!',
+        hint: 'Send a dog to Duke by the apple tree.'
+    },
+    {
+        title: 'Four tails together', action: 'Bring them in',
+        passage: 'Fido shakes muddy water all over his friends. On the way home they spot three sheep outside a broken fence.',
+        hint: 'Look for Fido by the footbridge. Click nearby to reach him.'
+    },
+    {
+        title: 'A long, cool drink', action: 'To Clover Field',
+        passage: 'Three woolly heads dip into the trough. Beyond the hedge, five more sheep have wandered out of Clover Field.',
+        hint: 'Click just left of each sheep to guide it into the pen.'
+    },
+    {
+        title: 'Back in the clover', action: 'Help the last flock',
+        passage: 'Five sheep settle into the fresh grass. The dogs are almost home when a chorus of baas rises from the lower field.',
+        hint: 'Approach each sheep from the left. The pen is uphill.'
+    },
+    {
+        title: 'Every sheep is safe', action: 'Head home',
+        passage: 'Seven sheep crowd round the water trough. Across the field, a light comes on in the farmhouse window.',
+        hint: 'Send the dogs behind the sheep to guide them to the lower pen.'
+    },
+    {
+        title: 'Home at last', action: 'Play again',
+        passage: 'Fifteen sheep have grass and water. Four muddy dogs curl up by the fire. As the rain starts again, nobody stirs.',
+        hint: 'Click the grass by the front door to bring the pack home.'
+    }
+];
+
+function readProgress(key: string): number[] {
+    try {
+        const saved = JSON.parse(localStorage.getItem(key) || '[]');
+        if (Array.isArray(saved)) return saved.filter(Number.isInteger);
+    } catch { /* Play without progress when storage is unavailable. */ }
+    return [];
+}
+
+function saveProgress(key: string, values: Iterable<number>): void {
+    try {
+        localStorage.setItem(key, JSON.stringify([...values]));
+    } catch {
+        element('save-warning').textContent = 'Progress could not be saved on this device.';
+    }
+}
+
 class Game {
     private canvas: HTMLCanvasElement;
     private renderer: Renderer;
-    private dogs: Dog[] = [];
+    private session!: ReturnType<typeof createSession>;
     private activeDogs: Dog[] = [];
-    private sheep: Sheep[] = [];
-    private numSheep: number = 0;
-    private obstacles: Obstacle[] = [];
-    private cliffs: Cliff[] = [];
-    private pen!: Pen;
-    private pennedCount: number = 0;
-    private fallenCount: number = 0;
     private keysPressed: Record<string, boolean> = {};
-    private lastTime: number = 0;
-    private currentLevelIndex: number = 0;
-    private levelComplete: boolean = false;
-    private currentLevelName: string = '';
-    private config: GameConfig;
-    private completedLevels: Set<number>;
-
-    private sound: SoundEngine = new SoundEngine();
+    private lastTime = 0;
+    private currentLevelIndex = 0;
+    private levelComplete = false;
+    private currentLevelName = '';
+    private config = loadConfig();
+    private completedLevels = new Set(readProgress('herdle-completed'));
+    private completedChapters = new Set(readProgress('herdle-chapters'));
+    private sound = new SoundEngine();
     private worldWidth = 1200;
     private worldHeight = 900;
 
     constructor() {
         this.canvas = element('game-canvas') as HTMLCanvasElement;
         this.renderer = new Renderer(this.canvas, this.worldWidth, this.worldHeight);
-        this.config = loadConfig();
-
-        // Load completed levels from localStorage
-        const saved = localStorage.getItem('herdle-completed');
-        this.completedLevels = saved ? new Set(JSON.parse(saved) as number[]) : new Set();
-
-        this.initGame();
         this.setupInput();
         this.setupConfigUI();
         element('levels').addEventListener('click', () => this.showLevelSelect());
+        element('story-mode').addEventListener('click', () => this.populatePicker(true));
+        element('classic-mode').addEventListener('click', () => this.populatePicker(false));
+        element('pause').addEventListener('click', () => this.pause());
+        element('resume').addEventListener('click', () => dialog('paused').close());
+        element('restart').addEventListener('click', () => {
+            dialog('paused').close();
+            this.loadLevel(this.currentLevelIndex);
+            this.canvas.focus();
+        });
+        element('story-action').addEventListener('click', () => {
+            if (this.levelComplete) this.loadLevel(this.nextChapter());
+            else this.enterField();
+            this.canvas.focus();
+        });
         for (const modal of document.querySelectorAll('dialog')) {
             modal.querySelector('.close')?.addEventListener('click', () => modal.close());
             modal.addEventListener('click', e => {
@@ -62,54 +122,31 @@ class Game {
             this.showLevelSelect();
         });
         window.addEventListener('resize', () => this.resize());
-        this.loadLevel(0);
+        const [saved] = readProgress('herdle-current');
+        this.loadLevel(saved >= 0 && saved < LEVELS.length + chapters.length ? saved : LEVELS.length);
         document.fonts.ready.then(() => this.resize());
         requestAnimationFrame((t) => this.loop(t));
     }
 
-    private initGame(): void {
-        this.dogs = this.config.dogs.map(dc =>
-            new Dog(dc.id, dc.name, dc.key, dc.color, 50, 50, dc.personality)
-        );
+    private nextChapter(): number {
+        return LEVELS.length + (this.session.chapter + 1) % chapters.length;
     }
 
     private loadLevel(index: number): void {
         this.currentLevelIndex = index;
-        const levelConfig = LEVELS[this.currentLevelIndex];
-        this.currentLevelName = levelConfig.name;
-        this.numSheep = levelConfig.numSheep;
+        this.session = createSession(index, this.config);
+        const { chapter, journey, dogs } = this.session;
+        this.activeDogs = dogs.filter(dog => dog !== journey?.lost);
+        this.currentLevelName = journey ? chapters[chapter] + ' · The Way Home' : LEVELS[index].name;
         this.levelComplete = false;
-        this.pennedCount = 0;
-        this.fallenCount = 0;
-
-        const env = levelConfig.setupEnvironment(this.worldWidth, this.worldHeight);
-        this.pen = env.pen;
-        this.obstacles = env.obstacles;
-        this.cliffs = env.cliffs ?? [];
-
-        const { sheepPanicRadius, sheepFlockRadius } = this.config.settings;
-        this.sheep = env.sheepSpawns.map((pos, i) => {
-            const sheep = new Sheep(pos.x, pos.y, sheepPanicRadius, sheepFlockRadius);
-            sheep.angle = [.48, 1.9, 1.25, .14, 2.03][i % 5];
-            return sheep;
-        });
-
-        this.activeDogs = this.dogs.filter(d => levelConfig.availableDogs.includes(d.key));
-        const startX = this.worldWidth * 0.15;
-        const spacing = 80;
-        const startY = (this.worldHeight - (this.activeDogs.length - 1) * spacing) / 2;
-        this.activeDogs.forEach((dog, i) => {
-            dog.pos = new Vector(startX, startY + i * spacing);
-            dog.vel = new Vector();
-            dog.destination = null;
-            dog.selected = i === 0;
-            dog.heading = dog.angle = 0;
-        });
-
         this.keysPressed = {};
         this.renderer.aim = null;
-        element('level-number').textContent = 'Level ' + (index + 1);
-        element('level-name').textContent = levelConfig.name.split(': ')[1];
+        this.renderer.zoomed = false;
+        element('zoom').setAttribute('aria-pressed', 'false');
+        document.body.dataset.chapter = String(chapter);
+        element('level-number').textContent = journey ? 'Ch. ' + (chapter + 1) : 'Level ' + (index + 1);
+        element('level-name').textContent = journey ? chapters[chapter] : LEVELS[index].name.split(': ')[1];
+        element('levels').setAttribute('aria-label', 'Choose a chapter or level. Current: ' + this.currentLevelName);
         element('hud').replaceChildren(...this.activeDogs.map(dog => {
             const button = document.createElement('button');
             button.id = 'dog-' + dog.id;
@@ -118,9 +155,28 @@ class Game {
             button.addEventListener('click', () => this.toggleDog(dog));
             return button;
         }));
-        this.updateTitle();
         this.updateHUD();
-        this.updateScore();
+        this.updateScore(0, 0);
+        if (chapter === 0) this.showStory(opening);
+        else this.enterField();
+        saveProgress('herdle-current', [index]);
+    }
+
+    private showStory(beat: typeof opening): void {
+        element('story-title').textContent = beat.title;
+        element('story-passage').textContent = beat.passage;
+        element('story-action').textContent = beat.action;
+        element('story-card').hidden = false;
+        element('hud').hidden = element('controls-hint').hidden = true;
+        this.updateTitle();
+        this.resize();
+        if (this.levelComplete) element('story-action').focus();
+    }
+
+    private enterField(): void {
+        element('story-card').hidden = true;
+        element('hud').hidden = element('controls-hint').hidden = false;
+        this.updateTitle();
         this.resize();
     }
 
@@ -129,11 +185,21 @@ class Game {
     }
 
     private updateTitle(): void {
-        document.title = (document.querySelector('dialog[open] h2')?.textContent || this.currentLevelName) + ' · Herdle';
+        const story = !element('story-card').hidden && element('story-title').textContent;
+        document.title = (document.querySelector('dialog[open] h2')?.textContent || story || this.currentLevelName) + ' · Herdle';
     }
 
-    private updateScore(): void {
-        element('score').textContent = this.pennedCount + ' / ' + (this.numSheep - this.fallenCount);
+    private updateScore(penned: number, fallen: number): void {
+        const { journey, sheep } = this.session;
+        const found = this.activeDogs.length + Number(this.levelComplete);
+        const dogCount = journey?.lost ? found : journey?.home ? penned : null;
+        const score = dogCount === null ? penned + ' / ' + (sheep.length - fallen) : dogCount + ' / 4';
+        if (element('score').textContent !== score) element('score').textContent = score;
+        const label = journey?.lost ? ' dogs together' : journey?.home ? ' dogs home' : ' sheep penned';
+        if (element('score-label').textContent !== label) {
+            element('score-label').textContent = label;
+            element('score-icon').setAttribute('href', dogCount === null ? '#sheep' : '#dog');
+        }
     }
 
     private updateHUD(): void {
@@ -144,6 +210,11 @@ class Game {
         const action = matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click';
         const target = selected.length > 1 ? 'your dogs' : selected[0]?.name;
         element('controls-hint').textContent = target ? action + ' the field to move ' + target : 'Choose a dog to move';
+        const { chapter, journey } = this.session;
+        if (journey && target) {
+            const hint = journey.home && selected.length < 4 ? 'Select all four dogs to bring the pack home.' : route[chapter].hint;
+            element('controls-hint').textContent = hint.replace('Click', action);
+        }
         if (this.renderer.zoomed) element('controls-hint').textContent += ' · Drag to pan';
     }
 
@@ -153,13 +224,14 @@ class Game {
     }
 
     private moveDogs(p: Vector): void {
-        if (p.x < 0 || p.x > this.worldWidth || p.y < 0 || p.y > this.worldHeight) return;
-        for (const dog of this.activeDogs) {
-            if (!dog.selected) continue;
-            if (dog.destination && dog.destination.dist(p) > 22) dog.destination = null;
-            dog.setDestination(p.x, p.y);
-            if (dog.destination) this.sound.dogAck(dog.id);
-        }
+        const sent = this.session.move(p.x, p.y);
+        if (sent.length && !element('story-card').hidden) this.enterField();
+        for (const dog of sent) this.sound.dogAck(dog.id);
+    }
+
+    private pause(): void {
+        dialog('paused').showModal();
+        this.updateTitle();
     }
 
     private setupInput(): void {
@@ -167,6 +239,8 @@ class Game {
             if (document.querySelector('dialog[open]') || e.altKey || e.ctrlKey || e.metaKey) return;
             if (e.key === 'Escape') return this.openConfig();
             const key = e.key.toLowerCase();
+            if (key === 'p' && !e.repeat) return this.pause();
+            if (this.levelComplete) return;
             if (this.activeDogs.some(d => d.key === key)) {
                 this.keysPressed[key] = true;
                 this.activeDogs.forEach(d => d.selected = !!this.keysPressed[d.key]);
@@ -176,6 +250,7 @@ class Game {
         window.addEventListener('keyup', e => delete this.keysPressed[e.key.toLowerCase()]);
         window.addEventListener('blur', () => this.keysPressed = {});
         this.canvas.addEventListener('keydown', e => {
+            if (this.levelComplete) return;
             if (e.key === 'Enter' && this.renderer.aim) {
                 this.moveDogs(this.renderer.aim);
                 this.renderer.aim = null;
@@ -213,8 +288,12 @@ class Game {
         });
         this.canvas.addEventListener('pointerup', e => {
             if (dragged || !this.canvas.hasPointerCapture(e.pointerId)) return;
+            if (this.levelComplete) return;
+            const lost = this.session.journey?.lost;
+            if (lost && this.renderer.atFriend(lost, e.clientX, e.clientY)) return this.moveDogs(lost.pos);
             const dog = this.renderer.dogAt(this.activeDogs, e.clientX, e.clientY);
-            if (dog) this.toggleDog(dog);
+            if (dog && !element('story-card').hidden) this.enterField();
+            else if (dog) this.toggleDog(dog);
             else this.moveDogs(this.renderer.screenToWorld(e.clientX, e.clientY));
         });
     }
@@ -239,36 +318,44 @@ class Game {
     }
 
     private showLevelSelect(): void {
+        this.populatePicker(!!this.session.journey);
+        dialog('level-select').showModal();
+        this.updateTitle();
+        element('level-grid').querySelector<HTMLButtonElement>('[aria-current]')?.focus();
+    }
+
+    private populatePicker(story: boolean): void {
+        element('story-mode').setAttribute('aria-pressed', String(story));
+        element('classic-mode').setAttribute('aria-pressed', String(!story));
         const grid = element('level-grid');
         grid.replaceChildren();
-        for (let i = 0; i < LEVELS.length; i++) {
-            const level = LEVELS[i];
+        const names = story ? chapters : LEVELS.map(level => level.name.split(': ')[1]);
+        const completed = story ? this.completedChapters : this.completedLevels;
+        names.forEach((name, i) => {
+            const index = story ? i + LEVELS.length : i;
             const card = document.createElement('button');
-            if (i === this.currentLevelIndex) card.setAttribute('aria-current', 'true');
+            if (index === this.currentLevelIndex) card.setAttribute('aria-current', 'true');
             card.className = 'level-card';
-            const env = level.setupEnvironment(this.worldWidth, this.worldHeight); // probe for cliffs
-            const hasCliffs = env.cliffs && env.cliffs.length > 0;
-
-            const shortName = level.name.replace(/^Level \d+:\s*/, '');
-            card.innerHTML = `
-                <div class="level-number">Level ${i + 1} ${this.completedLevels.has(i) ? '✓ Complete' : ''}</div>
-                <div class="level-name">${shortName}</div>
-                <div class="level-info">${level.numSheep} sheep &middot; ${level.availableDogs.length} dog${level.availableDogs.length > 1 ? 's' : ''}${hasCliffs ? ' &middot; cliffs' : ''}</div>
-            `;
+            const label = document.createElement('span');
+            label.className = 'level-number';
+            label.textContent = (story ? 'Chapter ' : 'Level ') + (i + 1) + (completed.has(i) ? ' ✔ Complete' : '');
+            card.append(label, name);
+            if (!story) {
+                const level = LEVELS[i];
+                const details = document.createElement('span');
+                details.className = 'level-info';
+                const cliffs = level.setupEnvironment(this.worldWidth, this.worldHeight).cliffs;
+                details.textContent = level.numSheep + ' sheep · ' + level.availableDogs.length +
+                    (level.availableDogs.length === 1 ? ' dog' : ' dogs') + (cliffs?.length ? ' · cliffs' : '');
+                card.append(details);
+            }
             card.addEventListener('click', () => {
                 dialog('level-select').close();
-                this.loadLevel(i);
+                this.loadLevel(index);
                 this.canvas.focus();
             });
             grid.appendChild(card);
-        }
-        dialog('level-select').showModal();
-        this.updateTitle();
-        grid.querySelector<HTMLButtonElement>('[aria-current]')?.focus();
-    }
-
-    private saveCompleted(): void {
-        localStorage.setItem('herdle-completed', JSON.stringify([...this.completedLevels]));
+        });
     }
 
     private openConfig(): void {
@@ -326,8 +413,11 @@ class Game {
 
     private applyConfig(): void {
         this.readConfigFromUI();
-        saveConfig(this.config);
-        this.initGame();
+        try {
+            saveConfig(this.config);
+        } catch {
+            element('save-warning').textContent = 'Settings apply until this window closes.';
+        }
         this.loadLevel(this.currentLevelIndex);
         dialog('config-modal').close();
     }
@@ -337,60 +427,27 @@ class Game {
     }
 
     private update(dt: number): void {
-        if (this.levelComplete) return;
-
-        // Track dog destinations before update (for arrival barks)
-        const dogHadDest = this.activeDogs.map(d => d.destination !== null);
-
-        for (const dog of this.activeDogs) {
-            dog.updateDog(dt, this.obstacles, this.worldWidth, this.worldHeight, this.cliffs);
-        }
-
-        // Dog arrival barks
-        this.activeDogs.forEach((dog, i) => {
-            if (dogHadDest[i] && dog.destination === null) {
-                this.sound.dogDone(dog.id);
-            }
+        const { sheep, chapter, journey } = this.session;
+        const moving = this.activeDogs.filter(dog => dog.destination);
+        const spooked = sheep.map(s => s.state === SheepState.SPOOKED);
+        const { penned, fallen, complete } = this.session.step(dt);
+        for (const dog of moving) if (!dog.destination) this.sound.dogDone(dog.id);
+        sheep.forEach((s, i) => {
+            if (s.state === SheepState.SPOOKED && !spooked[i]) this.sound.scream();
+            else if (s.state === SheepState.FLOCKING && Math.random() < 0.003) this.sound.bleat();
         });
-
-        // Track sheep states before update (for scream triggers)
-        const sheepWasSpooked = this.sheep.map(s => s.state === SheepState.SPOOKED);
-
-        let newPennedCount = 0;
-        let newFallenCount = 0;
-        for (const s of this.sheep) {
-            if (s.state === SheepState.FALLEN) {
-                s.updateSheep(dt, this.activeDogs, this.sheep, this.obstacles, this.pen, this.worldWidth, this.worldHeight, this.cliffs);
-                newFallenCount++;
-                continue;
-            }
-            s.updateSheep(dt, this.activeDogs, this.sheep, this.obstacles, this.pen, this.worldWidth, this.worldHeight, this.cliffs);
-            if ((s.state as SheepState) === SheepState.FALLEN) {
-                newFallenCount++;
-            } else if (this.pen.contains(s)) {
-                newPennedCount++;
-            }
-        }
-        const changed = this.pennedCount !== newPennedCount || this.fallenCount !== newFallenCount;
-        this.pennedCount = newPennedCount;
-        this.fallenCount = newFallenCount;
-        if (changed) this.updateScore();
-
-        // Sheep sounds
-        this.sheep.forEach((s, i) => {
-            if (s.state === SheepState.SPOOKED && !sheepWasSpooked[i]) {
-                this.sound.scream();
-            } else if (s.state === SheepState.FLOCKING && Math.random() < 0.003) {
-                this.sound.bleat();
-            }
-        });
-
-        // Win: all non-fallen sheep are penned
-        if (this.pennedCount === this.numSheep - this.fallenCount) {
-            this.levelComplete = true;
+        this.levelComplete = complete;
+        this.updateScore(penned, fallen);
+        if (!complete) return;
+        if (journey) {
+            this.completedChapters.add(chapter);
+            saveProgress('herdle-chapters', this.completedChapters);
+            saveProgress('herdle-current', [this.nextChapter()]);
+            this.showStory(route[chapter]);
+        } else {
             this.completedLevels.add(this.currentLevelIndex);
-            this.saveCompleted();
-            element('summary').textContent = this.pennedCount + ' sheep penned' + (this.fallenCount ? ' · ' + this.fallenCount + ' fallen' : '');
+            saveProgress('herdle-completed', this.completedLevels);
+            element('summary').textContent = penned + ' sheep penned' + (fallen ? ' · ' + fallen + ' fallen' : '');
             dialog('complete').showModal();
             this.updateTitle();
         }
@@ -399,10 +456,11 @@ class Game {
     private loop(time: number): void {
         const dt = (time - this.lastTime) / 1000;
         this.lastTime = time;
-
         if (!document.querySelector('dialog[open]')) {
-            if (dt > 0) this.update(Math.min(dt, .05));
-            this.renderer.draw(this.activeDogs, this.sheep, this.obstacles, this.pen, this.cliffs, time);
+            if (dt > 0 && !this.levelComplete) this.update(dt);
+            const { dogs, sheep, field, chapter, journey } = this.session;
+            this.renderer.draw(dogs, sheep, field.obstacles, field.pen, field.cliffs ?? [], time, chapter,
+                this.levelComplete ? undefined : journey?.lost);
         }
         requestAnimationFrame((t) => this.loop(t));
     }

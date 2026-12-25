@@ -1,16 +1,21 @@
 # Herdle
 
-Direct up to four sheepdogs across a floating voxel pasture. Guide the flock into the fenced pen without spooking the sheep over a cliff.
+Last night’s storm scattered four sheepdogs across a voxel farm. In **The Way Home**, follow the hearts to reunite Ace with Shep, Duke and Fido. Guide three flocks through the gate to fresh grass and water, then bring the whole pack to the farmhouse.
 
 ## How to Play
 
-Serve the project directory over HTTP, for example with `npx serve .`, and open the local URL it prints. The game starts on level one with Ace selected.
+Serve the project directory over HTTP, for example with `npx serve .`, and open the local URL it prints. The story opens with Ace selected. Choose **Find Shep** or click the heart above Shep to send Ace straight to him. In the rescue chapters, approach the sheep from the left. Once a sheep starts for the pen, you can move on to the next one.
 
 - Click or tap the field to send selected dogs there. Pick another spot to redirect them, or the same spot to cancel.
 - Select dogs with **A/S/D/F**. Hold several keys together to select a group, or toggle dogs by tapping them or their portraits.
 - With the field focused, use the arrow keys to aim and **Enter** to send the dogs.
 - Use the magnifying glass to zoom in on a selected dog. Drag the enlarged pasture to pan.
-- Pick a level from the top menu. Open settings with **Escape** or the gear button to adjust dog personalities and sheep behavior.
+- Pick a chapter or switch to the original 15 **Classic** levels from the top menu. Progress is saved separately for each mode on that device.
+- Press **P** to pause, resume with the button or restart the field. Open settings with **Escape** or the gear button to adjust dog personalities and sheep behavior.
+
+## Mac
+
+The [universal Mac app](macOS/README.md) includes the same story, classic levels and controls offline. Its saves are separate from browser saves.
 
 ## Apple Vision Pro
 
@@ -30,7 +35,7 @@ npm run build:visionos
 node --test tests/simulation.test.mjs
 ```
 
-## Levels
+## Classic levels
 
 The first 10 levels form a progressive curriculum in game theory, from basic leader-follower dynamics to multi-agent equilibrium.
 
@@ -62,7 +67,8 @@ Five more levels introduce cliffs. Approach slowly so sheep have time to avoid t
 ```bash
 npm run build    # Compile TypeScript → dist/
 npm run lint     # ESLint
-node --test tests/camera.test.mjs    # Test picking against the compiled camera
+npm run build:visionos    # Refresh the shared simulation after rules changes
+node --test tests/*.test.mjs    # Check camera, game sessions and native bundle
 npm run build:ios    # Build the web assets for Capacitor
 ```
 
@@ -73,7 +79,9 @@ A pre-push hook runs `lint && build` automatically. The `dist/` directory is com
 ```
 src/
   game.ts        Game loop, input, state management
-  story.ts       The Way Home chapter layouts and rescue rules for visionOS
+  session.ts     Common field setup, commands and simulation clock
+  simulation.ts  JavaScriptCore bridge for visionOS
+  story.ts       The Way Home chapter layouts and rescue rules
   entities.ts    Entity system, dog controls, sheep AI (boid flocking + FSM)
   renderer.ts    Orthographic camera, ground picking, selection and destinations
   meadow.ts      Cached voxel scenery and depth sorting

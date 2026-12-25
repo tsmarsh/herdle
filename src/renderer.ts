@@ -10,7 +10,7 @@ const project = (p: Vector) => new Vector(cos * p.x - sin * p.y, depth(p) * tilt
 export class Camera {
     protected origin = new Vector();
     protected scale = 1;
-    private center = new Vector();
+    protected center = new Vector();
     private panLimit = new Vector();
     public aim: Vector | null = null;
     public zoomed = false;
@@ -70,8 +70,20 @@ export default class Renderer extends Camera {
         this.canvas.width = Math.round(w * this.ratio);
         this.canvas.height = Math.round(h * this.ratio);
         const top = document.querySelector('header')!.getBoundingClientRect().bottom;
-        const bottom = h < 540 ? h - 6 : document.querySelector('footer')!.getBoundingClientRect().top;
-        this.fit(w, top, bottom, focus);
+        const footer = document.querySelector('footer')!.getBoundingClientRect();
+        // Short landscape windows dock the story and dog controls beside the field.
+        const side = footer.width < w / 2;
+        const left = side ? footer.right : 0;
+        this.fit(w - left, top, side ? h - 14 : footer.top - 14, focus);
+        this.origin = this.origin.add(new Vector(left, 0));
+        this.center = this.center.add(new Vector(left, 0));
+    }
+
+    atFriend(dog: Dog, x: number, y: number): boolean {
+        // A tap anywhere from the bobbing heart down to the dog's feet counts.
+        const p = this.worldToScreen(dog.pos);
+        const hit = Math.max(14, 38 * this.scale);
+        return Math.abs(x - p.x) <= hit && y >= p.y - 83 * this.scale - hit && y <= p.y + hit;
     }
 
     dogAt(dogs: Dog[], x: number, y: number): Dog | undefined {

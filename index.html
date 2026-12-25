@@ -51,9 +51,12 @@
             <div class="tools">
                 <button id="zoom" aria-label="Zoom" title="Toggle zoom · Drag to pan" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><circle cx="8" cy="8" r="6.5"/><path d="M13 13l5 5M5 8h6"/><path class="plus" d="M8 5v6"/></svg></button>
                 <div class="score" role="status">
-                    <svg aria-hidden="true"><use href="#sheep"/></svg>
-                    <span id="score"></span><span class="sr-only"> sheep penned</span>
+                    <svg aria-hidden="true"><use id="score-icon" href="#sheep"/></svg>
+                    <span id="score"></span><span id="score-label" class="sr-only"> sheep penned</span>
                 </div>
+                <button id="pause" aria-label="Pause" aria-haspopup="dialog" title="Pause or restart (P)">
+                    <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><rect x="2" width="5" height="18" rx="2"/><rect x="11" width="5" height="18" rx="2"/></svg>
+                </button>
                 <button id="config-btn" title="Settings (Esc)" aria-label="Settings" aria-haspopup="dialog">
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="3"/>
@@ -63,13 +66,30 @@
             </div>
         </header>
         <footer>
+            <section id="story-card" aria-labelledby="story-title" hidden>
+                <div aria-live="polite" aria-atomic="true">
+                    <h2 id="story-title"></h2>
+                    <p id="story-passage"></p>
+                </div>
+                <button id="story-action" aria-describedby="story-passage"></button>
+            </section>
             <div id="hud" role="group" aria-label="Select dogs"></div>
-            <p id="controls-hint">Click the field to move Ace</p>
-            <p id="keyboard-help" class="sr-only">Use the arrow keys to aim and Enter to move the selected dogs. Press Escape for settings.</p>
+            <p id="controls-hint" role="status">Click the field to move Ace</p>
+            <p id="keyboard-help" class="sr-only">Use the arrow keys to aim and Enter to move the selected dogs. Press P to pause or restart and Escape for settings.</p>
+            <p role="status" id="save-warning"></p>
         </footer>
+        <dialog id="paused" aria-labelledby="pause-title">
+            <h2 id="pause-title">Paused</h2>
+            <button id="resume" autofocus>Resume</button>
+            <button id="restart">Restart</button>
+        </dialog>
         <dialog id="level-select" aria-labelledby="level-title">
-            <h2 id="level-title">Choose a level</h2>
+            <h2 id="level-title">Where to?</h2>
             <button class="close" aria-label="Close level selection">×</button>
+            <div class="modes" role="group" aria-label="Game mode">
+                <button id="story-mode" aria-controls="level-grid">The Way Home</button>
+                <button id="classic-mode" aria-controls="level-grid">Classic</button>
+            </div>
             <div id="level-grid"></div>
         </dialog>
         <dialog id="config-modal" aria-labelledby="settings-title">
