@@ -7,3 +7,6 @@ ios/App/output/
 # Local Xcode state
 visionOS/**/xcuserdata/
 visionOS/DerivedData/
+
+# Generated local playtest reports
+/playtest-results/

@@ -59,6 +59,10 @@ npm run build:visionos
 node --test tests/simulation.test.mjs
 ```
 
+## Learning playtests
+
+[Run the offline playtest](playtest/README.md) to compare two beginners through the first four herding lessons. Both can try new tactics. Only one remembers earlier fields. The report pairs their replays so you can inspect how they respond to a stall, what they try next and whether practice helps.
+
 ## Development
 
 ```bash
