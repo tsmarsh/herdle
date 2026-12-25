@@ -27,16 +27,19 @@ private struct Tabletop: View {
                     game.table.addChild(panel)
                 }
                 game.start()
-                game.subscription = content.subscribe(to: SceneEvents.Update.self) { [weak game] event in
+                let session = game
+                game.subscription = content.subscribe(to: SceneEvents.Update.self) { [weak session] event in
                     let delta = event.deltaTime
-                    Task { @MainActor in game?.tick(delta) }
+                    Task { @MainActor in session?.tick(delta) }
                 }
             } update: { content, _ in
                 let bounds = content.convert(geometry.frame(in: .local), from: .local, to: .scene)
                 let size = bounds.extents
                 let fit = min(size.x / 0.72, size.y / 0.42, size.z / 0.64)
                 game.table.scale = SIMD3(repeating: fit)
-                game.table.position = bounds.center
+                // A volumetric RealityView places its scene origin at the center.
+                // Only use the converted frame for size, not its SwiftUI depth offset.
+                game.table.position = .zero
             } attachments: {
                 Attachment(id: "controls") {
                     ControlPanel(game: game)
