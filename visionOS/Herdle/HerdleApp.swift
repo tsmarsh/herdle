@@ -22,8 +22,8 @@ private struct Tabletop: View {
             RealityView { content, attachments in
                 content.add(game.table)
                 if let panel = attachments.entity(for: "controls") {
-                    panel.position = [0, -0.105, 0.268]
-                    panel.scale = SIMD3(repeating: 0.8)
+                    panel.position = [0, -0.126, 0.268]
+                    panel.scale = SIMD3(repeating: 0.92)
                     game.table.addChild(panel)
                 }
                 game.start()
@@ -58,6 +58,38 @@ private struct Tabletop: View {
     }
 }
 
+private struct Chapter {
+    let reunion: String
+    let passage: String
+    let action: String
+    let hint: String
+    let symbol: String
+
+    static let route = [
+        Chapter(reunion: "There’s Shep!",
+                passage: "A wet nose pokes out of the straw. Shep sneezes. From the old orchard comes Duke’s answering bark.",
+                action: "Find Duke", hint: "Pinch the grass under the heart to send Ace to Shep.", symbol: "heart.fill"),
+        Chapter(reunion: "Duke makes three",
+                passage: "Duke drops a little green apple at Ace’s feet. Then three pairs of ears prick up. Fido’s down by the brook!",
+                action: "Find Fido", hint: "Send a dog to Duke by the apple tree.", symbol: "heart.fill"),
+        Chapter(reunion: "Four tails together",
+                passage: "Fido shakes muddy water all over his friends. On the way home they spot three sheep outside a broken fence.",
+                action: "Bring them in", hint: "Look for Fido by the footbridge. Pinch nearby to reach him.", symbol: "pawprint.fill"),
+        Chapter(reunion: "A long, cool drink",
+                passage: "Three woolly heads dip into the trough. Beyond the hedge, five more sheep have wandered out of Clover Field.",
+                action: "To Clover Field", hint: "Pinch just left of each sheep to guide it into the pen.", symbol: "drop.fill"),
+        Chapter(reunion: "Back in the clover",
+                passage: "Five sheep settle into the fresh grass. The dogs are almost home when a chorus of baas rises from the lower field.",
+                action: "Help the last flock", hint: "Approach each sheep from the left. The pen is uphill.", symbol: "leaf.fill"),
+        Chapter(reunion: "Every sheep is safe",
+                passage: "Seven sheep crowd round the water trough. Across the field, a light comes on in the farmhouse window.",
+                action: "Head home", hint: "Send the dogs behind the sheep to guide them to the lower pen.", symbol: "sun.horizon.fill"),
+        Chapter(reunion: "Home at last",
+                passage: "Fifteen sheep have grass and water. Four muddy dogs curl up by the fire. As the rain starts again, nobody stirs.",
+                action: "Play again", hint: "Pinch the grass by the front door to bring all four dogs home.", symbol: "house.fill")
+    ]
+}
+
 @Observable @MainActor
 private final class GameSession {
     let table = Entity()
@@ -68,6 +100,10 @@ private final class GameSession {
     @ObservationIgnored private var elapsed = 0.0
     private(set) var levels: [String] = []
     private(set) var current = 0
+    private(set) var chapter: Int?
+    private(set) var opening = false
+    private(set) var completedChapters = Set(UserDefaults.standard.array(forKey: "completedChapters") as? [Int] ?? [])
+    var classicCount: Int { levels.count - Chapter.route.count }
     private(set) var finished = Set(UserDefaults.standard.array(forKey: "finished") as? [Int] ?? [])
     private(set) var dogs: [String] = []
     private(set) var selected: Set<String> = []
@@ -76,6 +112,14 @@ private final class GameSession {
     private(set) var failure: String?
     var paused = false
     var choosing = false
+    var browsingClassic = false
+
+    func choose() {
+        browsingClassic = chapter == nil
+        choosing = true
+    }
+
+    func begin() { opening = false }
 
     init() {
         // Lift the back edge so the player can see over the front fence.
@@ -89,8 +133,14 @@ private final class GameSession {
             let simulation = try Simulation()
             engine = simulation
             levels = simulation.levels
-            let saved = UserDefaults.standard.integer(forKey: "level")
-            load(levels.indices.contains(saved) ? saved : 0)
+            let defaults = UserDefaults.standard
+            if defaults.bool(forKey: "playClassic") {
+                let saved = defaults.integer(forKey: "level")
+                load((0..<classicCount).contains(saved) ? saved : 0)
+            } else {
+                let saved = defaults.integer(forKey: "storyChapter")
+                load(classicCount + (Chapter.route.indices.contains(saved) ? saved : 0))
+            }
         } catch {
             failure = error.localizedDescription
         }
@@ -99,7 +149,10 @@ private final class GameSession {
     func load(_ index: Int) {
         guard let engine, levels.indices.contains(index) else { return }
         do {
-            pasture.load(try engine.load(index))
+            let field = try engine.load(index)
+            chapter = Chapter.route.indices.contains(field.chapter) ? field.chapter : nil
+            opening = chapter == 0
+            pasture.load(field)
             current = index
             elapsed = 0
             paused = false
@@ -107,7 +160,12 @@ private final class GameSession {
             complete = false
             failure = nil
             try render(engine.step(0))
-            UserDefaults.standard.set(index, forKey: "level")
+            UserDefaults.standard.set(chapter == nil, forKey: "playClassic")
+            if let chapter {
+                UserDefaults.standard.set(chapter, forKey: "storyChapter")
+            } else {
+                UserDefaults.standard.set(index, forKey: "level")
+            }
         } catch {
             failure = error.localizedDescription
         }
@@ -128,6 +186,7 @@ private final class GameSession {
 
     func sendDogs(to point: SIMD3<Float>) {
         guard playing, let engine, !selected.isEmpty else { return }
+        opening = false
         // Invert the pasture's local metre scale after removing all parent transforms.
         do {
             try engine.move(x: point.x * 2000 + 600, y: point.z * 2000 + 450)
@@ -149,17 +208,29 @@ private final class GameSession {
     private func render(_ frame: Frame) {
         pasture.update(frame, time: elapsed)
         // Avoid invalidating SwiftUI for animal motion alone.
-        let names = frame.dogs.map(\.id)
+        let names = frame.dogs.filter { $0.state != "lost" }.map(\.id)
         let selection = Set(frame.dogs.filter(\.selected).map(\.id))
-        let count = "\(frame.penned) / \(frame.sheep.count - frame.fallen) penned"
-            + (frame.fallen > 0 ? " · \(frame.fallen) fallen" : "")
+        let count: String
+        switch chapter {
+        case 0, 1, 2: count = "\(names.count) / 4 together"
+        case 6: count = "\(frame.penned) / 4 home"
+        default:
+            count = "\(frame.penned) / \(frame.sheep.count - frame.fallen) penned"
+                + (frame.fallen > 0 ? " · \(frame.fallen) fallen" : "")
+        }
         if dogs != names { dogs = names }
         if selected != selection { selected = selection }
         if score != count { score = count }
         if frame.complete && !complete {
             complete = true
-            finished.insert(current)
-            UserDefaults.standard.set(Array(finished), forKey: "finished")
+            if let chapter {
+                completedChapters.insert(chapter)
+                UserDefaults.standard.set(Array(completedChapters), forKey: "completedChapters")
+                UserDefaults.standard.set((chapter + 1) % Chapter.route.count, forKey: "storyChapter")
+            } else {
+                finished.insert(current)
+                UserDefaults.standard.set(Array(finished), forKey: "finished")
+            }
         }
     }
 }
@@ -177,24 +248,47 @@ private struct ControlPanel: View {
             } else if game.choosing {
                 levelPicker
             } else if game.levels.indices.contains(game.current) {
-                controls
+                if game.opening {
+                    storyCard(title: "The Way Home", symbol: "cloud.bolt.rain.fill",
+                              passage: "Last night’s storm scattered the four sheepdogs across the farm. Ace hears a muffled woof from the haystack.",
+                              action: "Find Shep") { game.begin() }
+                } else if game.complete, let chapter = game.chapter {
+                    let beat = Chapter.route[chapter]
+                    storyCard(title: beat.reunion, symbol: beat.symbol, passage: beat.passage, action: beat.action) {
+                        game.load(game.classicCount + (chapter + 1) % Chapter.route.count)
+                    }
+                } else {
+                    controls
+                }
             } else {
                 ProgressView("Opening the pasture")
             }
         }
         .fontDesign(.rounded)
-        .frame(width: 710, height: 180)
+        .frame(width: 750, height: 200)
         .padding(.horizontal, 18)
         .glassBackgroundEffect(in: RoundedRectangle(cornerRadius: 40, style: .continuous))
     }
 
+    @ViewBuilder private func storyCard(title: String, symbol: String, passage: String,
+                                        action: String, advance: @escaping () -> Void) -> some View {
+        Label(title, systemImage: symbol).font(.title.bold()).accessibilityAddTraits(.isHeader)
+        Text(passage)
+            .font(.title3)
+            .lineLimit(2).minimumScaleFactor(0.75).multilineTextAlignment(.center)
+        HStack {
+            Button { game.choose() } label: { Label("Chapters", systemImage: "book") }
+            Button(action, action: advance).tint(.mint)
+        }
+    }
+
     @ViewBuilder private var controls: some View {
         HStack(spacing: 12) {
-            Button { game.choosing = true } label: {
+            Button { game.choose() } label: {
                 Label(game.levels[game.current], systemImage: "square.grid.2x2")
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
-            .accessibilityHint("Choose a level")
+            .accessibilityHint("Choose a story chapter or a classic level")
             Spacer()
             Text(game.score).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
             if !game.complete {
@@ -210,10 +304,10 @@ private struct ControlPanel: View {
         if game.complete {
             HStack {
                 Label("Level complete", systemImage: "rosette").font(.title2)
-                if game.current + 1 < game.levels.count {
+                if game.current + 1 < game.classicCount {
                     Button("Next level") { game.load(game.current + 1) }
                 } else {
-                    Button("Choose a level") { game.choosing = true }
+                    Button("Choose a level") { game.choose() }
                 }
             }
         } else {
@@ -227,35 +321,57 @@ private struct ControlPanel: View {
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
-            Text(hint).font(.callout)
+            Text(hint).font(.body).lineLimit(1).minimumScaleFactor(0.75)
         }
     }
 
     private var hint: String {
         if game.paused { return "Paused" }
         if game.selected.isEmpty { return "Choose a dog to move." }
+        if game.chapter == 6, game.selected.count < 4 { return "Select all four dogs, then pinch the grass by the front door." }
+        if let chapter = game.chapter { return Chapter.route[chapter].hint }
         let who = game.selected.count == 1 ? (game.selected.first ?? "").capitalized : "your dogs"
         return "Look at the grass and pinch to send \(who) there."
     }
 
     @ViewBuilder private var levelPicker: some View {
+        @Bindable var game = self.game
         HStack {
-            Text("Choose a level").font(.headline)
-            Spacer()
+            Picker("Mode", selection: $game.browsingClassic) {
+                Text("The Way Home").tag(false)
+                Text("Classic levels").tag(true)
+            }
+            .pickerStyle(.segmented)
             Button("Back") { game.choosing = false }
         }
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 6) {
-            ForEach(game.levels.indices, id: \.self) { i in
-                let done = game.finished.contains(i)
-                Button { game.load(i) } label: {
-                    HStack(spacing: 3) {
-                        Text("\(i + 1)")
-                        if done { Image(systemName: "checkmark").font(.caption) }
+        if game.browsingClassic {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 6) {
+                ForEach(0..<game.classicCount, id: \.self) { i in
+                    let done = game.finished.contains(i)
+                    Button { game.load(i) } label: {
+                        HStack(spacing: 3) {
+                            Text("\(i + 1)")
+                            if done { Image(systemName: "checkmark").font(.caption) }
+                        }
                     }
+                    .buttonBorderShape(.capsule)
+                    .accessibilityLabel(game.levels[i])
+                    .accessibilityValue(done ? "Completed" : "Unfinished")
                 }
-                .buttonBorderShape(.capsule)
-                .accessibilityLabel(game.levels[i])
-                .accessibilityValue(done ? "Completed" : "Unfinished")
+            }
+        } else {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 6) {
+                ForEach(Chapter.route.indices, id: \.self) { chapter in
+                    let index = game.classicCount + chapter
+                    let done = game.completedChapters.contains(chapter)
+                    Button { game.load(index) } label: {
+                        HStack(spacing: 4) {
+                            if done { Image(systemName: "checkmark").font(.caption) }
+                            Text(game.levels[index]).lineLimit(1).minimumScaleFactor(0.68)
+                        }
+                    }
+                    .accessibilityValue(done ? "Completed" : "Unfinished")
+                }
             }
         }
     }

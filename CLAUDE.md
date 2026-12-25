@@ -48,3 +48,5 @@ game.ts          Game loop orchestrator
 ## visionOS
 
 The volumetric app lives in `visionOS/Herdle.xcodeproj`. After edits to shared simulation code, run `npm run build:visionos` and `node --test tests/simulation.test.mjs`. Keep the JavaScriptCore resource `visionOS/Herdle/Simulation.js` in sync. Only the visionOS target needs the single-script bundle. See README for simulator setup.
+
+The first 15 simulator entries are the classic levels. The seven chapters of The Way Home follow in the order defined by `src/story.ts`. Keep the Swift story text and scene landmarks in that order. The field’s `chapter` is zero-based for story mode and -1 for classic. Save story progress separately from classic `level` and `finished` keys.

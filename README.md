@@ -16,9 +16,11 @@ Serve the project directory over HTTP, for example with `npx serve .`, and open 
 
 Open `visionOS/Herdle.xcodeproj` in Xcode 16 or newer with the visionOS SDK installed. Choose the **Herdle** scheme and an Apple Vision Pro simulator running visionOS 2 or newer, then press **Run**. For a headset, select your signing team in the target’s Signing & Capabilities settings.
 
+**The Way Home** opens after a storm scatters the farm’s four sheepdogs. Follow the heart to reunite Ace with Shep, Duke and Fido. On the way back, pinch just behind each stray sheep to guide it to fresh grass and water. When the last flock is safe, send all four dogs to the farmhouse together.
+
 The pasture opens in a movable volume. Place it below eye level and resize it using the system controls. Ace starts selected. Look at the grass and pinch to send him there, or click the grass in Simulator. Pinch a different patch to redirect him. Pinch his destination again to stop. Use the dog buttons to select several dogs together.
 
-The panel at the front has the pen count, level chooser, pause and restart. A checkmark marks each finished level. The game saves your chosen level and completion marks on the device. Reopening it restarts the chosen level.
+Pinch **Chapters** or the field name on the front panel to revisit a chapter or switch to the 15 **Classic levels**. The game remembers the last mode you played and saves checkmarks separately for each mode. Reopening a chapter starts it over. Finish a chapter and the next one is ready when you return. After the dogs get home you can replay the story.
 
 SwiftUI and RealityKit draw the game in 3D. JavaScriptCore runs the shared TypeScript simulation offline. The Xcode project includes the built script, so you can run it without installing Node. After changing the shared rules, run these commands from the repository root and commit the updated `dist/` and `visionOS/Herdle/Simulation.js` files. The visionOS build uses esbuild because JavaScriptCore needs one script without browser module imports.
 
@@ -71,6 +73,7 @@ A pre-push hook runs `lint && build` automatically. The `dist/` directory is com
 ```
 src/
   game.ts        Game loop, input, state management
+  story.ts       The Way Home chapter layouts and rescue rules for visionOS
   entities.ts    Entity system, dog controls, sheep AI (boid flocking + FSM)
   renderer.ts    Orthographic camera, ground picking, selection and destinations
   meadow.ts      Cached voxel scenery and depth sorting

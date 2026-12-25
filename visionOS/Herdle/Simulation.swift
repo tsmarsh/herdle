@@ -23,6 +23,7 @@ struct Animal: Codable, Identifiable, Equatable {
 }
 
 struct Field: Codable, Equatable {
+    let chapter: Int
     let pen: FieldRect
     let obstacles: [Rock]
     let cliffs: [FieldRect]
