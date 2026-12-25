@@ -135,3 +135,16 @@ test('the farmhouse waits for the last dog and restarting restores the whole pac
     assert.equal(frame().penned, 0);
     assert.equal(frame().complete, false);
 });
+
+test('story dogs start in staggered rows without sending sheep off before the first pinch', () => {
+    const {api, frame} = openGame();
+    for (let level = 16; level <= 21; level++) {
+        api.load(level);
+        const pack = frame().dogs.filter(d => d.state === 'dog');
+        for (let i = 1; i < pack.length; i++) {
+            assert.ok(Math.abs(pack[i].x - pack[i - 1].x) >= 75);
+            assert.ok(pack[i].y - pack[i - 1].y >= 115);
+        }
+        assert.ok(advance(frame, 1).sheep.every(s => s.state === 'grazing'));
+    }
+});

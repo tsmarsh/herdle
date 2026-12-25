@@ -32,8 +32,10 @@ export function load(index: number): string {
         : DEFAULT_CONFIG.dogs.slice(0, chapter + 2);
     const teamSize = chapter >= 0 && chapter < 3 ? active.length - 1 : active.length;
     dogs = active.map(({id, name, key, color, personality}, i) => {
-        const y = height / 2 + (i - (teamSize - 1) / 2) * 80;
-        const dog = new Dog(id, name, key, color, width * .15, y, personality);
+        // Stagger the pack so the front dogs leave the back row visible at tabletop height.
+        const x = level || teamSize === 1 ? width * .15 : (i % 2 === 0 ? 210 : 125);
+        const y = height / 2 + (i - (teamSize - 1) / 2) * (level ? 80 : 120);
+        const dog = new Dog(id, name, key, color, x, y, personality);
         dog.selected = i === 0;
         return dog;
     });
