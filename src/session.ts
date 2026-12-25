@@ -1,7 +1,7 @@
 import { DEFAULT_CONFIG, GameConfig } from './config.js';
 import { Dog, Sheep, SheepState } from './entities.js';
 import { LEVELS, LevelConfig } from './levels.js';
-import { chapters, Journey, lessons, storyField } from './story.js';
+import { chapters, Journey, lessons, storyField, type Water } from './story.js';
 import Vector from './vector.js';
 
 const width = 1200, height = 900;
@@ -13,7 +13,7 @@ export function createSession(index: number, config: GameConfig = DEFAULT_CONFIG
     const level = LEVELS[index];
     const chapter = index < LEVELS.length ? -1 : index - LEVELS.length;
     if (!Number.isInteger(index) || index < 0 || chapter >= chapters.length) throw new RangeError('Unknown level');
-    const field: ReturnType<LevelConfig['setupEnvironment']> = level ? level.setupEnvironment(width, height) : storyField(chapter);
+    const field: ReturnType<LevelConfig['setupEnvironment']> & {water?: Water[]} = level ? level.setupEnvironment(width, height) : storyField(chapter);
     const { sheepPanicRadius, sheepFlockRadius } = config.settings;
     const sheep = field.sheepSpawns.map(({x, y}, i) => {
         const animal = new Sheep(x, y, sheepPanicRadius, sheepFlockRadius);
@@ -22,17 +22,18 @@ export function createSession(index: number, config: GameConfig = DEFAULT_CONFIG
     });
     const lesson = lessons[chapter];
     const active = level ? config.dogs.filter(d => level.availableDogs.includes(d.key))
+        : lesson.timid ? config.dogs.filter(d => d.id === 'shep' || d.id === 'fido')
         : config.dogs.slice(0, lesson.team + (lesson.friends?.length ?? 0));
     const teamSize = lesson?.team ?? active.length;
     const dogs = active.map(({id, name, key, color, personality}, i) => {
         // Stagger the pack so the front dogs leave the back row visible at tabletop height.
         const x = level || teamSize === 1 ? width * .15 : (i % 2 === 0 ? 210 : 125);
-        const y = height / 2 + (i - (teamSize - 1) / 2) * (level ? 80 : 120);
+        const y = lesson && field.pen.x < 100 ? 745 : height / 2 + (i - (teamSize - 1) / 2) * (level ? 80 : 120);
         const dog = new Dog(id, name, key, color, x, y, personality);
         dog.selected = i === 0;
         return dog;
     });
-    const journey = level ? undefined : new Journey(lesson, field.pen, dogs, sheep[0]);
+    const journey = level ? undefined : new Journey(lesson, dogs, sheep);
     let remainder = 0, complete = false;
 
     function move(x: number, y: number): Dog[] {
@@ -56,7 +57,11 @@ export function createSession(index: number, config: GameConfig = DEFAULT_CONFIG
         remainder += Math.min(seconds, .05);
         while (!complete && remainder >= tick) {
             remainder -= tick;
-            for (const dog of dogs) dog.updateDog(tick, obstacles, width, height, cliffs);
+            for (const dog of dogs) {
+                const previous = dog.pos;
+                dog.updateDog(tick, obstacles, width, height, cliffs);
+                if (field.water?.length) journey?.checkBank(dog, previous);
+            }
             if (journey) {
                 complete = journey.update(tick);
                 continue;
