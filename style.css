@@ -101,7 +101,7 @@ input { display: block; width: 100%; accent-color: var(--green); margin: 6px 0 }
 #config-apply, #continue { background: var(--green); color: white }
 #complete { width: min(92%, 380px); text-align: center }
 #complete p { margin: 16px 0 }
-@media (max-width: 880px), (max-height: 540px) {
+@media (max-width: 920px), (max-height: 540px) {
     #level-name, kbd { display: none }
     #level-number { padding: 0; background: transparent }
     #levels { padding: 0 12px; gap: 7px }
@@ -135,5 +135,9 @@ input { display: block; width: 100%; accent-color: var(--green); margin: 6px 0 }
 #zoom { padding: 0; aspect-ratio: 1 }
 #zoom[aria-pressed="true"] .plus { display: none }
 @media (max-width: 420px) {
+    h1 { font-size: clamp(21px, 6.7vw, 27px) }
+    #levels { padding: 0 8px }
+    .score { padding: 0 7px }
+    .dog { width: min(68px, 20vw) }
     #zoom { position: fixed; right: 12px; top: max(68px,calc(env(safe-area-inset-top) + 56px)) }
 }
