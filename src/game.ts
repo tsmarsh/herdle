@@ -6,13 +6,11 @@ import { GameConfig, loadConfig, saveConfig, DEFAULT_CONFIG } from './config.js'
 
 import SoundEngine from './sound.js';
 
-const MIN_WORLD_WIDTH = 1200;
-const MIN_WORLD_HEIGHT = 900;
-const DRAG_THRESHOLD = 10;
+const element = (id: string) => document.getElementById(id)!;
+const dialog = (id: string) => element(id) as HTMLDialogElement;
 
 class Game {
     private canvas: HTMLCanvasElement;
-    private ctx: CanvasRenderingContext2D;
     private renderer: Renderer;
     private dogs: Dog[] = [];
     private activeDogs: Dog[] = [];
@@ -29,39 +27,15 @@ class Game {
     private levelComplete: boolean = false;
     private currentLevelName: string = '';
     private config: GameConfig;
-    private configOpen: boolean = false;
-    private levelSelectOpen: boolean = true;
     private completedLevels: Set<number>;
 
     private sound: SoundEngine = new SoundEngine();
-    private isTouchDevice = 'ontouchstart' in window;
-
-    // Virtual camera
-    private worldWidth: number = MIN_WORLD_WIDTH;
-    private worldHeight: number = MIN_WORLD_HEIGHT;
-    private cameraX: number = 0;
-    private cameraY: number = 0;
-    private touchStartX: number = 0;
-    private touchStartY: number = 0;
-    private touchStartCameraX: number = 0;
-    private touchStartCameraY: number = 0;
-    private isDragging: boolean = false;
-    private safeAreaTop: number = 0;
+    private worldWidth = 1200;
+    private worldHeight = 900;
 
     constructor() {
-        this.canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
-        const context = this.canvas.getContext('2d');
-        if (!context) throw new Error('Could not get canvas context');
-        this.ctx = context;
-
-        const hudItems = {
-            'dog-ace': document.getElementById('dog-ace'),
-            'dog-shep': document.getElementById('dog-shep'),
-            'dog-duke': document.getElementById('dog-duke'),
-            'dog-fido': document.getElementById('dog-fido')
-        };
-
-        this.renderer = new Renderer(this.canvas, hudItems);
+        this.canvas = element('game-canvas') as HTMLCanvasElement;
+        this.renderer = new Renderer(this.canvas, this.worldWidth, this.worldHeight);
         this.config = loadConfig();
 
         // Load completed levels from localStorage
@@ -70,12 +44,26 @@ class Game {
 
         this.initGame();
         this.setupInput();
-        this.setupTouchInput();
         this.setupConfigUI();
-        this.setupLevelSelect();
+        element('levels').addEventListener('click', () => this.showLevelSelect());
+        for (const modal of document.querySelectorAll('dialog')) {
+            modal.querySelector('.close')?.addEventListener('click', () => modal.close());
+            modal.addEventListener('click', e => {
+                if (e.target === modal && modal.id !== 'complete') {
+                    const r = modal.getBoundingClientRect();
+                    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) modal.close();
+                }
+            });
+            modal.addEventListener('close', () => this.updateTitle());
+        }
+        dialog('complete').addEventListener('cancel', e => e.preventDefault());
+        element('continue').addEventListener('click', () => {
+            dialog('complete').close();
+            this.showLevelSelect();
+        });
         window.addEventListener('resize', () => this.resize());
-        this.resize();
-        this.showLevelSelect();
+        this.loadLevel(0);
+        document.fonts.ready.then(() => this.resize());
         requestAnimationFrame((t) => this.loop(t));
     }
 
@@ -100,7 +88,11 @@ class Game {
         this.cliffs = env.cliffs ?? [];
 
         const { sheepPanicRadius, sheepFlockRadius } = this.config.settings;
-        this.sheep = env.sheepSpawns.map(pos => new Sheep(pos.x, pos.y, sheepPanicRadius, sheepFlockRadius));
+        this.sheep = env.sheepSpawns.map((pos, i) => {
+            const sheep = new Sheep(pos.x, pos.y, sheepPanicRadius, sheepFlockRadius);
+            sheep.angle = [.48, 1.9, 1.25, .14, 2.03][i % 5];
+            return sheep;
+        });
 
         this.activeDogs = this.dogs.filter(d => levelConfig.availableDogs.includes(d.key));
         const startX = this.worldWidth * 0.15;
@@ -110,170 +102,129 @@ class Game {
             dog.pos = new Vector(startX, startY + i * spacing);
             dog.vel = new Vector();
             dog.destination = null;
+            dog.selected = i === 0;
+            dog.heading = dog.angle = 0;
         });
 
-        // Center camera on dogs
-        if (this.needsCamera) {
-            this.cameraX = startX - this.canvas.width / 2;
-            this.cameraY = startY - this.canvas.height / 2;
-            this.clampCamera();
-        } else {
-            this.cameraX = 0;
-            this.cameraY = 0;
+        this.keysPressed = {};
+        this.renderer.aim = null;
+        element('level-number').textContent = 'Level ' + (index + 1);
+        element('level-name').textContent = levelConfig.name.split(': ')[1];
+        element('hud').replaceChildren(...this.activeDogs.map(dog => {
+            const button = document.createElement('button');
+            button.id = 'dog-' + dog.id;
+            button.className = 'dog';
+            button.innerHTML = '<svg aria-hidden="true"><use href="#dog"/></svg>' + dog.name + ' <kbd>' + dog.key.toUpperCase() + '</kbd>';
+            button.addEventListener('click', () => this.toggleDog(dog));
+            return button;
+        }));
+        this.updateTitle();
+        this.updateHUD();
+        this.updateScore();
+        this.resize();
+    }
+
+    private resize(): void {
+        this.renderer.resize(this.activeDogs.find(d => d.selected)?.pos ?? this.activeDogs[0].pos);
+    }
+
+    private updateTitle(): void {
+        document.title = (document.querySelector('dialog[open] h2')?.textContent || this.currentLevelName) + ' · Herdle';
+    }
+
+    private updateScore(): void {
+        element('score').textContent = this.pennedCount + ' / ' + (this.numSheep - this.fallenCount);
+    }
+
+    private updateHUD(): void {
+        const selected = this.activeDogs.filter(d => d.selected);
+        for (const dog of this.activeDogs) {
+            element('dog-' + dog.id).setAttribute('aria-pressed', String(dog.selected));
+        }
+        const action = matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click';
+        const target = selected.length > 1 ? 'your dogs' : selected[0]?.name;
+        element('controls-hint').textContent = target ? action + ' the field to move ' + target : 'Choose a dog to move';
+        if (this.renderer.zoomed) element('controls-hint').textContent += ' · Drag to pan';
+    }
+
+    private toggleDog(dog: Dog): void {
+        dog.selected = !dog.selected;
+        this.updateHUD();
+    }
+
+    private moveDogs(p: Vector): void {
+        if (p.x < 0 || p.x > this.worldWidth || p.y < 0 || p.y > this.worldHeight) return;
+        for (const dog of this.activeDogs) {
+            if (!dog.selected) continue;
+            if (dog.destination && dog.destination.dist(p) > 22) dog.destination = null;
+            dog.setDestination(p.x, p.y);
+            if (dog.destination) this.sound.dogAck(dog.id);
         }
     }
 
     private setupInput(): void {
-        window.addEventListener('keydown', (e) => {
+        window.addEventListener('keydown', e => {
+            if (document.querySelector('dialog[open]') || e.altKey || e.ctrlKey || e.metaKey) return;
+            if (e.key === 'Escape') return this.openConfig();
             const key = e.key.toLowerCase();
-
-            if (e.key === 'Escape') {
-                if (this.levelSelectOpen) {
-                    // Don't close level select with Escape at game start
-                    return;
-                }
-                if (this.configOpen) {
-                    this.closeConfig();
-                } else {
-                    this.openConfig();
-                }
-                return;
-            }
-
-            this.keysPressed[key] = true;
-            this.updateSelection();
-        });
-
-        window.addEventListener('keyup', (e) => {
-            const key = e.key.toLowerCase();
-            this.keysPressed[key] = false;
-            this.updateSelection();
-        });
-
-        this.canvas.addEventListener('mousedown', (e) => {
-            if (this.configOpen || this.levelSelectOpen) return;
-
-            if (this.levelComplete) {
-                this.showLevelSelect();
-                return;
-            }
-
-            const rect = this.canvas.getBoundingClientRect();
-            const { x: mouseX, y: mouseY } = this.screenToWorld(
-                e.clientX - rect.left,
-                e.clientY - rect.top
-            );
-
-            for (const dog of this.activeDogs) {
-                if (dog.selected) {
-                    const hadDest = dog.destination !== null;
-                    dog.setDestination(mouseX, mouseY);
-                    if (!hadDest && dog.destination) {
-                        this.sound.dogAck(dog.id);
-                    }
-                }
+            if (this.activeDogs.some(d => d.key === key)) {
+                this.keysPressed[key] = true;
+                this.activeDogs.forEach(d => d.selected = !!this.keysPressed[d.key]);
+                this.updateHUD();
             }
         });
-    }
-
-    private setupTouchInput(): void {
-        // HUD items are tappable on all devices
-        for (const dog of this.dogs) {
-            const hudEl = document.getElementById(`dog-${dog.id}`);
-            hudEl?.addEventListener('click', () => {
-                if (!this.activeDogs.includes(dog)) return;
-                dog.selected = !dog.selected;
-            });
-        }
-
-        if (!this.isTouchDevice) return;
-
-        // Update controls hint for touch
-        const hint = document.getElementById('controls-hint');
-        if (hint) hint.textContent = 'Tap dogs to select. Tap to set destination. Drag to pan.';
-
-        this.canvas.addEventListener('touchstart', (e) => {
+        window.addEventListener('keyup', e => delete this.keysPressed[e.key.toLowerCase()]);
+        window.addEventListener('blur', () => this.keysPressed = {});
+        this.canvas.addEventListener('keydown', e => {
+            if (e.key === 'Enter' && this.renderer.aim) {
+                this.moveDogs(this.renderer.aim);
+                this.renderer.aim = null;
+            }
+            if (!e.key.startsWith('Arrow')) return;
             e.preventDefault();
-            const touch = e.touches[0];
-            this.touchStartX = touch.clientX;
-            this.touchStartY = touch.clientY;
-            this.touchStartCameraX = this.cameraX;
-            this.touchStartCameraY = this.cameraY;
-            this.isDragging = false;
-        }, { passive: false });
-
-        this.canvas.addEventListener('touchmove', (e) => {
-            e.preventDefault();
-            if (!this.needsCamera) return;
-            const touch = e.touches[0];
-            const dx = touch.clientX - this.touchStartX;
-            const dy = touch.clientY - this.touchStartY;
-            if (!this.isDragging && Math.sqrt(dx * dx + dy * dy) > DRAG_THRESHOLD) {
-                this.isDragging = true;
-            }
-            if (this.isDragging) {
-                this.cameraX = this.touchStartCameraX - dx;
-                this.cameraY = this.touchStartCameraY - dy;
-                this.clampCamera();
-            }
-        }, { passive: false });
-
-        this.canvas.addEventListener('touchend', (e) => {
-            e.preventDefault();
-
-            // Level complete always works
-            if (this.levelComplete) {
-                this.showLevelSelect();
-                return;
-            }
-
-            if (this.configOpen || this.levelSelectOpen) return;
-
-            // If was dragging, consume the gesture
-            if (this.isDragging) return;
-
-            const touch = e.changedTouches[0];
-            const rect = this.canvas.getBoundingClientRect();
-            const { x: tx, y: ty } = this.screenToWorld(
-                touch.clientX - rect.left,
-                touch.clientY - rect.top
-            );
-
-            // Check if tapped on a dog (30px hitbox)
-            let tappedDog = false;
-            for (const dog of this.activeDogs) {
-                if (dog.pos.dist(new Vector(tx, ty)) < 30) {
-                    dog.selected = !dog.selected;
-                    tappedDog = true;
-                    break;
-                }
-            }
-
-            // If didn't tap a dog, set destination for selected dogs
-            if (!tappedDog) {
-                for (const dog of this.activeDogs) {
-                    if (dog.selected) {
-                        const hadDest = dog.destination !== null;
-                        dog.setDestination(tx, ty);
-                        if (!hadDest && dog.destination) {
-                            this.sound.dogAck(dog.id);
-                        }
-                    }
-                }
-            }
+            const pos = this.renderer.aim ?? this.activeDogs.find(d => d.selected)?.pos ?? this.activeDogs[0].pos;
+            const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');
+            const dy = Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp');
+            this.renderer.aim = new Vector(Math.max(0, Math.min(this.worldWidth, pos.x + dx * 25)),
+                Math.max(0, Math.min(this.worldHeight, pos.y + dy * 25)));
+            this.renderer.follow(this.renderer.aim);
+        });
+        const zoom = element('zoom');
+        zoom.addEventListener('click', () => {
+            this.renderer.zoomed = !this.renderer.zoomed;
+            this.updateHUD();
+            zoom.setAttribute('aria-pressed', String(this.renderer.zoomed));
+            this.resize();
+        });
+        let start = new Vector(), last = new Vector(), dragged = false;
+        this.canvas.addEventListener('pointerdown', e => {
+            if (!e.isPrimary || e.button !== 0) return;
+            this.canvas.setPointerCapture(e.pointerId);
+            this.renderer.aim = null;
+            start = last = new Vector(e.clientX, e.clientY);
+            dragged = false;
+        });
+        this.canvas.addEventListener('pointermove', e => {
+            if (!this.canvas.hasPointerCapture(e.pointerId)) return;
+            const p = new Vector(e.clientX, e.clientY);
+            if (p.dist(start) > 8) dragged = true;
+            if (dragged && this.renderer.zoomed) this.renderer.pan(p.x - last.x, p.y - last.y);
+            last = p;
+        });
+        this.canvas.addEventListener('pointerup', e => {
+            if (dragged || !this.canvas.hasPointerCapture(e.pointerId)) return;
+            const dog = this.renderer.dogAt(this.activeDogs, e.clientX, e.clientY);
+            if (dog) this.toggleDog(dog);
+            else this.moveDogs(this.renderer.screenToWorld(e.clientX, e.clientY));
         });
     }
 
     private setupConfigUI(): void {
         const btn = document.getElementById('config-btn');
-        const overlay = document.getElementById('config-overlay');
         const applyBtn = document.getElementById('config-apply');
         const resetBtn = document.getElementById('config-reset');
 
         btn?.addEventListener('click', () => this.openConfig());
-        overlay?.addEventListener('click', (e) => {
-            if (e.target === overlay) this.closeConfig();
-        });
         applyBtn?.addEventListener('click', () => this.applyConfig());
         resetBtn?.addEventListener('click', () => this.resetConfig());
 
@@ -287,50 +238,33 @@ class Game {
         }
     }
 
-    private setupLevelSelect(): void {
-        const overlay = document.getElementById('level-select-overlay');
-        overlay?.addEventListener('click', (e) => {
-            if (e.target === overlay) return; // don't close on background click
-        });
-    }
-
     private showLevelSelect(): void {
-        this.levelSelectOpen = true;
-        const overlay = document.getElementById('level-select-overlay');
-        const grid = document.getElementById('level-grid');
-        if (!overlay || !grid) return;
-
-        overlay.classList.remove('hidden');
-        grid.innerHTML = '';
-
+        const grid = element('level-grid');
+        grid.replaceChildren();
         for (let i = 0; i < LEVELS.length; i++) {
             const level = LEVELS[i];
-            const card = document.createElement('div');
+            const card = document.createElement('button');
+            if (i === this.currentLevelIndex) card.setAttribute('aria-current', 'true');
             card.className = 'level-card';
-            const env = level.setupEnvironment(MIN_WORLD_WIDTH, MIN_WORLD_HEIGHT); // probe for cliffs
+            const env = level.setupEnvironment(this.worldWidth, this.worldHeight); // probe for cliffs
             const hasCliffs = env.cliffs && env.cliffs.length > 0;
-            if (hasCliffs) card.classList.add('has-cliffs');
-            if (this.completedLevels.has(i)) card.classList.add('completed');
 
             const shortName = level.name.replace(/^Level \d+:\s*/, '');
             card.innerHTML = `
-                <div class="level-number">Level ${i + 1}</div>
+                <div class="level-number">Level ${i + 1} ${this.completedLevels.has(i) ? '✓ Complete' : ''}</div>
                 <div class="level-name">${shortName}</div>
                 <div class="level-info">${level.numSheep} sheep &middot; ${level.availableDogs.length} dog${level.availableDogs.length > 1 ? 's' : ''}${hasCliffs ? ' &middot; cliffs' : ''}</div>
-                ${this.completedLevels.has(i) ? '<div class="level-badge">&#10003;</div>' : ''}
             `;
             card.addEventListener('click', () => {
-                this.hideLevelSelect();
-                this.renderer.resetObstacleCache();
+                dialog('level-select').close();
                 this.loadLevel(i);
+                this.canvas.focus();
             });
             grid.appendChild(card);
         }
-    }
-
-    private hideLevelSelect(): void {
-        this.levelSelectOpen = false;
-        document.getElementById('level-select-overlay')?.classList.add('hidden');
+        dialog('level-select').showModal();
+        this.updateTitle();
+        grid.querySelector<HTMLButtonElement>('[aria-current]')?.focus();
     }
 
     private saveCompleted(): void {
@@ -338,18 +272,13 @@ class Game {
     }
 
     private openConfig(): void {
-        this.configOpen = true;
-        this.populateConfigUI();
-        document.getElementById('config-overlay')?.classList.remove('hidden');
+        this.populateConfigUI(this.config);
+        dialog('config-modal').showModal();
+        this.updateTitle();
     }
 
-    private closeConfig(): void {
-        this.configOpen = false;
-        document.getElementById('config-overlay')?.classList.add('hidden');
-    }
-
-    private populateConfigUI(): void {
-        for (const dc of this.config.dogs) {
+    private populateConfigUI(config: GameConfig): void {
+        for (const dc of config.dogs) {
             const setSlider = (trait: string, value: number) => {
                 const el = document.getElementById(`${dc.id}-${trait}`) as HTMLInputElement | null;
                 if (el) {
@@ -363,7 +292,7 @@ class Game {
             setSlider('distractibility', dc.personality.distractibility);
         }
 
-        const s = this.config.settings;
+        const s = config.settings;
         const setGameSlider = (id: string, value: number) => {
             const el = document.getElementById(id) as HTMLInputElement | null;
             if (el) {
@@ -372,11 +301,8 @@ class Game {
                 if (display) display.textContent = String(value);
             }
         };
-        setGameSlider('cfg-sheep-count', s.sheepCount);
         setGameSlider('cfg-panic-radius', s.sheepPanicRadius);
         setGameSlider('cfg-flock-radius', s.sheepFlockRadius);
-        setGameSlider('cfg-obstacle-count', s.obstacleCount);
-        setGameSlider('cfg-pen-size', s.penSize);
     }
 
     private readConfigFromUI(): void {
@@ -394,56 +320,20 @@ class Game {
             const el = document.getElementById(id) as HTMLInputElement | null;
             return el ? parseFloat(el.value) : null;
         };
-        this.config.settings.sheepCount = readGameSlider('cfg-sheep-count') ?? this.config.settings.sheepCount;
         this.config.settings.sheepPanicRadius = readGameSlider('cfg-panic-radius') ?? this.config.settings.sheepPanicRadius;
         this.config.settings.sheepFlockRadius = readGameSlider('cfg-flock-radius') ?? this.config.settings.sheepFlockRadius;
-        this.config.settings.obstacleCount = readGameSlider('cfg-obstacle-count') ?? this.config.settings.obstacleCount;
-        this.config.settings.penSize = readGameSlider('cfg-pen-size') ?? this.config.settings.penSize;
     }
 
     private applyConfig(): void {
         this.readConfigFromUI();
         saveConfig(this.config);
-        this.renderer.resetObstacleCache();
         this.initGame();
-        if (this.pen) this.loadLevel(this.currentLevelIndex);
-        this.closeConfig();
+        this.loadLevel(this.currentLevelIndex);
+        dialog('config-modal').close();
     }
 
     private resetConfig(): void {
-        this.config = structuredClone(DEFAULT_CONFIG);
-        this.populateConfigUI();
-    }
-
-    private resize(): void {
-        this.canvas.width = window.innerWidth;
-        this.canvas.height = window.innerHeight;
-        this.worldWidth = Math.max(window.innerWidth, MIN_WORLD_WIDTH);
-        this.worldHeight = Math.max(window.innerHeight, MIN_WORLD_HEIGHT);
-        this.safeAreaTop = document.getElementById('safe-area-probe')?.offsetHeight ?? 0;
-        this.clampCamera();
-        if (this.pen && !this.levelSelectOpen) this.loadLevel(this.currentLevelIndex);
-    }
-
-    private clampCamera(): void {
-        const maxX = this.worldWidth - this.canvas.width;
-        const maxY = this.worldHeight - this.canvas.height;
-        this.cameraX = Math.max(0, Math.min(this.cameraX, maxX));
-        this.cameraY = Math.max(0, Math.min(this.cameraY, maxY));
-    }
-
-    private screenToWorld(sx: number, sy: number): { x: number; y: number } {
-        return { x: sx + this.cameraX, y: sy + this.cameraY };
-    }
-
-    private get needsCamera(): boolean {
-        return this.worldWidth > this.canvas.width || this.worldHeight > this.canvas.height;
-    }
-
-    private updateSelection(): void {
-        for (const dog of this.activeDogs) {
-            dog.selected = !!this.keysPressed[dog.key];
-        }
+        this.populateConfigUI(DEFAULT_CONFIG);
     }
 
     private update(dt: number): void {
@@ -481,8 +371,10 @@ class Game {
                 newPennedCount++;
             }
         }
+        const changed = this.pennedCount !== newPennedCount || this.fallenCount !== newFallenCount;
         this.pennedCount = newPennedCount;
         this.fallenCount = newFallenCount;
+        if (changed) this.updateScore();
 
         // Sheep sounds
         this.sheep.forEach((s, i) => {
@@ -498,6 +390,9 @@ class Game {
             this.levelComplete = true;
             this.completedLevels.add(this.currentLevelIndex);
             this.saveCompleted();
+            element('summary').textContent = this.pennedCount + ' sheep penned' + (this.fallenCount ? ' · ' + this.fallenCount + ' fallen' : '');
+            dialog('complete').showModal();
+            this.updateTitle();
         }
     }
 
@@ -505,12 +400,9 @@ class Game {
         const dt = (time - this.lastTime) / 1000;
         this.lastTime = time;
 
-        if (this.pen) {
-            if (dt > 0 && dt < 0.1 && !this.configOpen && !this.levelSelectOpen) {
-                this.update(dt);
-            }
-
-            this.renderer.draw(this.activeDogs, this.sheep, this.obstacles, this.pen, this.pennedCount, this.numSheep, this.currentLevelName, this.levelComplete, this.cliffs, this.fallenCount, this.cameraX, this.cameraY, this.worldWidth, this.worldHeight, this.safeAreaTop);
+        if (!document.querySelector('dialog[open]')) {
+            if (dt > 0) this.update(Math.min(dt, .05));
+            this.renderer.draw(this.activeDogs, this.sheep, this.obstacles, this.pen, this.cliffs, time);
         }
         requestAnimationFrame((t) => this.loop(t));
     }

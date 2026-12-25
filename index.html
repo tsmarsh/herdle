@@ -2,121 +2,153 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
-    <title>Herdle: 2D Top-Down Herding Game</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Herdle</title>
+    <link rel="preload" href="fonts/fredoka.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="game-container">
-        <canvas id="game-canvas"></canvas>
-        <div id="safe-area-probe" style="position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top,0px);pointer-events:none"></div>
-        <div id="hud">
-            <div class="hud-item" id="dog-ace">Ace (A)</div>
-            <div class="hud-item" id="dog-shep">Shep (S)</div>
-            <div class="hud-item" id="dog-duke">Duke (D)</div>
-            <div class="hud-item" id="dog-fido">Fido (F)</div>
-        </div>
-        <div id="controls-hint">Hold A, S, D, F to select dogs. Left Click to set/clear destination. Esc for settings.</div>
-
-        <button id="config-btn" title="Settings (Esc)">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+        <symbol id="sheep" viewBox="0 0 20 18">
+            <path fill="#31433e" d="M6 0h8v2h3v3h2v4h1v4h-4v2h-2v3H6v-3H4v-2H0V9h1V5h2V2h3z"/>
+            <path fill="#e2dfce" d="M6 1h8v2h2v3h2v3h-3v3H5V9H2V6h2V3h2z"/>
+            <path fill="#fffef2" d="M6 1h8v2h2v4h-3v2H7V7H4V3h2z"/>
+            <path fill="#384643" d="M4 8h3v2h6V8h3v5h-2v2h-1v2H7v-2H6v-2H4z"/>
+            <path fill="#ffafa0" d="M1 10h3v2H1zm15 0h3v2h-3z"/>
+            <path fill="white" d="M6 10h2v2H6zm6 0h2v2h-2z"/>
+            <path fill="#819089" d="M8 13h4v2H8z"/>
+        </symbol>
+        <symbol id="dog" viewBox="0 0 18 18">
+            <path fill="currentColor" d="M1 0h4v2h2v2h4V2h2V0h4v12h-2v3h-2v2H5v-2H3v-3H1z"/>
+            <path fill="#f89c83" d="M2 2h2v2h1v2H2zm14 0h-2v2h-1v2h3z"/>
+            <path fill="#fffbee" d="M8 4h2v5h1v2h2v4h-2v2H7v-2H5v-4h2V9h1z"/>
+            <path fill="#f5b667" d="M4 7h2v1H4zm8 0h2v1h-2z"/>
+            <path fill="#fff" d="M4 9h2v2H4zm8 0h2v2h-2z"/>
+            <path fill="#222a28" d="M7 12h4v2H7z"/>
+            <path fill="#f38574" d="M8 15h2v3H8z"/>
+        </symbol>
+        <symbol id="cloud" viewBox="0 0 160 52">
+            <path fill="#daeff7" d="M0 32h18V20h26V8h18V0h38v12h14v12h26v10h20v12h-25v6H24v-6H0z"/>
+            <path fill="#fff" d="M0 32h18V20h26V8h18V0h38v12h14v12h26v10h20v5H99v5H36v-5H0z"/>
+        </symbol>
+    </svg>
+    <div class="sky" aria-hidden="true">
+        <svg><use href="#cloud"/></svg>
+        <svg><use href="#cloud"/></svg>
+        <svg><use href="#cloud"/></svg>
+        <svg><use href="#cloud"/></svg>
+        <svg><use href="#cloud"/></svg>
+    </div>
+    <main>
+        <canvas id="game-canvas" tabindex="0" aria-label="Sheep pasture" aria-describedby="controls-hint keyboard-help"></canvas>
+        <header>
+            <h1><svg aria-hidden="true"><use href="#sheep"/></svg>Herdle</h1>
+            <button id="levels" aria-haspopup="dialog">
+                <span id="level-number"></span>
+                <span id="level-name"></span>
+                <svg width="16" height="10" viewBox="0 0 16 10" aria-hidden="true"><path d="M2 2l6 6 6-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <div class="tools">
+                <button id="zoom" aria-label="Zoom in and drag to pan" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><circle cx="8" cy="8" r="6.5"/><path d="M13 13l5 5M5 8h6"/><path class="plus" d="M8 5v6"/></svg></button>
+                <div class="score" role="status">
+                    <svg aria-hidden="true"><use href="#sheep"/></svg>
+                    <span id="score"></span><span class="sr-only"> sheep penned</span>
+                </div>
+                <button id="config-btn" title="Settings (Esc)" aria-label="Settings" aria-haspopup="dialog">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="3"/>
                 <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.32 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
             </svg>
-        </button>
-
-        <div id="level-select-overlay">
-            <div id="level-select-modal">
-                <h2>Select Level</h2>
-                <div id="level-grid"></div>
+                </button>
             </div>
-        </div>
-
-        <div id="config-overlay" class="hidden">
-            <div id="config-modal">
-                <h2>Settings</h2>
-
-                <h3>Dog Personalities</h3>
-                <div class="dog-configs">
-                    <div class="dog-config">
-                        <div class="dog-header"><span class="dog-dot" style="background:#FF8A8A"></span> Ace</div>
-                        <label>Speed <span class="slider-value">1</span>
-                            <input type="range" id="ace-speed" min="0.3" max="2" step="0.05" value="1">
-                        </label>
-                        <label>Obedience <span class="slider-value">0.8</span>
-                            <input type="range" id="ace-obedience" min="0.3" max="1" step="0.05" value="0.8">
-                        </label>
-                        <label>Distractibility <span class="slider-value">0.2</span>
-                            <input type="range" id="ace-distractibility" min="0" max="1" step="0.05" value="0.2">
-                        </label>
-                    </div>
-                    <div class="dog-config">
-                        <div class="dog-header"><span class="dog-dot" style="background:#8AA4FF"></span> Shep</div>
-                        <label>Speed <span class="slider-value">1.3</span>
-                            <input type="range" id="shep-speed" min="0.3" max="2" step="0.05" value="1.3">
-                        </label>
-                        <label>Obedience <span class="slider-value">0.65</span>
-                            <input type="range" id="shep-obedience" min="0.3" max="1" step="0.05" value="0.65">
-                        </label>
-                        <label>Distractibility <span class="slider-value">0.5</span>
-                            <input type="range" id="shep-distractibility" min="0" max="1" step="0.05" value="0.5">
-                        </label>
-                    </div>
-                    <div class="dog-config">
-                        <div class="dog-header"><span class="dog-dot" style="background:#FFD88A"></span> Duke</div>
-                        <label>Speed <span class="slider-value">0.9</span>
-                            <input type="range" id="duke-speed" min="0.3" max="2" step="0.05" value="0.9">
-                        </label>
-                        <label>Obedience <span class="slider-value">0.85</span>
-                            <input type="range" id="duke-obedience" min="0.3" max="1" step="0.05" value="0.85">
-                        </label>
-                        <label>Distractibility <span class="slider-value">0.15</span>
-                            <input type="range" id="duke-distractibility" min="0" max="1" step="0.05" value="0.15">
-                        </label>
-                    </div>
-                    <div class="dog-config">
-                        <div class="dog-header"><span class="dog-dot" style="background:#C98AFF"></span> Fido</div>
-                        <label>Speed <span class="slider-value">0.65</span>
-                            <input type="range" id="fido-speed" min="0.3" max="2" step="0.05" value="0.65">
-                        </label>
-                        <label>Obedience <span class="slider-value">0.95</span>
-                            <input type="range" id="fido-obedience" min="0.3" max="1" step="0.05" value="0.95">
-                        </label>
-                        <label>Distractibility <span class="slider-value">0.05</span>
-                            <input type="range" id="fido-distractibility" min="0" max="1" step="0.05" value="0.05">
-                        </label>
-                    </div>
-                </div>
-
-                <h3>Game Settings</h3>
-                <div class="game-settings">
-                    <label>Sheep Count <span class="slider-value">20</span>
-                        <input type="range" id="cfg-sheep-count" min="5" max="50" step="1" value="20">
+        </header>
+        <footer>
+            <div id="hud" role="group" aria-label="Select dogs"></div>
+            <p id="controls-hint">Click the field to move Ace</p>
+            <p id="keyboard-help" class="sr-only">Use the arrow keys to aim and Enter to move the selected dogs. Press Escape for settings.</p>
+        </footer>
+        <dialog id="level-select" aria-labelledby="level-title">
+            <h2 id="level-title">Choose a level</h2>
+            <button class="close" aria-label="Close level selection">×</button>
+            <div id="level-grid"></div>
+        </dialog>
+        <dialog id="config-modal" aria-labelledby="settings-title">
+            <h2 id="settings-title">Settings</h2>
+            <button class="close" aria-label="Close settings">×</button>
+            <h3>Dog Personalities</h3>
+            <div class="dog-configs">
+                <div class="dog-config">
+                    <div class="dog-header"><span class="dog-dot" style="background:#FF8A8A"></span> Ace</div>
+                    <label>Speed <span class="slider-value">1</span>
+                        <input type="range" id="ace-speed" min="0.3" max="2" step="0.05" value="1">
                     </label>
-                    <label>Panic Radius <span class="slider-value">60</span>
-                        <input type="range" id="cfg-panic-radius" min="20" max="150" step="5" value="60">
+                    <label>Obedience <span class="slider-value">0.8</span>
+                        <input type="range" id="ace-obedience" min="0.3" max="1" step="0.05" value="0.8">
                     </label>
-                    <label>Flock Radius <span class="slider-value">150</span>
-                        <input type="range" id="cfg-flock-radius" min="50" max="300" step="5" value="150">
-                    </label>
-                    <label>Obstacles <span class="slider-value">5</span>
-                        <input type="range" id="cfg-obstacle-count" min="0" max="20" step="1" value="5">
-                    </label>
-                    <label>Pen Size <span class="slider-value">200</span>
-                        <input type="range" id="cfg-pen-size" min="100" max="400" step="10" value="200">
+                    <label>Distractibility <span class="slider-value">0.2</span>
+                        <input type="range" id="ace-distractibility" min="0" max="1" step="0.05" value="0.2">
                     </label>
                 </div>
-
-                <div class="config-actions">
-                    <button id="config-reset">Reset Defaults</button>
-                    <button id="config-apply">Apply &amp; Restart</button>
+                <div class="dog-config">
+                    <div class="dog-header"><span class="dog-dot" style="background:#8AA4FF"></span> Shep</div>
+                    <label>Speed <span class="slider-value">1.3</span>
+                        <input type="range" id="shep-speed" min="0.3" max="2" step="0.05" value="1.3">
+                    </label>
+                    <label>Obedience <span class="slider-value">0.65</span>
+                        <input type="range" id="shep-obedience" min="0.3" max="1" step="0.05" value="0.65">
+                    </label>
+                    <label>Distractibility <span class="slider-value">0.5</span>
+                        <input type="range" id="shep-distractibility" min="0" max="1" step="0.05" value="0.5">
+                    </label>
+                </div>
+                <div class="dog-config">
+                    <div class="dog-header"><span class="dog-dot" style="background:#FFD88A"></span> Duke</div>
+                    <label>Speed <span class="slider-value">0.9</span>
+                        <input type="range" id="duke-speed" min="0.3" max="2" step="0.05" value="0.9">
+                    </label>
+                    <label>Obedience <span class="slider-value">0.85</span>
+                        <input type="range" id="duke-obedience" min="0.3" max="1" step="0.05" value="0.85">
+                    </label>
+                    <label>Distractibility <span class="slider-value">0.15</span>
+                        <input type="range" id="duke-distractibility" min="0" max="1" step="0.05" value="0.15">
+                    </label>
+                </div>
+                <div class="dog-config">
+                    <div class="dog-header"><span class="dog-dot" style="background:#C98AFF"></span> Fido</div>
+                    <label>Speed <span class="slider-value">0.65</span>
+                        <input type="range" id="fido-speed" min="0.3" max="2" step="0.05" value="0.65">
+                    </label>
+                    <label>Obedience <span class="slider-value">0.95</span>
+                        <input type="range" id="fido-obedience" min="0.3" max="1" step="0.05" value="0.95">
+                    </label>
+                    <label>Distractibility <span class="slider-value">0.05</span>
+                        <input type="range" id="fido-distractibility" min="0" max="1" step="0.05" value="0.05">
+                    </label>
                 </div>
             </div>
-        </div>
-    </div>
+
+            <h3>Game Settings</h3>
+            <div class="game-settings">
+                <label>Panic Radius <span class="slider-value">60</span>
+                    <input type="range" id="cfg-panic-radius" min="20" max="150" step="5" value="60">
+                </label>
+                <label>Flock Radius <span class="slider-value">150</span>
+                    <input type="range" id="cfg-flock-radius" min="50" max="300" step="5" value="150">
+                </label>
+
+            </div>
+
+            <div class="config-actions">
+                <button id="config-reset">Reset Defaults</button>
+                <button id="config-apply">Apply &amp; Restart</button>
+            </div>
+        </dialog>
+        <dialog id="complete" aria-labelledby="result">
+            <h2 id="result">Level complete!</h2>
+            <p id="summary"></p>
+            <button id="continue">Choose a level</button>
+        </dialog>
+    </main>
     <script type="module" src="dist/game.js"></script>
 </body>
 </html>

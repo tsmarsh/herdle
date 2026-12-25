@@ -1,369 +1,139 @@
-body {
-    margin: 0;
-    padding: 0;
-    background-color: #222;
-    font-family: 'Quicksand', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    color: white;
-    overflow: hidden; /* Prevent scrolling */
+@font-face {
+    font-family: Fredoka;
+    src: url('fonts/fredoka.woff2') format('woff2');
+    font-weight: 300 700;
+    font-display: swap;
 }
 
-#game-container {
-    position: relative;
-    width: 100vw;
-    height: 100vh;
+:root {
+    --ink: #22483c;
+    --cream: #fffbea;
+    --green: #30684f;
+    --shadow: 0 3px 0 #dcd6bc, 0 7px 14px #30585f22;
+    --edge: clamp(16px, 2.5vw, 42px);
+    font: 500 16px/1.25 Fredoka, 'Trebuchet MS', sans-serif;
+    color: var(--ink);
+    background: #c3eaf9;
 }
-
-#game-canvas {
-    display: block;
-    background-color: #A8D8B8;
-    cursor: crosshair;
+* { box-sizing: border-box }
+body, h1, h2, p { margin: 0 }
+body, main, .sky, canvas { position: fixed; inset: 0; overflow: hidden }
+.sky {
+    background: linear-gradient(#92d4f7 0%, #c0e9fa 58%, #e1f5f7 100%);
 }
-
-#hud {
+.sky svg { position: absolute; width: clamp(100px, 14vw, 300px); aspect-ratio: 160/52; opacity: .67 }
+.sky svg:nth-child(1) { left: 7%; top: 23% }
+.sky svg:nth-child(2) { right: -2%; top: 29%; width: 18%; opacity: .78 }
+.sky svg:nth-child(3) { left: -5%; top: 58%; width: 16% }
+.sky svg:nth-child(4) { right: 8%; bottom: 19%; width: 11% }
+.sky svg:nth-child(5) { left: 19%; bottom: 12%; width: 7%; opacity: .52 }
+canvas { width: 100%; height: 100%; touch-action: none; cursor: crosshair }
+button, .score {
+    font: inherit;
+    color: inherit;
+    background: var(--cream);
+    border: none;
+    border-radius: 17px;
+    box-shadow: var(--shadow);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 0 17px;
+    min-height: 48px;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+button:hover { background: white }
+button:active { transform: translateY(2px); box-shadow: none }
+:focus-visible { outline: 3px solid #145b8a; outline-offset: 4px }
+canvas:focus-visible { outline-offset: -4px }
+header, footer {
     position: absolute;
-    top: calc(20px + env(safe-area-inset-top, 0px));
-    left: calc(20px + env(safe-area-inset-left, 0px));
+    left: max(var(--edge), env(safe-area-inset-left));
+    right: max(var(--edge), env(safe-area-inset-right));
     display: flex;
-    gap: 12px;
-    background: rgba(255, 255, 255, 0.12);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    padding: 10px 18px;
-    border-radius: 12px;
-    border: 1px solid rgba(255, 255, 255, 0.18);
+    align-items: center;
     pointer-events: none;
     user-select: none;
 }
+header { top: max(22px, env(safe-area-inset-top)); justify-content: space-between }
+header button, footer button { pointer-events: auto }
+h1 { display: flex; align-items: center; gap: .19em; font-size: clamp(36px, 3.8vw, 62px); font-weight: 700; line-height: 1; letter-spacing: -.045em; transform: rotate(-3deg); color: #265341; -webkit-text-stroke: .14em var(--cream); paint-order: stroke fill; filter: drop-shadow(0 3px 0 #37625735) }
+h1 svg { width: 1.14em; height: 1.08em; stroke: none; transform: rotate(-7deg) }
+#levels { position: absolute; left: 50%; transform: translateX(-50%); font-size: 18px; gap: 12px; white-space: nowrap; padding-left: 10px }
+#level-number { border-radius: 10px; background: #d9edbc; font-weight: 650; color: #335935; padding: 5px 10px; font-size: 16px }
+.tools { display: flex; align-items: center; gap: 12px }
+.score { font-size: 21px; cursor: default; font-variant-numeric: tabular-nums; white-space: nowrap }
+.score svg { width: 30px; height: 28px }
+#config-btn { padding: 0; width: 48px }
+footer { bottom: max(20px, env(safe-area-inset-bottom)); flex-direction: column; gap: 12px }
+#hud { display: flex; gap: 12px }
+.dog { font-size: 21px; padding: 5px 14px; min-height: 50px; border: 2px solid transparent }
+.dog svg { width: 36px; height: 36px; color: var(--coat, #373c3d) }
+#dog-shep { --coat: #bd763a }
+#dog-duke { --coat: #926344 }
+#dog-fido { --coat: #737885 }
+.dog[aria-pressed="true"] { border-color: var(--green); background: #fff8cf; box-shadow: 0 3px 0 var(--green), 0 6px 16px #22544825 }
+kbd { font: 600 15px Fredoka, sans-serif; background: #fffdf1; padding: 2px 7px; border-radius: 7px; border: 1px solid #bbba98; border-bottom-width: 3px }
+#controls-hint { color: #385c60; font-size: 16px; text-align: center }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 
-.hud-item {
-    padding: 6px 12px;
-    border: 2px solid transparent;
-    border-radius: 8px;
-    font-weight: bold;
-    font-size: 14px;
-    letter-spacing: 0.3px;
-    pointer-events: auto;
-    cursor: pointer;
+dialog { border: none; border-radius: 24px; padding: 26px; width: min(94%, 720px); max-height: 90%; color: var(--ink); background: var(--cream); box-shadow: var(--shadow) }
+dialog::backdrop { background: #10373366; backdrop-filter: blur(5px) }
+.close { position: absolute; top: 14px; right: 14px; font-size: 30px; border-radius: 50%; width: 44px; min-height: 44px; background: #e9ead7; box-shadow: none }
+h2 { margin-bottom: 20px; font-size: 28px }
+h3 { margin: 20px 0 8px; font-weight: 600 }
+#level-grid, .dog-configs, .game-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr)); gap: 10px }
+.level-card, .dog-config { background: #f1eed9; border-radius: 14px; padding: 14px }
+.level-card { text-align: left; align-items: start; flex-direction: column; gap: 5px; box-shadow: none }
+.level-card[aria-current] { box-shadow: inset 0 0 0 2px var(--green) }
+.level-number { font-size: 14px; color: var(--green) }
+.level-info { font-size: 14px; font-weight: 450 }
+.dog-configs { grid-template-columns: 1fr 1fr }
+.dog-header { display: flex; align-items: center; gap: 6px; font-size: 18px; font-weight: 600 }
+.dog-dot { width: 14px; height: 14px; border-radius: 50% }
+label { display: block; margin-top: 12px; font-size: 15px }
+.slider-value { float: right }
+input { display: block; width: 100%; accent-color: var(--green); margin: 6px 0 }
+.config-actions { display: flex; margin-top: 20px; gap: 12px; justify-content: end }
+#config-apply, #continue { background: var(--green); color: white }
+#complete { width: min(92%, 380px); text-align: center }
+#complete p { margin: 16px 0 }
+@media (max-width: 880px), (max-height: 540px) {
+    #level-name, kbd { display: none }
+    #level-number { padding: 0; background: transparent }
+    #levels { padding: 0 12px; gap: 7px }
+    h1 { font-size: 32px }
+    header { top: max(12px, env(safe-area-inset-top)) }
+    footer { bottom: max(12px, env(safe-area-inset-bottom)) }
+    button, .score { min-height: 42px; border-radius: 14px }
+    #config-btn { width: 42px }
+    .score { padding: 0 10px; gap: 6px; font-size: 17px }
+    .score svg { width: 24px }
+    .tools, #hud { gap: 7px }
+    .dog { padding: 5px 9px; gap: 6px; font-size: 17px }
+    .dog svg { width: 27px; height: 27px }
 }
-
-.hud-item.selected {
-    border-color: rgba(255, 255, 255, 0.7);
-    background: rgba(255, 255, 255, 0.15);
+@media (max-width: 540px) {
+    :root { --edge: 10px }
+    h1 { font-size: 27px }
+    h1 svg { display: none }
+    #levels { position: static; transform: none }
+    .dog { flex-direction: column; gap: 2px; width: 68px }
+    .dog:only-child { width: auto; flex-direction: row; gap: 10px; padding: 7px 14px }
+    .dog-configs { grid-template-columns: 1fr }
+    dialog { padding: 18px }
+    .sky svg:nth-child(2), .sky svg:nth-child(3) { width: 32% }
 }
-
-#controls-hint {
-    position: absolute;
-    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
-    left: 20px;
-    font-size: 13px;
-    background: rgba(255, 255, 255, 0.12);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    padding: 10px 14px;
-    border-radius: 10px;
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    pointer-events: none;
-    letter-spacing: 0.2px;
+@media (max-height: 540px) {
+    footer { align-items: start }
+    #controls-hint { font-size: 13px }
+    .dog { min-height: 38px }
 }
-
-/* Config gear button */
-#config-btn {
-    position: absolute;
-    top: calc(20px + env(safe-area-inset-top, 0px));
-    right: calc(20px + env(safe-area-inset-right, 0px));
-    width: 44px;
-    height: 44px;
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.12);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    color: white;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: background 0.2s;
-    z-index: 10;
-}
-
-#config-btn:hover {
-    background: rgba(255, 255, 255, 0.22);
-}
-
-/* Config overlay */
-#config-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.5);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 100;
-}
-
-#config-overlay.hidden {
-    display: none;
-}
-
-/* Config modal */
-#config-modal {
-    background: rgba(255, 255, 255, 0.12);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    border-radius: 16px;
-    padding: 28px 32px;
-    max-width: 480px;
-    width: 90vw;
-    max-height: 85vh;
-    overflow-y: auto;
-    color: white;
-}
-
-#config-modal h2 {
-    margin: 0 0 18px;
-    font-size: 22px;
-    font-weight: 700;
-    letter-spacing: 0.3px;
-}
-
-#config-modal h3 {
-    margin: 18px 0 10px;
-    font-size: 15px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    opacity: 0.7;
-}
-
-/* Dog config cards */
-.dog-configs {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-}
-
-.dog-config {
-    background: rgba(255, 255, 255, 0.08);
-    border-radius: 10px;
-    padding: 12px 14px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.dog-header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-weight: 700;
-    font-size: 15px;
-    margin-bottom: 8px;
-}
-
-.dog-dot {
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    display: inline-block;
-    flex-shrink: 0;
-}
-
-.dog-config label,
-.game-settings label {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    margin-bottom: 4px;
-    flex-wrap: wrap;
-}
-
-.slider-value {
-    font-weight: 700;
-    min-width: 28px;
-    text-align: right;
-    font-size: 12px;
-    opacity: 0.8;
-}
-
-.dog-config input[type="range"],
-.game-settings input[type="range"] {
-    width: 100%;
-    height: 6px;
-    -webkit-appearance: none;
-    appearance: none;
-    background: rgba(255, 255, 255, 0.15);
-    border-radius: 3px;
-    outline: none;
-    margin-top: 2px;
-    accent-color: #A8D8B8;
-}
-
-.dog-config input[type="range"]::-webkit-slider-thumb,
-.game-settings input[type="range"]::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    appearance: none;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: #A8D8B8;
-    cursor: pointer;
-    border: 2px solid white;
-}
-
-.dog-config input[type="range"]::-moz-range-thumb,
-.game-settings input[type="range"]::-moz-range-thumb {
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: #A8D8B8;
-    cursor: pointer;
-    border: 2px solid white;
-}
-
-/* Game settings */
-.game-settings {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-/* Action buttons */
-.config-actions {
-    display: flex;
-    gap: 10px;
-    justify-content: flex-end;
-    margin-top: 20px;
-}
-
-.config-actions button {
-    font-family: inherit;
-    font-weight: 700;
-    font-size: 14px;
-    padding: 10px 20px;
-    border-radius: 10px;
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    cursor: pointer;
-    transition: background 0.2s;
-}
-
-#config-reset {
-    background: rgba(255, 255, 255, 0.1);
-    color: white;
-}
-
-#config-reset:hover {
-    background: rgba(255, 255, 255, 0.2);
-}
-
-#config-apply {
-    background: rgba(168, 216, 184, 0.35);
-    color: white;
-    border-color: rgba(168, 216, 184, 0.5);
-}
-
-#config-apply:hover {
-    background: rgba(168, 216, 184, 0.5);
-}
-
-/* Level select overlay */
-#level-select-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.55);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 90;
-}
-
-#level-select-overlay.hidden {
-    display: none;
-}
-
-#level-select-modal {
-    background: rgba(255, 255, 255, 0.12);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    border-radius: 16px;
-    padding: 28px 32px;
-    max-width: 640px;
-    width: 90vw;
-    max-height: 85vh;
-    overflow-y: auto;
-    color: white;
-}
-
-#level-select-modal h2 {
-    margin: 0 0 18px;
-    font-size: 24px;
-    font-weight: 700;
-    letter-spacing: 0.3px;
-    text-align: center;
-}
-
-#level-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-    gap: 12px;
-}
-
-.level-card {
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 12px;
-    padding: 14px 16px;
-    cursor: pointer;
-    transition: background 0.2s, border-color 0.2s;
-    position: relative;
-}
-
-.level-card:hover {
-    background: rgba(255, 255, 255, 0.18);
-    border-color: rgba(255, 255, 255, 0.3);
-}
-
-.level-card .level-number {
-    font-size: 13px;
-    font-weight: 700;
-    opacity: 0.6;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    margin-bottom: 4px;
-}
-
-.level-card .level-name {
-    font-size: 15px;
-    font-weight: 700;
-    margin-bottom: 8px;
-    line-height: 1.2;
-}
-
-.level-card .level-info {
-    font-size: 12px;
-    opacity: 0.7;
-}
-
-.level-card .level-badge {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    font-size: 16px;
-}
-
-.level-card.has-cliffs .level-number {
-    color: #FFB88A;
-}
-
-.level-card.completed {
-    border-color: rgba(168, 216, 184, 0.4);
-}
-
-.level-card.completed .level-number {
-    color: #A8D8B8;
+#zoom { padding: 0; aspect-ratio: 1 }
+#zoom[aria-pressed="true"] .plus { display: none }
+@media (max-width: 420px) {
+    #zoom { position: fixed; right: 12px; top: max(68px,calc(env(safe-area-inset-top) + 56px)) }
 }

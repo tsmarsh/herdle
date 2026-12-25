@@ -22,8 +22,8 @@ export const LEVELS: LevelConfig[] = [
         setupEnvironment: (w, h) => ({
             pen: new Pen(w - 250, h - 250, 200, 200),
             obstacles: [],
-            sheepSpawns: Array.from({length: 5}, () =>
-                new Vector(w * 0.3 + (Math.random() - 0.5) * 60, h * 0.5 + (Math.random() - 0.5) * 60))
+            sheepSpawns: [[.33, .42], [.42, .32], [.51, .43], [.4, .55], [.51, .6]]
+                .map(([x, y]) => new Vector(w * x, h * y))
         })
     },
 
