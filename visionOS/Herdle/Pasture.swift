@@ -79,11 +79,26 @@ final class Pasture {
     let root = Entity()
     let surface = Entity()
     private var terrain: Entity?
+    private let heart: ModelEntity
     private var herd: [String: Puppet] = [:]
     private var prototypes: [String: Parts] = [:]
 
     init() {
         root.name = "Herdle"
+        var marker = Blocks()
+        // A shared, upright heart floats above the one dog still waiting.
+        for i in 0..<5 {
+            let width = Float(i * 2 + 1) * 7
+            marker.box(0, 0, Float(i) * 7, width, 10, 7, 0xff4261)
+        }
+        for side: Float in [-1, 1] {
+            marker.box(side * 17.5, 0, 35, 28, 10, 7, 0xff4261)
+            marker.box(side * 17.5, 0, 42, 14, 10, 7, 0xff4261)
+        }
+        marker.box(-18, 6, 33, 7, 3, 7, 0xffd5d2)
+        heart = marker.model("Waiting for the pack")
+        heart.isEnabled = false
+        root.addChild(heart)
         // Only the grazing surface accepts a spatial tap. Animals and trees
         // never intercept a destination behind them or raise its hit point.
         surface.name = "Pasture surface"
@@ -111,6 +126,12 @@ final class Pasture {
     }
 
     func update(_ frame: Frame, time: Double) {
+        let lost = frame.dogs.first { $0.state == "lost" }
+        heart.isEnabled = lost != nil
+        if let lost {
+            heart.position = position(lost.x, lost.y)
+            heart.position.y = (86 + 9 * sin(Float(time) * 4)) * unit
+        }
         for dog in frame.dogs { pose(dog, kind: dog.id, time: Float(time)) }
         for sheep in frame.sheep { pose(sheep, kind: "sheep", time: Float(time)) }
     }
@@ -126,7 +147,9 @@ final class Pasture {
 private extension Blocks {
     mutating func landscape(_ field: Field) {
         // Reproducible patches keep the landscape stable across restarts.
-        var seed = 2137
+        let chapter = field.chapter
+        let storm = (0...2).contains(chapter)
+        var seed = 2137 + max(0, chapter) * 53
         func random() -> Float {
             seed = seed * 16807 % 2147483647
             return Float(Double(seed) / 2147483647)
@@ -147,7 +170,7 @@ private extension Blocks {
                 box(600 + side * 624, y + 10, -48, 3, 12, 6, 0xdf995b)
             }
         }
-        let greens = [0x93cc51, 0x99d152, 0x9fd454, 0xa4d958, 0xa9dc59, 0xb0df5c, 0xb6e260]
+        let greens = storm ? [0x5e9c58, 0x69a55c, 0x74b061, 0x7fba62, 0x87c269, 0x91c669, 0xa0ce6e] : [0x93cc51, 0x99d152, 0x9fd454, 0xa4d958, 0xa9dc59, 0xb0df5c, 0xb6e260]
         for ix in 0..<32 {
             for iy in 0..<24 {
                 let x = Float(ix) * 39 - 4.5
@@ -161,10 +184,15 @@ private extension Blocks {
         for i in 0..<300 {
             let x = random() * 1170, y = random() * 870
             if x + 26 > p.x && x < p.x + p.width && y + 26 > p.y && y < p.y + p.height { continue }
+            if chapter == 2 && abs(x - 845) < 97 { continue }
+            if chapter == 6 && x > p.x && y < p.y { continue }
             if field.cliffs.contains(where: {
                 abs(x - $0.x) < $0.width / 2 + 25 && abs(y - $0.y) < $0.height / 2 + 25
             }) { continue }
-            if i < 32 {
+            if storm && i < 110 {
+                box(x, y, 0, 14, 8, 1, [0xe09844, 0xe3bf47, 0x7b9236][i % 3])
+                if i % 3 == 0 { box(x + 10, y + 6, 0, 9, 7, 1, 0xbc7231) }
+            } else if i < 32 {
                 let petals = [0xfffbee, 0xffbd36, 0xff7063][i % 3]
                 flower(x, y, petals)
                 flower(x + 17, y + 8, petals)
@@ -201,13 +229,148 @@ private extension Blocks {
             }
         }
         for edge in field.cliffs { cliff(edge) }
-        fence(p)
+        let center = p.x + p.width / 2
+        let row = p.y + p.height / 2
+        if storm {
+            puddle(307, 164, 136)
+            puddle(687, 758, 108)
+            puddle(164, 756, 80)
+            brokenTree(438, 85)
+            brokenTree(273, 813)
+        }
+        switch chapter {
+        case 0:
+            haystack(center + 60, row - 119)
+            puddle(615, 459, 129)
+            brokenTree(911, 647)
+        case 1:
+            for i in 0..<3 {
+                tree(center - 110 + Float(i) * 139, row - 154, 2)
+                tree(653 + Float(i) * 142, 130, 2)
+            }
+            for i in 0..<8 {
+                box(center + Float(i) * 33 - 128, row - 92 + Float(i % 3) * 14, 0, 11, 11, 10, 0xef543a)
+            }
+        case 2:
+            brook(845)
+        case 6:
+            cottage(center, p.y)
+        default:
+            if chapter == 3 {
+                brokenTree(410, 114)
+                puddle(325, 803, 119)
+            }
+            if chapter == 4 { haystack(655, 797) }
+            if chapter == 5 { tree(560, 125, 2) }
+            fence(p)
+        }
     }
 
-    mutating func flower(_ x: Float, _ y: Float, _ petals: Int) {
-        box(x, y, 0, 3, 3, 10, 0x58903c)
-        box(x, y, 10, 10, 10, 4, petals)
-        box(x, y, 14, 4, 4, 2, 0xffbe24)
+    // Rain pools dry up as the pack works its way home.
+    mutating func puddle(_ x: Float, _ y: Float, _ size: Float) {
+        box(x, y, 0, size, 38, 1, 0x579aaf)
+        box(x, y, 0, size * 0.65, 65, 1.1, 0x579aaf)
+        box(x, y, 1, size - 8, 30, 0.6, 0x73d6dc)
+        box(x, y, 1, size * 0.6, 57, 0.8, 0x73d6dc)
+        box(x - 7, y - 13, 1.8, 23, 4, 0.5, 0xe5ffff)
+        box(x + 8, y - 6, 1.8, 12, 4, 0.5, 0xe5ffff)
+        box(x + 2, y + 12, 1.8, 19, 4, 0.5, 0xbaffff)
+    }
+
+    mutating func brokenTree(_ x: Float, _ y: Float) {
+        box(x, y, 0, 32, 34, 32, 0x8e5033)
+        box(x - 6, y, 32, 20, 32, 11, 0xdda764)
+        box(x - 11, y, 43, 8, 15, 12, 0xe4be78)
+        box(x + 84, y, 0, 109, 25, 22, 0x8e5033)
+        box(x + 31, y, 3, 8, 18, 16, 0xe4be78)
+        box(x + 80, y + 19, 6, 13, 30, 12, 0xa66b37)
+        box(x + 99, y + 31, 6, 33, 9, 9, 0x8e5033)
+        box(x + 144, y, 0, 42, 54, 33, 0x438554)
+        box(x + 171, y - 12, 0, 31, 35, 26, 0x79bd36)
+    }
+
+    mutating func haystack(_ x: Float, _ y: Float) {
+        for i in 0..<3 {
+            let u = x + (i == 2 ? 0 : (i == 0 ? -42 : 42))
+            let z: Float = i == 2 ? 46 : 0
+            box(u, y, z, 80, 65, 46, 0xf6bc4b)
+            box(u, y, z + 43, 74, 60, 4, 0xffdf77)
+            for side: Float in [-1, 1] {
+                box(u + 24 * side, y, z, 6, 67, 49, 0xa46b36)
+            }
+            box(u + 4, y + 33, z + 12, 23, 2, 5, 0xffdf77)
+            box(u - 8, y + 33, z + 24, 16, 2, 5, 0xffdf77)
+        }
+    }
+
+    mutating func brook(_ x: Float) {
+        for i in 0..<20 {
+            let y = Float(i) * 45 + 22.5
+            let u = x + 18 * sin(Float(i) * 0.6)
+            box(u, y, 0, 92, 45, 1, 0x90beb1)
+            box(u, y, 1, 75, 45, 0.5, 0x359ebd)
+            box(u, y, 1.5, 55, 45, 0.4, 0x58d1df)
+            box(u + (i % 2 == 0 ? 10 : -10), y, 1.9, 22, 5, 0.4, 0xbfedef)
+        }
+        for i in 0..<9 {
+            let u = x + Float(i - 4) * 18
+            box(u, 460, 1, 17, 91, 4, i % 2 == 0 ? 0xda9049 : 0xeaa655)
+        }
+        for y: Float in [415, 505] {
+            for side: Float in [-1, 1] {
+                box(x + side * 72, y, 0, 15, 15, 34, 0x874b2a)
+                box(x + side * 72, y, 34, 17, 17, 4, 0xffcf80)
+            }
+            box(x, y, 22, 144, 6, 6, 0xbb7437)
+        }
+    }
+
+    mutating func cottage(_ x: Float, _ y: Float) {
+        let cream = 0xffedbc, beam = 0x73432e, terra = 0xc84435
+        box(x, y - 80, 0, 230, 148, 13, 0x8d7664)
+        box(x, y - 80, 13, 224, 142, 90, cream)
+        for side: Float in [-1, 1] {
+            let window = x + side * 68
+            box(x + side * 108, y - 9, 12, 10, 10, 91, beam)
+            box(window, y - 9, 34, 49, 8, 48, beam)
+            box(window, y - 4, 38, 41, 4, 40, 0xffbf38)
+            box(window, y - 1, 38, 4, 3, 40, cream)
+            box(window, y - 1, 56, 41, 3, 4, cream)
+            box(window, y - 2, 30, 58, 15, 6, 0xfffaf0)
+            box(window, y + 5, 18, 49, 16, 14, 0xaa5136)
+            for i in -1...1 {
+                flower(window + Float(i) * 16, y + 6, i == 0 ? 0xffeb77 : 0xff7063, base: 32)
+            }
+        }
+        box(x, y - 9, 0, 53, 11, 79, beam)
+        box(x, y - 2, 3, 43, 6, 71, 0x1f7365)
+        box(x, y + 1, 47, 24, 6, 18, 0xffd85e)
+        box(x + 14, y + 3, 30, 6, 5, 6, 0xffbb3c)
+        // The welcome mat and garden follow the simulation's home rectangle.
+        box(x, y + 27, 0, 112, 49, 3, terra)
+        box(x, y + 27, 3, 105, 41, 1, 0xf7b34f)
+        for side: Float in [-1, 1] {
+            for i in 0..<5 {
+                flower(x + side * 132, y + 26 + Float(i) * 40, i % 2 == 0 ? 0xff7063 : cream)
+            }
+        }
+        for i in 0..<9 {
+            let z = 100 + Float(i) * 10
+            let width = 250 - Float(i) * 26
+            box(x, y - 80, z, width - 18, 142, 10, cream)
+            for side: Float in [-1, 1] {
+                box(x + side * (width / 2 - 10), y - 80, z, 21, 175, 11, i % 2 == 0 ? terra : 0xdb5740)
+            }
+        }
+        box(x, y - 80, 190, 25, 178, 9, 0xa6362f)
+        box(x + 68, y - 121, 141, 28, 30, 61, 0xad553c)
+        box(x + 68, y - 121, 202, 35, 37, 10, 0x73432e)
+    }
+
+    mutating func flower(_ x: Float, _ y: Float, _ petals: Int, base: Float = 0) {
+        box(x, y, base, 3, 3, 10, 0x58903c)
+        box(x, y, base + 10, 10, 10, 4, petals)
+        box(x, y, base + 14, 4, 4, 2, 0xffbe24)
     }
 
     mutating func tree(_ x: Float, _ y: Float, _ style: Int) {
@@ -254,13 +417,29 @@ private extension Blocks {
     mutating func fence(_ p: FieldRect) {
         let x = p.x + p.width / 2, y = p.y + p.height / 2
         let far = p.x + p.width
-        box(x, y, 0, p.width, p.height, 1, 0xe9af57)
-        box(x, y, 1, p.width - 12, p.height - 12, 0.7, 0xffdf80)
+        box(x, y, 0, p.width, p.height, 1, 0x498f46)
+        box(x, y, 1, p.width - 12, p.height - 12, 0.7, 0x86db63)
         for i in 0..<35 {
             let u = Float((i * 29) % 89) / 89
             let v = Float((i * 73) % 97) / 97
             box(p.x + 14 + u * (p.width - 28), p.y + 11 + v * (p.height - 22), 1.7,
-                13, 4, 0.3, i % 2 == 0 ? 0xefc666 : 0xfff09d)
+                13, 4, 0.3, i % 2 == 0 ? 0x69bb55 : 0xc4ed6d)
+        }
+        // Keep the open side clear. A blue trough sits against the far rail.
+        let trough = far - 32
+        box(trough, y, 1.8, 52, 106, 12, 0x864c30)
+        box(trough, y, 13.8, 52, 106, 5, 0xffcf80)
+        box(trough, y, 18.8, 44, 98, 1, 0x158ace)
+        box(trough, y, 19.8, 37, 89, 0.5, 0x32ceff)
+        for side: Float in [-1, 1] {
+            box(trough + side * 4, y + side * 23, 20.3, 18, 5, 0.5, 0xe5ffff)
+            for i in 0..<6 {
+                let u = p.x + 17 + (p.width - 39) * Float(i) / 5
+                let v = y + side * (p.height / 2 - 17)
+                box(u, v, 1.7, 5, 5, 10, 0x42883c)
+                box(u + 5, v, 1.7, 5, 5, 7, 0x69bb55)
+                if i % 2 == 1 { flower(u - 7, v, 0xfffbee, base: 1.7) }
+            }
         }
         for z: Float in [8, 23] {
             box(x, p.y, z, p.width, 6, 7, 0xdc914e)
