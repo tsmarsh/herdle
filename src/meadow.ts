@@ -198,28 +198,29 @@ function puddle(c: Brush, x: number, y: number, size: number) {
     c.fillRect(x-4,y+13,19,4);
 }
 
+// The brook crosses the far edge. The lamb has a clear run to its pen.
 function brook(c: Brush) {
-    for (let i = 0; i < 21; i++) {
-        const x = 845 + 18 * Math.sin(i*.6), y = i*47 - 24;
+    for (let i = 0; i < 26; i++) {
+        const x = i*48 - 24, y = 58 + 16 * Math.sin(i*.5);
         for (const [width, color] of [[96,'#76b39b'],[80,'#359ebd'],[56,'#58d1df']] as const) {
             c.fillStyle = color;
-            c.fillRect(x-width/2,y,width,48);
+            c.fillRect(x,y-width/2,49,width);
         }
         c.fillStyle = '#bdffff';
-        c.fillRect(x+(i%2 ? -21 : 0),y+17,22,5);
-        c.fillRect(x+(i%2 ? -2 : -16),y+23,9,3);
+        c.fillRect(x+17,y+(i%2 ? -21 : 0),22,5);
+        c.fillRect(x+23,y+(i%2 ? -2 : -16),9,3);
     }
     for (let i = -4; i <= 4; i++) {
         c.fillStyle = i%2 ? '#e49d51' : '#f5bb68';
-        c.fillRect(837+i*18,415,17,90);
+        c.fillRect(555,50+i*18,90,17);
     }
 }
 
 function bridgeRail(c: Brush) {
-    box(c,-72,-3,22,144,6,7,rail);
-    for (const x of [-72,72]) {
-        box(c,x-7,-7,0,14,14,35,bark);
-        box(c,x-8,-8,35,16,16,4,rail);
+    box(c,-3,-72,22,6,144,7,rail);
+    for (const y of [-72,72]) {
+        box(c,-7,y-7,0,14,14,35,bark);
+        box(c,-8,y-8,35,16,16,4,rail);
     }
 }
 
@@ -299,7 +300,7 @@ export class Meadow {
         ];
         for (let i = 0; i < 180; i++) {
             const x = random()*(w-35), y = random()*(h-35);
-            if (chapter === 2 && Math.abs(x-845) < 80) continue;
+            if (chapter === 2 && y < 130) continue;
             if (chapter === 6 && x > pen.x && y < pen.y + pen.height) continue;
             if (storm && i < 96) {
                 const color = ['#df954a','#f5c244','#7a9e35'][i%3];
@@ -342,7 +343,18 @@ export class Meadow {
             }
             for (const {pos: {x, y}, radius: r} of obstacles) {
                 shadow(c, x+r*.3, y+r*.08, 2.15*r, 1.7*r);
-                place(x, y, sprite(3*r, 3*r, -1.5*r, -2*r, b => boulder(b, r, random() < .4)));
+                if (chapter === 1) {
+                    // Each raised bed marks the footprint Ace must go around.
+                    place(x,y,sprite(190,206,-95,-141,b => {
+                        box(b,-r+6,-r+6,0,2*r-12,2*r-12,9,bark);
+                        box(b,-r+10,-r+10,9,2*r-20,2*r-20,5,moss);
+                        b.translate(0,-10);
+                        tree(b,false,false);
+                        box(b,14,34,0,13,13,13,apple);
+                    }));
+                } else {
+                    place(x, y, sprite(3*r, 3*r, -1.5*r, -2*r, b => boulder(b, r, random() < .4)));
+                }
             }
             // Mark the exact lethal rectangles with a dark chasm and a warning stripe.
             for (const {pos, width, height} of cliffs) {
@@ -363,7 +375,7 @@ export class Meadow {
                 puddle(c,687,758,108);
                 puddle(c,164,756,80);
             }
-            if (storm || chapter === 3) {
+            if (chapter === 0 || chapter === 3) {
                 const log = sprite(250,150,-46,-52,fallenTree);
                 const logs = storm ? [[438,85],[273,813]] : [[410,114]];
                 if (chapter === 0) logs.push([911,647]);
@@ -379,19 +391,21 @@ export class Meadow {
                 place(u,v,sprite(208,176,-104,-118,haystack));
             }
             if (chapter === 0) puddle(c,615,459,129);
-            if (chapter === 1 || chapter === 5) {
-                const orchard = chapter === 5 ? [[560,125]] : [[653,130],[795,130],[937,130],
-                    [720,536],[859,536],[998,536]];
-                for (const [x,y] of orchard) {
-                    shadow(c,x+30,y+8,104,76);
-                    place(x,y,trees[2]);
-                    place(x+17,y+66,sprite(26,26,-13,-13,b => box(b,-6,-6,0,12,12,10,apple)));
+            if (chapter === 5) {
+                shadow(c,590,133,104,76);
+                place(560,125,trees[2]);
+                // Leave the guard's post open between the broken rails.
+                for (const [start, end] of [[375,570],[730,910]]) {
+                    const step = (end-start)/3;
+                    for (let i=0; i<=3; i++) {
+                        place(start+i*step,235,sprite(96,85,-14,-48,b => fence(b,i===3 ? 0 : step,0)));
+                    }
                 }
             }
             if (chapter === 2) {
                 brook(c);
-                const handrail = sprite(180,102,-90,-58,bridgeRail);
-                for (const y of [415,505]) place(845,y,handrail);
+                const handrail = sprite(96,170,-48,-96,bridgeRail);
+                for (const x of [555,645]) place(x,58,handrail);
             }
             if (chapter === 3) puddle(c,325,803,119);
             if (chapter === 6) {
@@ -404,7 +418,7 @@ export class Meadow {
                     }
                 }
             }
-            if (storm || chapter === 6) return;
+            if (chapter === 0 || chapter === 1 || chapter === 4 || chapter === 6) return;
             const {x, y, width, height} = pen;
             c.fillStyle = '#498f46';
             c.fillRect(x, y, width, height);

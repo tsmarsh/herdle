@@ -170,6 +170,8 @@ body:is([data-chapter="0"], [data-chapter="1"], [data-chapter="2"]) .sky {
 }
 @media (max-width: 710px) {
     #levels { position: static; transform: none }
+    /* Keep the dog buttons still as the next instruction replaces the last. */
+    body:not([data-chapter="-1"]) #controls-hint { min-height: 2.5em; text-wrap: balance }
     #story-card { gap: 14px; padding: 14px 16px }
     #story-title { font-size: 22px }
     #story-passage, #story-action { font-size: 16px }
