@@ -15,6 +15,7 @@ struct HerdleApp: App {
 @MainActor
 private struct Tabletop: View {
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var game = GameSession()
 
     var body: some View {
@@ -51,6 +52,9 @@ private struct Tabletop: View {
                     game.sendDogs(to: local)
                 }
             )
+            .onChange(of: reduceMotion, initial: true) { _, reduce in
+                game.reduceMotion = reduce
+            }
             .onChange(of: phase, initial: true) { _, phase in
                 game.active = phase == .active
             }
@@ -67,10 +71,10 @@ private struct Chapter {
 
     static let route = [
         Chapter(reunion: "There’s Shep!",
-                passage: "Shep sneezes out a mouthful of straw and bounds off after a familiar bark. Can Ace follow him through the old orchard?",
+                passage: "Shep sneezes out a mouthful of straw. A bark carries on the wind and he races into the orchard. Can Ace follow him through the rain?",
                 action: "Follow Shep", hint: "Pinch the grass under the heart to send Ace to Shep.", symbol: "heart.fill"),
         Chapter(reunion: "A tiny bleat",
-                passage: "Shep trots ahead to sniff out the others. By the brook, Ace finds a lamb on the wrong side of the fence.",
+                passage: "The clouds are breaking. Shep trots ahead to sniff out the others. Between the last few raindrops, Ace hears a tiny bleat by the brook.",
                 action: "Help the lamb", hint: "Pinch each gold paw to steer Ace around the apple trees.", symbol: "leaf.fill"),
         Chapter(reunion: "A long, cool drink",
                 passage: "The lamb dips her nose in the trough. Across the lane, her brother is stranded behind a tumble of rocks.",
@@ -96,6 +100,7 @@ private final class GameSession {
     let pasture = Pasture()
     @ObservationIgnored var subscription: EventSubscription?
     @ObservationIgnored var active = false
+    @ObservationIgnored var reduceMotion = false
     @ObservationIgnored private var engine: Simulation?
     @ObservationIgnored private var elapsed = 0.0
     private(set) var levels: [String] = []
@@ -172,12 +177,15 @@ private final class GameSession {
         }
     }
 
-    private var playing: Bool { active && !paused && !choosing && !complete && failure == nil }
+    private var running: Bool { active && !paused && !choosing && failure == nil }
 
     func tick(_ delta: Double) {
-        guard playing, let engine else { return }
+        guard running, let engine else { return }
+        let seconds = min(delta, 0.05)
+        // Leave the weather running on story cards without advancing the game.
+        if !reduceMotion { pasture.advanceRain(seconds) }
+        guard !complete else { return }
         do {
-            let seconds = min(delta, 0.05)
             elapsed += seconds
             try render(engine.step(seconds))
         } catch {
@@ -186,7 +194,7 @@ private final class GameSession {
     }
 
     func sendDogs(to point: SIMD3<Float>) {
-        guard playing, let engine, !selected.isEmpty else { return }
+        guard running, !complete, let engine, !selected.isEmpty else { return }
         opening = false
         // Invert the pasture's local metre scale after removing all parent transforms.
         do {
@@ -290,7 +298,7 @@ private struct ControlPanel: View {
             } else if game.levels.indices.contains(game.current) {
                 if game.opening {
                     storyCard(title: "The Way Home", symbol: "cloud.bolt.rain.fill",
-                              passage: "Last night’s storm scattered the four sheepdogs across the farm. Ace hears a muffled woof from the haystack.",
+                              passage: "Thunder rattles the barn. The storm has scattered the four sheepdogs across the farm. Through the rain, Ace hears a woof from the haystack.",
                               action: "Find Shep") { game.begin() }
                 } else if game.complete, let chapter = game.chapter {
                     let beat = Chapter.route[chapter]

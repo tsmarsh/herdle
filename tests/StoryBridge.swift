@@ -6,6 +6,12 @@ import Foundation
 struct StoryBridge {
     @MainActor static func main() throws {
         let game = try Simulation()
+        // Exercise all weather values at the real Swift decoding boundary.
+        for (index, expected): (Int, Weather) in [(15, .storm), (16, .rain), (17, .clearing), (0, .clear)] {
+            guard try game.load(index).weather == expected else {
+                throw Failure("Unexpected weather for field \(index).")
+            }
+        }
         func go(to point: Point2) throws -> Frame {
             try game.move(x: point.x, y: point.y)
             for _ in 0..<160 {

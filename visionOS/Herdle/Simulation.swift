@@ -23,7 +23,12 @@ struct Animal: Codable, Identifiable, Equatable {
     let matchedBy: String?
 }
 
+enum Weather: String, Codable {
+    case storm, rain, clearing, clear
+}
+
 struct Field: Codable, Equatable {
+    let weather: Weather
     let chapter: Int
     let pen: FieldRect
     let obstacles: [Rock]

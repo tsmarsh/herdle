@@ -74,11 +74,75 @@ private struct Blocks {
     }
 }
 
+// Each shower is a handful of drops that fall together, then splash at the
+// same footprints. Animate a few rigid meshes instead of one entity per drop.
+@MainActor
+private final class Rain {
+    let root = Entity()
+    private var showers: [(drops: ModelEntity, spray: ModelEntity, offset: Float)] = []
+    private let wind: Float
+    private let duration: Float
+    private var elapsed: Float = 0
+
+    init(storm: Bool) {
+        wind = storm ? 0.38 : 0.23
+        duration = storm ? 0.60 : 0.74
+        let count = storm ? 19 : 14
+        var seed = 1943
+        func random() -> Float {
+            seed = seed * 16807 % 2147483647
+            return Float(Double(seed) / 2147483647)
+        }
+        for i in 0..<count {
+            var drops = Blocks(), spray = Blocks()
+            for _ in 0..<(storm ? 8 : 6) {
+                let x = 74 + random() * 1110
+                let y = 26 + random() * 849
+                let h = 6 + random() * 3
+                for step in 0..<3 {
+                    let z = Float(step) * h
+                    drops.box(x - z * wind, y, z, 4, 4, h, 0xb3e6ff)
+                }
+                spray.box(x, y, 2, 17, 5, 2, 0xc4ecff)
+                spray.box(x - 7, y, 5, 4, 4, 5, 0xc4ecff)
+                spray.box(x + 10, y, 8, 4, 4, 4, 0xc4ecff)
+            }
+            let falling = drops.model("Rain")
+            let splash = spray.model("Splash")
+            splash.position = position(0, 0)
+            splash.isEnabled = false
+            root.addChild(falling)
+            root.addChild(splash)
+            showers.append((falling, splash, Float(i) / Float(count)))
+        }
+        advance(0)
+    }
+
+    func advance(_ seconds: Double) {
+        elapsed = (elapsed + Float(seconds) / duration).truncatingRemainder(dividingBy: 1)
+        for (drops, spray, offset) in showers {
+            let phase = (elapsed + offset).truncatingRemainder(dividingBy: 1)
+            let falling = phase < 0.8
+            if drops.isEnabled != falling {
+                drops.isEnabled = falling
+                spray.isEnabled = !falling
+            }
+            if falling {
+                let height = (1 - phase / 0.8) * 159
+                drops.position = position(-height * wind, 0) + V3(0, height * unit, 0)
+            } else {
+                spray.scale.y = 0.35 + 0.65 * sin((phase - 0.8) * 5 * .pi)
+            }
+        }
+    }
+}
+
 @MainActor
 final class Pasture {
     let root = Entity()
     let surface = Entity()
     private var terrain: Entity?
+    private var rain: Rain?
     private let hearts, checks: [ModelEntity]
     private let shield, paw, gate: ModelEntity
     private var herd: [String: Puppet] = [:]
@@ -165,6 +229,15 @@ final class Pasture {
 
     func load(_ field: Field) {
         terrain?.removeFromParent()
+        rain?.root.removeFromParent()
+        switch field.weather {
+        case .storm, .rain:
+            let shower = Rain(storm: field.weather == .storm)
+            root.addChild(shower.root)
+            rain = shower
+        case .clearing, .clear:
+            rain = nil
+        }
         for actor in herd.values { actor.remove() }
         herd.removeAll(keepingCapacity: true)
         var blocks = Blocks()
@@ -176,6 +249,10 @@ final class Pasture {
         for animal in ["sheep", "ace", "shep", "duke", "fido"] where prototypes[animal] == nil {
             prototypes[animal] = Parts(animal)
         }
+    }
+
+    func advanceRain(_ seconds: Double) {
+        rain?.advance(seconds)
     }
 
     func update(_ frame: Frame, time: Double) {
@@ -223,7 +300,7 @@ private extension Blocks {
     mutating func landscape(_ field: Field) {
         // Reproducible patches keep the landscape stable across restarts.
         let chapter = field.chapter
-        let storm = (0...2).contains(chapter)
+        let wet = field.weather != .clear
         var seed = 2137 + max(0, chapter) * 53
         func random() -> Float {
             seed = seed * 16807 % 2147483647
@@ -245,7 +322,22 @@ private extension Blocks {
                 box(600 + side * 624, y + 10, -48, 3, 12, 6, 0xdf995b)
             }
         }
-        let greens = storm ? [0x5e9c58, 0x69a55c, 0x74b061, 0x7fba62, 0x87c269, 0x91c669, 0xa0ce6e] : [0x93cc51, 0x99d152, 0x9fd454, 0xa4d958, 0xa9dc59, 0xb0df5c, 0xb6e260]
+        let greens: [Int]
+        switch field.weather {
+        case .storm:
+            greens = [0x33766b, 0x397d6a, 0x43876f, 0x4c9371, 0x539975, 0x5ca475, 0x67ac78]
+            cloud(202, 27, 0.89)
+            cloud(570, 105, 1.26, mirrored: true)
+            cloud(1028, 12, 0.96)
+        case .rain:
+            greens = [0x438763, 0x4b9062, 0x519a65, 0x5aa467, 0x64ad6a, 0x70b670, 0x76be73]
+            cloud(226, 28, 0.95)
+            cloud(992, 64, 1.07, mirrored: true)
+        case .clearing:
+            greens = [0x69a55c, 0x74b061, 0x7fba62, 0x87c269, 0x91c669, 0xa0ce6e, 0xaad675]
+        case .clear:
+            greens = [0x93cc51, 0x99d152, 0x9fd454, 0xa4d958, 0xa9dc59, 0xb0df5c, 0xb6e260]
+        }
         for ix in 0..<32 {
             for iy in 0..<24 {
                 let x = Float(ix) * 39 - 4.5
@@ -266,7 +358,7 @@ private extension Blocks {
             if field.cliffs.contains(where: {
                 abs(x - $0.x) < $0.width / 2 + 25 && abs(y - $0.y) < $0.height / 2 + 25
             }) { continue }
-            if storm && i < 110 {
+            if wet && i < 110 {
                 box(x, y, 0, 14, 8, 1, [0xe09844, 0xe3bf47, 0x7b9236][i % 3])
                 if i % 3 == 0 { box(x + 10, y + 6, 0, 9, 7, 1, 0xbc7231) }
             } else if i < 32 {
@@ -315,7 +407,7 @@ private extension Blocks {
         for edge in field.cliffs { cliff(edge) }
         let center = p.x + p.width / 2
         let row = p.y + p.height / 2
-        if storm {
+        if wet {
             if chapter != 1 {
                 puddle(307, 164, 136)
                 puddle(687, 758, 108)
@@ -345,6 +437,17 @@ private extension Blocks {
             }
             fence(p)
         }
+    }
+
+    // Keep the stepped cloud bank behind the playable ground. The tilted
+    // rear edge of the table has less headroom than the foreground.
+    mutating func cloud(_ x: Float, _ y: Float, _ size: Float, mirrored: Bool = false) {
+        let offset = mirrored ? -size : size
+        box(x, y, 133, 216 * size, 78, 20, 0x536583)
+        box(x + 6 * offset, y, 148, 268 * size, 83, 20, 0x7e94b1)
+        box(x - 16 * offset, y, 157, 184 * size, 92, 23, 0x97acc6)
+        box(x - 24 * offset, y + 9, 175, 91 * size, 72, 21 * size, 0xb1c6db)
+        box(x + 65 * offset, y + 10, 166, 52 * size, 55, 17, 0xa9bfd6)
     }
 
     // Rain pools dry up as the pack works its way home.
