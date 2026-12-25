@@ -7,17 +7,17 @@ struct StoryBridge {
     @MainActor static func main() throws {
         try checkMigration()
         let game = try Simulation()
-        let first = game.levels.count - game.chapters.count
-        guard game.chapters.count == 23, game.chapters.last?.title == "Home at last" else {
+        guard game.chapters.count == 23, game.levels == game.chapters.map(\.name),
+              game.chapters.last?.title == "Home at last" else {
             throw Failure("Incomplete campaign in the chapter picker.")
         }
         for chapter in game.chapters.indices {
-            let field = try game.load(first + chapter)
+            let field = try game.load(chapter)
             let frame = try game.step(0)
             guard field.chapter == chapter, !frame.dogs.isEmpty else { throw Failure("Missing chapter or team.") }
         }
         // Exercise all weather values at the real Swift decoding boundary.
-        for (index, expected): (Int, Weather) in [(15, .storm), (16, .rain), (17, .clearing), (0, .clear)] {
+        for (index, expected): (Int, Weather) in [(0, .storm), (1, .rain), (2, .clearing), (3, .clear)] {
             guard try game.load(index).weather == expected else {
                 throw Failure("Unexpected weather for field \(index).")
             }
@@ -33,7 +33,7 @@ struct StoryBridge {
 
         // These cues are optional fields. A renamed key can silently drop one
         // on the Swift side even when JavaScript sends a valid frame.
-        _ = try game.load(first + 8)
+        _ = try game.load(8)
         let friends = try game.step(0).dogs.filter { $0.state == "lost" }
         guard friends.count == 2 else { throw Failure("Missing heart targets.") }
         let duke = friends[0]
@@ -42,7 +42,7 @@ struct StoryBridge {
             throw Failure("Missing first rescuer for the dog switch.")
         }
 
-        _ = try game.load(first + 10)
+        _ = try game.load(10)
         guard let gap = try game.step(0).gaps.first else { throw Failure("Missing shield.") }
         let held = try go(to: Point2(x: gap.x, y: gap.y))
         guard held.gaps.first?.guard == "ace", let paw = held.guidePoint else {
@@ -54,9 +54,9 @@ struct StoryBridge {
         guard drive.gaps.first?.guard == "ace", drive.guidePoint == nil else {
             throw Failure("Expected only the guard marker while the ewe moves.")
         }
-        let ford = try game.load(first + 21)
+        let ford = try game.load(21)
         guard !ford.water.isEmpty else { throw Failure("Missing floodwater.") }
-        _ = try game.load(first + 22)
+        _ = try game.load(22)
         let finale = try game.step(0)
         guard finale.gaps.count == 3, finale.regrouping else { throw Failure("Missing final pasture cues.") }
         print("JavaScriptCore decoded all 23 chapters, lost dogs, guards, strays and floodwater.")
@@ -68,17 +68,22 @@ struct StoryBridge {
         defer { defaults.removePersistentDomain(forName: name) }
         defaults.set([0, 1, 2, 3, 4, 5, 6], forKey: "completedChapters")
         defaults.set(6, forKey: "storyChapter")
+        defaults.set(true, forKey: "playClassic")
+        defaults.set(12, forKey: "level")
         defaults.set([0, 4], forKey: "finished")
-        CampaignProgress.migrate(in: defaults)
-        guard defaults.array(forKey: CampaignProgress.completions) as? [Int] == [0, 3, 4, 7, 9, 10],
-              defaults.integer(forKey: CampaignProgress.location) == 11,
-              defaults.array(forKey: "finished") as? [Int] == [0, 4] else {
-            throw Failure("Migration must preserve completed lessons and Classic progress.")
+        let migrated = CampaignProgress.restore(in: defaults, chapters: 0..<23)
+        guard migrated.completed == [0, 3, 4, 7, 9, 10], migrated.chapter == 11 else {
+            throw Failure("Migration must preserve completed lessons and resume the story.")
         }
         defaults.set(20, forKey: CampaignProgress.location)
-        CampaignProgress.migrate(in: defaults)
-        guard defaults.integer(forKey: CampaignProgress.location) == 20 else {
-            throw Failure("Reopening the app overwrote the saved chapter.")
+        defaults.set([0, 15, 19], forKey: CampaignProgress.completions)
+        let restored = CampaignProgress.restore(in: defaults, chapters: 0..<23)
+        guard restored.chapter == 20, restored.completed == [0, 15, 19] else {
+            throw Failure("Reopening the app overwrote the saved chapter or its checkmarks.")
+        }
+        defaults.set(23, forKey: CampaignProgress.location)
+        guard CampaignProgress.restore(in: defaults, chapters: 0..<23).chapter == 0 else {
+            throw Failure("An unknown field should open the first chapter.")
         }
     }
 

@@ -9,7 +9,7 @@ struct Rock: Codable, Equatable {
     let x, y, radius: Float
 }
 
-// The shared rules place pens by their upper-left corner and cliffs by center.
+// Pens and flooded areas use the upper-left corner as their origin.
 struct FieldRect: Codable, Equatable {
     let x, y, width, height: Float
 }
@@ -41,12 +41,12 @@ struct Field: Codable, Equatable {
     let chapter: Int
     let pen: FieldRect
     let obstacles: [Rock]
-    let cliffs, water: [FieldRect]
+    let water: [FieldRect]
 }
 
 struct Frame: Codable, Equatable {
     let dogs, sheep: [Animal]
-    let penned, fallen: Int
+    let penned: Int
     let complete: Bool
     let guidePoint: Point2?
     let gaps: [Gap]
@@ -60,7 +60,7 @@ enum CampaignProgress {
     static let location = "campaignChapter"
     static let completions = "completedCampaignChapters"
 
-    static func migrate(in defaults: UserDefaults) {
+    static func restore(in defaults: UserDefaults, chapters: Range<Int>) -> (chapter: Int, completed: Set<Int>) {
         let lessons = [0, 3, 4, 7, 9, 10]
         if defaults.object(forKey: completions) == nil {
             let prior = defaults.array(forKey: "completedChapters") as? [Int] ?? []
@@ -71,6 +71,9 @@ enum CampaignProgress {
             let routes = lessons + [11]
             defaults.set(routes.indices.contains(selected) ? routes[selected] : 0, forKey: location)
         }
+        let saved = defaults.integer(forKey: location)
+        let done = defaults.array(forKey: completions) as? [Int] ?? []
+        return (chapters.contains(saved) ? saved : 0, Set(done.filter(chapters.contains)))
     }
 }
 
@@ -102,12 +105,19 @@ final class Simulation {
         game = api
         levels = try read("levels", [])
         chapters = try read("passages", [])
-        guard !chapters.isEmpty, levels.suffix(chapters.count).elementsEqual(chapters.map(\.name)) else {
+        guard !chapters.isEmpty, levels == chapters.map(\.name) else {
             throw Failure(reason: "The chapters don’t match the pasture list.")
         }
     }
 
-    func load(_ index: Int) throws -> Field { try read("load", [index]) }
+    func load(_ chapter: Int) throws -> Field {
+        let field: Field = try read("load", [chapter])
+        guard field.chapter == chapter else {
+            throw Failure(reason: "The pasture doesn’t match the selected chapter.")
+        }
+        return field
+    }
+
     func step(_ seconds: Double) throws -> Frame { try read("step", [seconds]) }
     func toggle(_ id: String) throws { _ = try call("toggle", [id]) }
     func move(x: Float, y: Float) throws { _ = try call("move", [x, y]) }

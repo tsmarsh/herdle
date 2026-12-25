@@ -71,12 +71,10 @@ private final class GameSession {
     @ObservationIgnored var reduceMotion = false
     @ObservationIgnored private var engine: Simulation?
     @ObservationIgnored private var elapsed = 0.0
-    private(set) var levels: [String] = []
     private(set) var chapters: [Chapter] = []
     var page = 0
     var pageCount: Int { (chapters.count + 3) / 4 }
-    private(set) var current = 0
-    private(set) var chapter: Int?
+    private(set) var chapter = 0
     private(set) var opening = false
     private(set) var completedChapters = Set<Int>()
     private(set) var posted = Set<String>()
@@ -84,11 +82,8 @@ private final class GameSession {
     // Offer optional help on the second herding challenge of each pair
     // and on the three final puzzles. Early navigation keeps its trail.
     var optionalPaw: Bool {
-        guard let chapter else { return false }
         return chapter >= chapters.count - 3 || (chapter >= 5 && chapter % 2 == 1 && chapter != 9)
     }
-    var classicCount: Int { levels.count - chapters.count }
-    private(set) var finished = Set(UserDefaults.standard.array(forKey: "finished") as? [Int] ?? [])
     private(set) var dogs: [String] = []
     private(set) var selected: Set<String> = []
     private(set) var score = ""
@@ -97,11 +92,9 @@ private final class GameSession {
     private(set) var failure: String?
     var paused = false
     var choosing = false
-    var browsingClassic = false
 
     func choose() {
-        page = (chapter ?? 0) / 4
-        browsingClassic = chapter == nil
+        page = chapter / 4
         choosing = true
     }
 
@@ -118,44 +111,30 @@ private final class GameSession {
         do {
             let simulation = try Simulation()
             engine = simulation
-            levels = simulation.levels
             chapters = simulation.chapters
-            let defaults = UserDefaults.standard
-            CampaignProgress.migrate(in: defaults)
-            completedChapters = Set(defaults.array(forKey: CampaignProgress.completions) as? [Int] ?? [])
-            if defaults.bool(forKey: "playClassic") {
-                let saved = defaults.integer(forKey: "level")
-                load((0..<classicCount).contains(saved) ? saved : 0)
-            } else {
-                let saved = defaults.integer(forKey: CampaignProgress.location)
-                load(classicCount + (chapters.indices.contains(saved) ? saved : 0))
-            }
+            let progress = CampaignProgress.restore(in: .standard, chapters: chapters.indices)
+            completedChapters = progress.completed
+            load(progress.chapter)
         } catch {
             failure = error.localizedDescription
         }
     }
 
     func load(_ index: Int) {
-        guard let engine, levels.indices.contains(index) else { return }
+        guard let engine, chapters.indices.contains(index) else { return }
         do {
             let field = try engine.load(index)
-            chapter = chapters.indices.contains(field.chapter) ? field.chapter : nil
+            chapter = field.chapter
             opening = chapter == 0
             showPaw = !optionalPaw
             pasture.load(field)
-            current = index
             elapsed = 0
             paused = false
             choosing = false
             complete = false
             failure = nil
             try render(engine.step(0))
-            UserDefaults.standard.set(chapter == nil, forKey: "playClassic")
-            if let chapter {
-                UserDefaults.standard.set(chapter, forKey: CampaignProgress.location)
-            } else {
-                UserDefaults.standard.set(index, forKey: "level")
-            }
+            UserDefaults.standard.set(chapter, forKey: CampaignProgress.location)
         } catch {
             failure = error.localizedDescription
         }
@@ -216,12 +195,11 @@ private final class GameSession {
         let stationed = Set(frame.gaps.compactMap(\.guard) + frame.dogs.compactMap(\.matchedBy))
         if posted != stationed { posted = stationed }
         let count: String
-        if chapter != nil && frame.sheep.isEmpty {
+        if frame.sheep.isEmpty {
             let total = frame.complete ? frame.penned : frame.dogs.count - names.count
             count = "\(frame.penned) / \(total) found"
         } else {
-            count = "\(frame.penned) / \(frame.sheep.count - frame.fallen) penned"
-                + (frame.fallen > 0 ? " · \(frame.fallen) fallen" : "")
+            count = "\(frame.penned) / \(frame.sheep.count) penned"
         }
         if dogs != names { dogs = names }
         if selected != selection { selected = selection }
@@ -230,51 +208,41 @@ private final class GameSession {
         if hint != tip { hint = tip }
         if frame.complete && !complete {
             complete = true
-            if let chapter {
-                completedChapters.insert(chapter)
-                UserDefaults.standard.set(Array(completedChapters), forKey: CampaignProgress.completions)
-                UserDefaults.standard.set((chapter + 1) % chapters.count, forKey: CampaignProgress.location)
-            } else {
-                finished.insert(current)
-                UserDefaults.standard.set(Array(finished), forKey: "finished")
-            }
+            completedChapters.insert(chapter)
+            UserDefaults.standard.set(Array(completedChapters), forKey: CampaignProgress.completions)
+            UserDefaults.standard.set((chapter + 1) % chapters.count, forKey: CampaignProgress.location)
         }
     }
 
     private func instructions(_ frame: Frame) -> String {
         if !frame.feedback.isEmpty { return frame.feedback }
-        if let chapter {
-            let free = dogs.filter { !posted.contains($0) }
-            if let waiting = dogs.first(where: { posted.contains($0) && selected.contains($0) }) {
-                let next = selected.count == 1 && free.count == 1 ? " Then select \(free[0].capitalized)." : ""
-                return "Deselect \(waiting.capitalized) to leave him here." + next
-            }
-            if selected.isEmpty {
-                return free.count == 1 ? "Select \(free[0].capitalized) to move him." : "Select a free dog to move."
-            }
-            if selected.count > 1 {
-                return "Choose one dog at a time. Deselect a dog to leave him behind."
-            }
-            if !posted.isEmpty, let dog = selected.first {
-                if frame.sheep.isEmpty { return "Send \(dog.capitalized) to the remaining heart." }
-                if frame.gaps.contains(where: { $0.guard == nil }) {
-                    return "Send \(dog.capitalized) to an open shield. Leave the other guards in place."
-                }
-                if frame.guidePoint == nil { return "Keep the gaps covered while the sheep move." }
-                if showPaw { return "Keep the gaps covered. Send \(dog.capitalized) to the gold paw." }
-            }
-            if chapter == 0 { return "Pinch the grass under the heart to send Ace to Shep." }
-            if frame.regrouping && chapter == 12 {
-                return "Look for the orange mark. Send Ace behind the stray to bring the pair together."
-            }
-            if chapter > 1 && frame.dogs.filter({ $0.state == "lost" }).count == 1 && frame.guidePoint == nil {
-                return "Pinch the grass under the heart to reach Shep."
-            }
-            return chapters[chapter].hint
+        let free = dogs.filter { !posted.contains($0) }
+        if let waiting = dogs.first(where: { posted.contains($0) && selected.contains($0) }) {
+            let next = selected.count == 1 && free.count == 1 ? " Then select \(free[0].capitalized)." : ""
+            return "Deselect \(waiting.capitalized) to leave him here." + next
         }
-        if selected.isEmpty { return "Choose a dog to move." }
-        let who = selected.count == 1 ? (selected.first ?? "").capitalized : "your dogs"
-        return "Look at the grass and pinch to send \(who) there."
+        if selected.isEmpty {
+            return free.count == 1 ? "Select \(free[0].capitalized) to move him." : "Select a free dog to move."
+        }
+        if selected.count > 1 {
+            return "Choose one dog at a time. Deselect a dog to leave him behind."
+        }
+        if !posted.isEmpty, let dog = selected.first {
+            if frame.sheep.isEmpty { return "Send \(dog.capitalized) to the remaining heart." }
+            if frame.gaps.contains(where: { $0.guard == nil }) {
+                return "Send \(dog.capitalized) to an open shield. Leave the other guards in place."
+            }
+            if frame.guidePoint == nil { return "Keep the gaps covered while the sheep move." }
+            if showPaw { return "Keep the gaps covered. Send \(dog.capitalized) to the gold paw." }
+        }
+        if chapter == 0 { return "Pinch the grass under the heart to send Ace to Shep." }
+        if frame.regrouping && chapter == 12 {
+            return "Look for the orange mark. Send Ace behind the stray to bring the pair together."
+        }
+        if chapter > 1 && frame.dogs.filter({ $0.state == "lost" }).count == 1 && frame.guidePoint == nil {
+            return "Pinch the grass under the heart to reach Shep."
+        }
+        return chapters[chapter].hint
     }
 }
 
@@ -291,18 +259,19 @@ private struct ControlPanel: View {
                 Text(failure).lineLimit(2)
                 Button("Try again") { game.start() }
             } else if game.choosing {
-                levelPicker
-            } else if game.levels.indices.contains(game.current) {
+                chapterPicker
+            } else if game.chapters.indices.contains(game.chapter) {
                 if game.opening {
                     storyCard(title: "The Way Home", symbol: "cloud.bolt.rain.fill",
                               passage: "Thunder rattles the barn. The storm has scattered the four sheepdogs across the farm. Through the rain, Ace hears a woof from the haystack.",
                               action: "Find Shep") { game.begin() }
-                } else if game.complete, let chapter = game.chapter {
+                } else if game.complete {
+                    let chapter = game.chapter
                     let beat = game.chapters[chapter]
                     storyCard(title: beat.title,
                               symbol: chapter == game.chapters.count - 1 ? "house.fill" : "pawprint.fill",
                               passage: beat.passage, action: beat.action) {
-                        game.load(game.classicCount + (chapter + 1) % game.chapters.count)
+                        game.load((chapter + 1) % game.chapters.count)
                     }
                 } else {
                     controls
@@ -332,10 +301,10 @@ private struct ControlPanel: View {
     @ViewBuilder private var controls: some View {
         HStack(spacing: 12) {
             Button { game.choose() } label: {
-                Label(game.chapter.map { "\($0 + 1) · " + game.levels[game.current] } ?? game.levels[game.current], systemImage: "square.grid.2x2")
+                Label("\(game.chapter + 1) · \(game.chapters[game.chapter].name)", systemImage: "square.grid.2x2")
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
-            .accessibilityHint("Choose a story chapter or a classic level")
+            .accessibilityHint("Choose a chapter")
             Spacer()
             Text(game.score).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
             if game.optionalPaw {
@@ -344,97 +313,63 @@ private struct ControlPanel: View {
                 }
                 .accessibilityHint("Show or hide the paw that marks a useful position.")
             }
-            if !game.complete {
-                Button { game.paused.toggle() } label: {
-                    Label(game.paused ? "Resume" : "Pause", systemImage: game.paused ? "play.fill" : "pause.fill")
-                        .labelStyle(.iconOnly)
-                }
+            Button { game.paused.toggle() } label: {
+                Label(game.paused ? "Resume" : "Pause", systemImage: game.paused ? "play.fill" : "pause.fill")
+                    .labelStyle(.iconOnly)
             }
-            Button { game.load(game.current) } label: {
-                Label("Restart level", systemImage: "arrow.counterclockwise").labelStyle(.iconOnly)
+            Button { game.load(game.chapter) } label: {
+                Label("Restart chapter", systemImage: "arrow.counterclockwise").labelStyle(.iconOnly)
             }
         }
-        if game.complete {
-            HStack {
-                Label("Level complete", systemImage: "rosette").font(.title2)
-                if game.current + 1 < game.classicCount {
-                    Button("Next level") { game.load(game.current + 1) }
-                } else {
-                    Button("Choose a level") { game.choose() }
+        HStack(spacing: 12) {
+            ForEach(game.dogs, id: \.self) { id in
+                let selected = game.selected.contains(id)
+                Button { game.toggle(id) } label: {
+                    Label(id.capitalized, systemImage: game.posted.contains(id) ? "shield.fill" :
+                          (selected ? "checkmark.circle.fill" : "pawprint.fill"))
                 }
+                .tint(selected ? pastureGreen : charcoal)
+                .foregroundStyle(.white)
+                .accessibilityValue(game.posted.contains(id) ? "In position" : "")
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
-        } else {
-            HStack(spacing: 12) {
-                ForEach(game.dogs, id: \.self) { id in
-                    let selected = game.selected.contains(id)
-                    Button { game.toggle(id) } label: {
-                        Label(id.capitalized, systemImage: game.posted.contains(id) ? "shield.fill" :
-                              (selected ? "checkmark.circle.fill" : "pawprint.fill"))
-                    }
-                    .tint(selected ? pastureGreen : charcoal)
-                    .foregroundStyle(.white)
-                    .accessibilityValue(game.posted.contains(id) ? "In position" : "")
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                }
-            }
-            Text(game.paused ? "Paused" : game.hint).font(.body)
-                .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.center)
         }
+        Text(game.paused ? "Paused" : game.hint).font(.body)
+            .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.center)
     }
 
-    @ViewBuilder private var levelPicker: some View {
-        @Bindable var game = self.game
+    @ViewBuilder private var chapterPicker: some View {
         HStack {
-            Picker("Mode", selection: $game.browsingClassic) {
-                Text("The Way Home").tag(false)
-                Text("Classic levels").tag(true)
-            }
-            .pickerStyle(.segmented)
-            if !game.browsingClassic {
-                Button { game.page -= 1 } label: {
-                    Label("Previous chapters", systemImage: "chevron.left")
-                }.labelStyle(.iconOnly).disabled(game.page == 0)
-                Text("\(game.page + 1) / \(game.pageCount)").monospacedDigit()
-                    .accessibilityLabel("Page \(game.page + 1) of \(game.pageCount)")
-                Button { game.page += 1 } label: {
-                    Label("Next chapters", systemImage: "chevron.right")
-                }.labelStyle(.iconOnly).disabled(game.page + 1 >= game.pageCount)
-            }
+            Text("The Way Home").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            Text("\(game.completedChapters.count) / \(game.chapters.count) complete")
+                .monospacedDigit().foregroundStyle(.secondary)
+            Spacer()
+            Button { game.page -= 1 } label: {
+                Label("Previous chapters", systemImage: "chevron.left")
+            }.labelStyle(.iconOnly).disabled(game.page == 0)
+            Text("\(game.page + 1) / \(game.pageCount)").monospacedDigit()
+                .accessibilityLabel("Page \(game.page + 1) of \(game.pageCount)")
+            Button { game.page += 1 } label: {
+                Label("Next chapters", systemImage: "chevron.right")
+            }.labelStyle(.iconOnly).disabled(game.page + 1 >= game.pageCount)
             Button("Back") { game.choosing = false }
         }
-        if game.browsingClassic {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 6) {
-                ForEach(0..<game.classicCount, id: \.self) { i in
-                    let done = game.finished.contains(i)
-                    Button { game.load(i) } label: {
-                        HStack(spacing: 3) {
-                            Text("\(i + 1)")
-                            if done { Image(systemName: "checkmark").font(.caption) }
-                        }
-                    }
-                    .buttonBorderShape(.capsule)
-                    .accessibilityLabel(game.levels[i])
-                    .accessibilityValue(done ? "Completed" : "Unfinished")
-                }
+        let start = game.page * 4
+        let end = min(start + 4, game.chapters.count)
+        if end - start == 3 {
+            Text("The final three").font(.headline).accessibilityAddTraits(.isHeader)
+            HStack {
+                ForEach(start..<end, id: \.self) { chapterButton($0) }
             }
         } else {
-            let start = game.page * 4
-            let end = min(start + 4, game.chapters.count)
-            if end - start == 3 {
-                Text("The final three").font(.headline).accessibilityAddTraits(.isHeader)
+            ForEach(Array(stride(from: start, to: end, by: 2)), id: \.self) { i in
                 HStack {
-                    ForEach(start..<end, id: \.self) { chapterButton($0) }
-                }
-            } else {
-                ForEach(Array(stride(from: start, to: end, by: 2)), id: \.self) { i in
-                    HStack {
-                        Text(game.chapters[i].lesson)
-                            .font(.headline).lineLimit(2).minimumScaleFactor(0.75)
-                            .frame(width: 188, alignment: .leading)
-                            .accessibilityAddTraits(.isHeader)
-                        chapterButton(i)
-                        if i + 1 < end { chapterButton(i + 1) }
-                    }
+                    Text(game.chapters[i].lesson)
+                        .font(.headline).lineLimit(2).minimumScaleFactor(0.75)
+                        .frame(width: 188, alignment: .leading)
+                        .accessibilityAddTraits(.isHeader)
+                    chapterButton(i)
+                    if i + 1 < end { chapterButton(i + 1) }
                 }
             }
         }
@@ -444,7 +379,7 @@ private struct ControlPanel: View {
         let item = game.chapters[chapter]
         let done = game.completedChapters.contains(chapter)
         let current = chapter == game.chapter
-        return Button { game.load(game.classicCount + chapter) } label: {
+        return Button { game.load(chapter) } label: {
             HStack(spacing: 6) {
                 Text("\(chapter + 1)").monospacedDigit().foregroundStyle(.secondary)
                 Text(item.name).lineLimit(1).minimumScaleFactor(0.7)

@@ -317,7 +317,7 @@ private extension Blocks {
         // Reproducible patches keep the landscape stable across restarts.
         let chapter = field.chapter
         let wet = field.weather != .clear
-        var seed = 2137 + max(0, chapter) * 53
+        var seed = 2137 + chapter * 53
         func random() -> Float {
             seed = seed * 16807 % 2147483647
             return Float(Double(seed) / 2147483647)
@@ -372,11 +372,8 @@ private extension Blocks {
                 x + 28 > $0.x && x < $0.x + $0.width && y + 28 > $0.y && y < $0.y + $0.height
             }) { continue }
             // Keep flowers and tall grass outside the changing paw targets.
-            if chapter >= 0 && i < 96 && x > 175 && x < 855 && y > 65 && y < 725 { continue }
+            if i < 96 && x > 175 && x < 855 && y > 65 && y < 725 { continue }
             if chapter == 22 && x > p.x && y < p.y { continue }
-            if field.cliffs.contains(where: {
-                abs(x - $0.x) < $0.width / 2 + 25 && abs(y - $0.y) < $0.height / 2 + 25
-            }) { continue }
             if wet && i < 110 {
                 box(x, y, 0, 14, 8, 1, [0xe09844, 0xe3bf47, 0x7b9236][i % 3])
                 if i % 3 == 0 { box(x + 10, y + 6, 0, 9, 7, 1, 0xbc7231) }
@@ -438,7 +435,6 @@ private extension Blocks {
                 box(x - r * 0.2, y - r * 0.25, r, r * 0.6, r * 0.44, r * 0.08, 0x74b339)
             }
         }
-        for edge in field.cliffs { cliff(edge) }
         let center = p.x + p.width / 2
         let row = p.y + p.height / 2
         for water in field.water { flood(water) }
@@ -651,23 +647,6 @@ private extension Blocks {
         }
     }
 
-    mutating func cliff(_ edge: FieldRect) {
-        let vertical = edge.height > edge.width
-        let length = max(edge.width, edge.height)
-        let width = min(edge.width, edge.height)
-        box(edge.x, edge.y, 0, edge.width, edge.height, 2, 0x422f3e)
-        for distance in stride(from: Float(0), to: length, by: 24) {
-            let size = min(14, length - distance)
-            let along = distance - length / 2 + size / 2
-            let across = width / 2 - 2.5
-            for sign: Float in [-1, 1] {
-                let dx = vertical ? sign * across : along
-                let dy = vertical ? along : sign * across
-                box(edge.x + dx, edge.y + dy, 2, vertical ? 5 : size, vertical ? size : 5, 1.5, 0xffb727)
-            }
-        }
-    }
-
     mutating func fence(_ p: FieldRect, openRight: Bool) {
         let x = p.x + p.width / 2, y = p.y + p.height / 2
         let far = openRight ? p.x : p.x + p.width
@@ -841,8 +820,6 @@ private final class Puppet {
     }
 
     func animate(_ animal: Animal, time: Float) {
-        pivot.isEnabled = animal.state != "fallen"
-        guard pivot.isEnabled else { return }
         let gait: Float = animal.moving ? sin(time * 15 + offset) : 0
         let angle: Float = !animal.moving && animal.angle == 0 ? 0.62 : animal.angle
         pivot.position = position(animal.x, animal.y)
