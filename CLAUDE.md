@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Herdle is a 2D top-down browser-based herding game built with TypeScript and Canvas 2D. Players control four shepherd dogs (Ace, Shep, Duke, Fido) to herd 20 sheep into a pen.
+Herdle is a TypeScript herding game with a 3D voxel pasture rendered through Canvas 2D. Players guide up to four sheepdogs through 15 levels.
 
 ## Commands
 
@@ -13,18 +13,20 @@ Herdle is a 2D top-down browser-based herding game built with TypeScript and Can
 | `npm run build` | Compile TypeScript → `dist/` |
 | `npm run lint` | ESLint on `src/**/*.ts` |
 
-There are no tests. A Husky pre-push hook runs `lint && build` automatically.
+Run `node --test tests/camera.test.mjs` after compiling to check ground picking. A Husky pre-push hook runs `lint && build` automatically.
 
-To play, open `index.html` in a browser (loads `dist/game.js` as an ES module).
+To play, serve the repository over HTTP (loads `dist/game.js` as an ES module).
 
 ## Architecture
 
-Four TypeScript source files in `src/`, compiled to `dist/`:
+TypeScript source files in `src/`, compiled to `dist/`:
 
 ```
 game.ts          Game loop orchestrator
   ├── entities.ts  Entity system & AI
-  ├── renderer.ts  Canvas 2D drawing
+  ├── renderer.ts  Camera and drawing
+  │   ├── meadow.ts   Scenery and depth sorting
+  │   └── animals.ts  Animated voxel animals
   └── vector.ts    2D vector math (shared utility)
 ```
 
@@ -32,7 +34,7 @@ game.ts          Game loop orchestrator
 
 **entities.ts** — Base `Entity` class with physics (position, velocity, acceleration). `Dog` extends it (player-controlled, destination-seeking). `Sheep` extends it (AI-driven with FSM: GRAZING → FLOCKING → SPOOKED → PENNED). Also defines `Obstacle` (static circular colliders) and `Pen` (rectangular goal zone, bottom-right).
 
-**renderer.ts** — Procedurally animated sprites for dogs and sheep (multi-layer wool, animated legs/tails, eyes). Draws background, obstacles, pen, HUD, and score.
+**renderer.ts** — Fits a fixed 1200 × 900 pasture to the space between the controls and inverts the ground projection for input. Keep the projection consistent across the renderer, meadow and animal models.
 
 **vector.ts** — 2D vector math class used throughout for physics and positioning.
 
