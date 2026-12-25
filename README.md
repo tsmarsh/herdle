@@ -4,9 +4,10 @@ A storm has scattered four sheepdogs across a voxel farm. [Play The Way Home](ht
 
 ## How to Play
 
-Serve the project directory over HTTP, for example with `npx serve .`, and open the local URL it prints. The story opens with Ace selected. Choose **Find Shep** and follow the heart. A gold paw shows where to send a dog. The blue shield marks a gap that needs guarding.
+Serve the project directory over HTTP, for example with `npx serve .`, and open the local URL it prints. The story opens with Ace selected. Choose **Find Shep** and follow the heart. A gold paw suggests where to put a dog. It moves as the flock moves. The blue shield marks a gap that needs guarding.
 
 - Click or tap the field to send selected dogs there. Pick another spot to redirect them, or the same spot to cancel.
+- To steer a sheep, put a dog on the side opposite the way you want her to go. Follow behind to keep her moving. Swing out wide to change sides without startling her, or back off to let her settle.
 - Select dogs with **A/S/D/F**. Hold several keys together to select a group, or toggle dogs by tapping them or their portraits.
 - With the field focused, use the arrow keys to aim and **Enter** to send the dogs.
 - Use the magnifying glass to zoom in on a selected dog. Drag the enlarged pasture to pan.
@@ -36,7 +37,7 @@ The gold paw steps back during practice and in the last three fields. To see it 
 
 The storm lasts through the first two fields. A second shower swells the brook in field 17. Rain and puddles are harmless, but dogs need to go round deep floodwater. Reduce Motion keeps the rain still. On web and Mac, soft rain sounds start after you interact and fade when you pause or leave the game.
 
-Sheep follow a path to the pen. When a sheep stops at a bend, move the dog behind it for the next stretch.
+Sheep react to every dog nearby. They keep a little space between themselves and tend to move together. If a pair splits up, circle round the stray and guide her back towards her companion. Each sheep must pass through the open side of the pen. On guard duty, leave a dog at each blue shield and finish with one dog near the gate.
 
 ## Mac
 
@@ -82,6 +83,7 @@ src/
   story.ts       The Way Home chapter layouts and rescue rules
   passages.ts    Field names, lesson groups, clues and story cards shared by all platforms
   entities.ts    Dog movement, sheep state, obstacles and pens
+  flock.ts       Sheep steering, flock interactions, collisions and pen entry
   renderer.ts    Orthographic camera, ground picking, selection and destinations
   meadow.ts      Camera-sized voxel scenery cache, direct drawing fallback and depth sorting
   weather.ts     Cloud banks, rain, splashes and puddle ripples

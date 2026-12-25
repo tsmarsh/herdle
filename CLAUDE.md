@@ -27,6 +27,7 @@ game.ts          Game loop orchestrator
   ├── session.ts   Shared setup, commands and fixed simulation clock
   │   ├── passages.ts  Story cards and lesson groups
   │   ├── story.ts    Chapter layouts and rescue rules
+  │   ├── flock.ts    Sheep steering, contact with terrain and pen entry
   │   └── entities.ts  Dogs, sheep, obstacles and pens
   ├── renderer.ts  Camera and drawing
   │   ├── meadow.ts   Scenery and depth sorting
@@ -46,7 +47,8 @@ game.ts          Game loop orchestrator
 
 ## Key Design Details
 
-- **Sheep movement** follows the paths in `src/story.ts`. A dog must approach from behind to start each stretch. The same journey rules handle guards, floodwater, timid sheep and strays.
+- **Sheep movement** comes from the dogs’ current positions and velocities, nearby sheep and physical terrain. Keep steering in `src/flock.ts` independent of chapter numbers, dog destinations, hints and intended solutions. The pen has three solid sides and an open gate.
+- **Lessons** in `src/story.ts` specify the starting flock, field and team objectives. The gold paw is a suggestion for the player. Withdrawing a dog should let a lone sheep slow down. Approaching from opposite sides should turn her in opposite directions. Test both through the shared session.
 - **Dog controls:** A/S/D/F selects dogs; left-click sets destination. Multiple dogs can be selected at once.
 - **`dist/` is committed** for GitHub Pages deployment — keep it in sync with source.
 - **ESM throughout:** `"type": "module"` in package.json, `NodeNext` resolution in tsconfig.
