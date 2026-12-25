@@ -1,5 +1,5 @@
 import { SheepState } from './entities.js';
-import { chapters } from './story.js';
+import { chapters, weatherForChapter } from './story.js';
 import { createSession } from './session.js';
 import Renderer from './renderer.js';
 import { LEVELS } from './levels.js';
@@ -10,16 +10,16 @@ const element = (id) => document.getElementById(id);
 const dialog = (id) => element(id);
 const opening = {
     title: 'The Way Home', action: 'Find Shep',
-    passage: 'Last night’s storm scattered the four sheepdogs across the farm. Ace hears a muffled woof from the haystack.'
+    passage: 'Thunder rattles the barn. The storm has scattered the four sheepdogs across the farm. Through the rain, Ace hears a woof from the haystack.'
 };
 const route = [
     {
         title: 'There’s Shep!', action: 'Follow Shep', lesson: 'Move one dog',
-        passage: 'Shep sneezes out a mouthful of straw and bounds off after a familiar bark. Can Ace follow him through the old orchard?'
+        passage: 'Shep sneezes out a mouthful of straw. A bark carries on the wind and he races into the orchard. Can Ace follow him through the rain?'
     },
     {
         title: 'A tiny bleat', action: 'Help the lamb', lesson: 'Steer around obstacles',
-        passage: 'Shep trots ahead to sniff out the others. By the brook, Ace finds a lamb on the wrong side of the fence.'
+        passage: 'The clouds are breaking. Shep trots ahead to sniff out the others. Between the last few raindrops, Ace hears a tiny bleat by the brook.'
     },
     {
         title: 'A long, cool drink', action: 'Round the rocks', lesson: 'Guide one sheep',
@@ -65,7 +65,8 @@ class Game {
     session;
     activeDogs = [];
     keysPressed = {};
-    lastTime = 0;
+    lastTime;
+    sceneTime = 0;
     currentLevelIndex = 0;
     levelComplete = false;
     currentLevelName = '';
@@ -73,6 +74,7 @@ class Game {
     completedLevels = new Set(readProgress('herdle-completed'));
     completedChapters = new Set(readProgress('herdle-chapters'));
     sound = new SoundEngine();
+    audioEnabled = false;
     coarsePointer = matchMedia('(pointer: coarse)');
     worldWidth = 1200;
     worldHeight = 900;
@@ -105,7 +107,7 @@ class Game {
                         modal.close();
                 }
             });
-            modal.addEventListener('close', () => this.updateTitle());
+            modal.addEventListener('close', () => this.updateView());
         }
         dialog('complete').addEventListener('cancel', e => e.preventDefault());
         element('continue').addEventListener('click', () => {
@@ -113,6 +115,12 @@ class Game {
             this.showLevelSelect();
         });
         window.addEventListener('resize', () => this.resize());
+        document.addEventListener('visibilitychange', () => {
+            this.lastTime = undefined;
+            this.updateRain();
+        });
+        window.addEventListener('focus', () => this.updateRain());
+        window.addEventListener('blur', () => this.updateRain());
         const [saved] = readProgress('herdle-current');
         this.loadLevel(saved >= 0 && saved < LEVELS.length + chapters.length ? saved : LEVELS.length);
         document.fonts.ready.then(() => this.resize());
@@ -133,6 +141,7 @@ class Game {
         this.renderer.zoomed = false;
         element('zoom').setAttribute('aria-pressed', 'false');
         document.body.dataset.chapter = String(chapter);
+        document.body.dataset.weather = weatherForChapter(chapter);
         element('level-number').textContent = journey ? 'Ch. ' + (chapter + 1) : 'Level ' + (index + 1);
         element('level-name').textContent = journey ? chapters[chapter] : LEVELS[index].name.split(': ')[1];
         element('levels').setAttribute('aria-label', 'Choose a chapter or level. Current: ' + this.currentLevelName);
@@ -158,7 +167,7 @@ class Game {
         element('story-action').textContent = beat.action;
         element('story-card').hidden = false;
         element('hud').hidden = element('controls-hint').hidden = true;
-        this.updateTitle();
+        this.updateView();
         this.resize();
         element('story-action').focus();
     }
@@ -166,13 +175,20 @@ class Game {
         element('story-card').hidden = true;
         element('hud').hidden = element('controls-hint').hidden = false;
         this.canvas.focus();
-        this.updateTitle();
+        this.updateView();
         this.resize();
     }
     resize() {
         this.renderer.resize(this.activeDogs.find(d => d.selected)?.pos ?? this.activeDogs[0].pos);
     }
-    updateTitle() {
+    updateRain() {
+        if (!this.audioEnabled)
+            return;
+        const muted = document.hidden || !document.hasFocus() || document.querySelector('dialog[open]');
+        this.sound.setWeather(muted ? 'clear' : weatherForChapter(this.session.chapter));
+    }
+    updateView() {
+        this.updateRain();
         const story = !element('story-card').hidden && element('story-title').textContent;
         document.title = (document.querySelector('dialog[open] h2')?.textContent || story || this.currentLevelName) + ' · Herdle';
     }
@@ -277,9 +293,15 @@ class Game {
     }
     pause() {
         dialog('paused').showModal();
-        this.updateTitle();
+        this.updateView();
     }
     setupInput() {
+        const enableRain = () => {
+            this.audioEnabled = true;
+            this.updateRain();
+        };
+        window.addEventListener('click', enableRain, { once: true });
+        window.addEventListener('keydown', enableRain, { once: true });
         window.addEventListener('keydown', e => {
             if (document.querySelector('dialog[open]') || e.altKey || e.ctrlKey || e.metaKey)
                 return;
@@ -380,7 +402,7 @@ class Game {
     showLevelSelect() {
         this.populatePicker(!!this.session.journey);
         dialog('level-select').showModal();
-        this.updateTitle();
+        this.updateView();
         element('level-grid').querySelector('[aria-current]')?.focus();
     }
     populatePicker(story) {
@@ -422,7 +444,7 @@ class Game {
     openConfig() {
         this.populateConfigUI(this.config);
         dialog('config-modal').showModal();
-        this.updateTitle();
+        this.updateView();
     }
     populateConfigUI(config) {
         for (const dc of config.dogs) {
@@ -515,17 +537,22 @@ class Game {
             saveProgress('herdle-completed', this.completedLevels);
             element('summary').textContent = penned + ' sheep penned' + (fallen ? ' · ' + fallen + ' fallen' : '');
             dialog('complete').showModal();
-            this.updateTitle();
+            this.updateView();
         }
     }
     loop(time) {
-        const dt = (time - this.lastTime) / 1000;
-        this.lastTime = time;
-        if (!document.querySelector('dialog[open]')) {
-            if (dt > 0 && !this.levelComplete)
-                this.update(dt);
+        if (document.hidden || document.querySelector('dialog[open]')) {
+            this.lastTime = undefined;
+        }
+        else {
+            // Weather continues over the story cards, without catching up after a pause.
+            const elapsed = time - (this.lastTime ?? time);
+            this.lastTime = time;
+            this.sceneTime += elapsed;
+            if (elapsed > 0 && !this.levelComplete)
+                this.update(elapsed / 1000);
             const { dogs, sheep, field, chapter, journey } = this.session;
-            this.renderer.draw(dogs, sheep, field.obstacles, field.pen, field.cliffs ?? [], time, chapter, this.levelComplete ? undefined : journey);
+            this.renderer.draw(dogs, sheep, field.obstacles, field.pen, field.cliffs ?? [], this.sceneTime, chapter, this.levelComplete ? undefined : journey);
         }
         requestAnimationFrame((t) => this.loop(t));
     }

@@ -1,4 +1,6 @@
 import { Dog, SheepState } from './entities.js';
+import { clouds, rain, isRaining } from './weather.js';
+import { weatherForChapter } from './story.js';
 import { Meadow } from './meadow.js';
 import { drawAnimal } from './animals.js';
 import Vector from './vector.js';
@@ -182,6 +184,11 @@ export default class Renderer extends Camera {
         ctx.resetTransform();
         ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
         ctx.scale(this.ratio, this.ratio);
+        const weather = weatherForChapter(chapter);
+        const skyTime = this.reducedMotion.matches ? 0 : time;
+        const w = this.canvas.width / this.ratio, h = this.canvas.height / this.ratio;
+        if (isRaining(weather))
+            clouds(ctx, weather, skyTime, w, h);
         ctx.translate(this.origin.x, this.origin.y);
         ctx.scale(this.scale, this.scale);
         const actors = [...dogs, ...sheep.filter(s => s.state !== SheepState.FALLEN)].map(animal => ({
@@ -216,11 +223,19 @@ export default class Renderer extends Camera {
         }
         const guide = journey?.guidePoint;
         const gap = journey?.gap;
-        if (guide)
+        if (guide && !isRaining(weather))
             actors.push({ depth: -1, draw: () => this.badge(guide, 'paw') });
         if (gap && !journey?.guarded)
             actors.push({ depth: -1, draw: () => this.badge(gap, 'shield') });
-        this.meadow.draw(ctx, this.width, this.height, pen, obstacles, cliffs, actors, chapter);
+        this.meadow.draw(ctx, this.width, this.height, pen, obstacles, cliffs, actors, chapter, skyTime);
+        if (isRaining(weather)) {
+            ctx.save();
+            ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
+            rain(ctx, weather, skyTime, w, h);
+            ctx.restore();
+            if (guide)
+                this.badge(guide, 'paw');
+        }
         if (journey) {
             for (const friend of journey.lostDogs) {
                 if (journey.rescuer(friend))

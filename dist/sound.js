@@ -1,4 +1,3 @@
-// Procedural sound effects via Web Audio API
 const DOG_VOICES = {
     ace: { freq: 320, type: 'square' },
     shep: { freq: 440, type: 'sawtooth' },
@@ -8,6 +7,9 @@ const DOG_VOICES = {
 export default class SoundEngine {
     ctx = null;
     master = null;
+    rainBuffer;
+    rain;
+    rainStop;
     getCtx() {
         if (!this.ctx) {
             this.ctx = new AudioContext();
@@ -22,6 +24,51 @@ export default class SoundEngine {
     out() {
         this.getCtx();
         return this.master;
+    }
+    // Low-pass noise under short, scattered bursts of patter on the grass.
+    makeRain(ctx) {
+        const rate = ctx.sampleRate;
+        const buffer = ctx.createBuffer(1, rate * 6, rate);
+        const samples = buffer.getChannelData(0);
+        const decay = Math.exp(-1 / (.018 * rate));
+        let wind = 0, drop = 0;
+        for (let i = 0; i < samples.length; i++) {
+            const noise = Math.random() * 2 - 1;
+            wind += .13 * (noise - wind);
+            if (Math.random() < 20 / rate)
+                drop = .15 + Math.random() * .35;
+            samples[i] = wind + noise * (.09 + drop);
+            drop *= decay;
+        }
+        return buffer;
+    }
+    setWeather(weather) {
+        const volume = weather === 'storm' ? .06 : weather === 'rain' ? .032 : 0;
+        if (!volume && !this.rain)
+            return;
+        const ctx = volume ? this.getCtx() : this.ctx;
+        if (!this.rain) {
+            const source = ctx.createBufferSource();
+            this.rainBuffer ??= this.makeRain(ctx);
+            source.buffer = this.rainBuffer;
+            source.loop = true;
+            const gain = ctx.createGain();
+            gain.gain.value = 0;
+            source.connect(gain).connect(this.master);
+            source.start();
+            this.rain = { source, gain };
+        }
+        // A quick pause and resume reuses the fading loop instead of layering two.
+        window.clearTimeout(this.rainStop);
+        const { source, gain } = this.rain;
+        gain.gain.setTargetAtTime(volume, ctx.currentTime, .06);
+        if (!volume) {
+            this.rainStop = window.setTimeout(() => {
+                source.stop();
+                gain.disconnect();
+                this.rain = undefined;
+            }, 360);
+        }
     }
     // ── Dog barks ──
     /** Short bark when dog receives a destination */

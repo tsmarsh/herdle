@@ -834,15 +834,16 @@ var Herdle = (() => {
     return ys.map((y) => new Obstacle(x, y, radius));
   }
   var lessons = [
-    { name: "After the Storm", team: 1, friends: [new Vector(920, 300)] },
+    { name: "Caught in the Storm", weather: "storm", team: 1, friends: [new Vector(920, 300)] },
     {
       name: "The Old Orchard",
+      weather: "rain",
       team: 1,
       friends: [new Vector(990, 460)],
       obstacles: [...row(360, [365, 485, 605, 725, 845], 65), ...row(760, [120, 240, 360, 480], 65)],
       trail: [new Vector(400, 155), new Vector(635, 710)]
     },
-    { name: "By the Brook", team: 1, drive: [new Vector(475, 450), new Vector(955, 450)] },
+    { name: "By the Brook", weather: "clearing", team: 1, drive: [new Vector(475, 450), new Vector(955, 450)] },
     {
       name: "A Hole in the Fence",
       team: 1,
@@ -870,6 +871,9 @@ var Herdle = (() => {
     { name: "Home at Last", team: 4 }
   ];
   var chapters = lessons.map((lesson) => lesson.name);
+  function weatherForChapter(chapter) {
+    return lessons[chapter]?.weather ?? "clear";
+  }
   function storyField(chapter) {
     const { friends, drive, obstacles = [] } = lessons[chapter];
     const friend = friends?.[0];
@@ -1124,6 +1128,7 @@ var Herdle = (() => {
     const { pen, obstacles, cliffs = [] } = field;
     return JSON.stringify({
       chapter,
+      weather: weatherForChapter(chapter),
       pen: { x: pen.x, y: pen.y, width: pen.width, height: pen.height },
       obstacles: obstacles.map(({ pos, radius }) => ({ ...pos, radius })),
       cliffs: cliffs.map(({ pos, width: width2, height: height2 }) => ({ ...pos, width: width2, height: height2 }))
