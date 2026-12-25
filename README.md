@@ -1,6 +1,6 @@
 # Herdle
 
-Last night’s storm scattered four sheepdogs across a voxel farm. [Play The Way Home](https://hurdle.tildarc.com/) to help Ace find his friends, guide two lambs and a ewe back to grass and water, and bring the pack home.
+A storm has scattered four sheepdogs across a voxel farm. [Play The Way Home](https://hurdle.tildarc.com/) to help Ace find his friends, guide two lambs and a ewe back to grass and water, and bring the pack home.
 
 ## How to Play
 
@@ -17,13 +17,15 @@ Serve the project directory over HTTP, for example with `npx serve .`, and open 
 
 | Chapter | What to try |
 | --- | --- |
-| After the Storm | Send Ace to the heart over Shep by the haystack. |
+| Caught in the Storm | Send Ace to the heart over Shep by the haystack. |
 | The Old Orchard | Steer Ace around the ends of two rows of apple trees. Change direction by picking a new destination. |
 | By the Brook | Approach the lamb from behind. Sheep move away from a dog, so put Ace on the side opposite the pen. |
 | A Hole in the Fence | The lamb pauses at each bend. Move Ace around him to turn him past the rocks. |
 | Clover Field | Leave one dog beside Duke and send the other to Fido. Use **A** or **S** to switch, or tap the selected dog’s button to deselect him before choosing the other. |
 | The Open Gate | Keep one dog in the gap while the other drives the ewe. Either dog can guard. If the ewe stops, cover the gap again and move the other dog behind her. |
 | Home at Last | All four dogs start selected. Bring them to the cottage together. |
+
+The downpour eases in the orchard and the clouds break at the brook. Weather leaves the dogs’ movement and the sheep’s behavior unchanged. Reduce Motion keeps the rain still. On web and Mac, soft rain sounds start after you interact and fade when you pause or leave the game.
 
 The story gives each sheep a guided path. In Classic, sheep react continuously to the dogs and to each other.
 
@@ -97,6 +99,7 @@ src/
   entities.ts    Entity system, dog controls, sheep AI (boid flocking + FSM)
   renderer.ts    Orthographic camera, ground picking, selection and destinations
   meadow.ts      Cached voxel scenery and depth sorting
+  weather.ts     Cloud banks, rain, splashes and puddle ripples
   animals.ts     Animated block models for dogs and sheep
   levels.ts      Level definitions (obstacles, pens, spawns)
   config.ts      Dog personality config + localStorage persistence
