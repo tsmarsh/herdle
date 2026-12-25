@@ -1,4 +1,4 @@
-import type { Cliff, Obstacle, Pen } from './entities.js';
+import type { Obstacle, Pen } from './entities.js';
 import { lessons, weatherForChapter } from './story.js';
 import { isRaining, splashes } from './weather.js';
 
@@ -317,7 +317,7 @@ export class Meadow {
         }
     });
 
-    draw(ctx: Brush, width: number, height: number, pen: Pen, obstacles: Obstacle[], cliffs: Cliff[], actors: Layer[], chapter = -1, time = 0, gaps: readonly {x: number; y: number}[] = []) {
+    draw(ctx: Brush, width: number, height: number, pen: Pen, obstacles: Obstacle[], actors: Layer[], chapter: number, time = 0, gaps: readonly {x: number; y: number}[] = []) {
         const weather = weatherForChapter(chapter);
         if (pen !== this.pen || chapter !== this.chapter) {
             this.chapter = chapter;
@@ -326,7 +326,7 @@ export class Meadow {
             this.puddles = weather === 'clear' ? [] : [[307,164,136],[687,758,108],[164,756,80]];
             if (chapter === 0) this.puddles.push([615,459,129]);
             this.ground = sprite(.94*width + .342*height + 224, depth(width,height)*.72 + 250,
-                -.342*height - 112, -150, c => this.paint(c, ctx, width, height, pen, obstacles, cliffs));
+                -.342*height - 112, -150, c => this.paint(c, ctx, width, height, pen, obstacles));
         }
         this.ground(ctx, 0, 0);
         if (isRaining(weather)) onGround(ctx, () => splashes(ctx, weather, time, width, height, this.puddles));
@@ -338,13 +338,13 @@ export class Meadow {
         for (const item of scene) item.draw();
     }
 
-    private paint(c: Brush, ctx: Brush, w: number, h: number, pen: Pen, obstacles: Obstacle[], cliffs: Cliff[]) {
+    private paint(c: Brush, ctx: Brush, w: number, h: number, pen: Pen, obstacles: Obstacle[]) {
         const chapter = this.chapter, storm = isRaining(weatherForChapter(chapter));
         const level = chapter + 1;
         const lesson = lessons[chapter];
-        const water = lesson?.water ?? [];
+        const water = lesson.water ?? [];
         const farmhouse = level === lessons.length;
-        let seed = 2137 + Math.max(0,chapter)*53;
+        let seed = 2137 + chapter*53;
         const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
         const place = (x: number, y: number, model: ReturnType<typeof sprite>) =>
             this.scenery.push({depth: depth(x, y), draw: () => model(ctx, x, y)});
@@ -425,20 +425,6 @@ export class Meadow {
                     place(x, y, sprite(3*r, 3*r, -1.5*r, -2*r, b => boulder(b, r, random() < .4)));
                 }
             }
-            // Mark the exact lethal rectangles with a dark chasm and a warning stripe.
-            for (const {pos, width, height} of cliffs) {
-                c.save();
-                c.translate(pos.x, pos.y);
-                if (height > width) c.rotate(Math.PI/2);
-                const length = Math.max(width,height), size = Math.min(width,height);
-                c.fillStyle = '#4b3645';
-                c.fillRect(-length/2, -size/2, length, size);
-                c.fillStyle = '#a85a39';
-                c.fillRect(-length/2, -size/2, length, size*.36);
-                c.fillStyle = '#ffbb3c';
-                for (let i = 0; i < length; i += 24) c.fillRect(i-length/2, -size/2-4, Math.min(13,length-i), 5);
-                c.restore();
-            }
             for (const [x, y, size] of this.puddles) puddle(c, x, y, size);
             for (const pool of water) flood(c, pool.x, pool.y, pool.width, pool.height);
             if (level === 1 || level === 2 || level === 8) {
@@ -472,7 +458,7 @@ export class Meadow {
                     }
                 }
             }
-            if (lesson?.friends?.length) return;
+            if (lesson.friends?.length) return;
             const {x, y, width, height} = pen;
             c.fillStyle = '#498f46';
             c.fillRect(x, y, width, height);
@@ -482,7 +468,7 @@ export class Meadow {
                 c.fillStyle = i % 2 ? '#69bb55' : '#c4ed6d';
                 c.fillRect(x+random()*(width-16),y+random()*(height-8),14,5);
             }
-            const mirrored = chapter >= 0 && pen.center.x < w/2;
+            const mirrored = pen.center.x < w/2;
             const back = mirrored ? x : x + width;
             place(back + (mirrored ? 32 : -32),pen.center.y,sprite(106,124,-53,-70,trough));
             const horizontalRail = sprite(104, 88, -14, -48, brush => fence(brush,width/4,0));

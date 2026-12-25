@@ -86,14 +86,10 @@
         </dialog>
         <dialog id="level-select" aria-labelledby="level-title">
             <div class="picker-heading">
-                <h2 id="level-title">Where to?</h2>
+                <h2 id="level-title">Chapters</h2>
                 <span id="route-progress" role="status"></span>
             </div>
-            <button class="close" aria-label="Close level selection">×</button>
-            <div class="modes" role="group" aria-label="Game mode">
-                <button id="story-mode" aria-controls="level-grid">The Way Home</button>
-                <button id="classic-mode" aria-controls="level-grid">Classic</button>
-            </div>
+            <button class="close" aria-label="Close chapters">×</button>
             <div id="level-grid"></div>
         </dialog>
         <dialog id="config-modal" aria-labelledby="settings-title">
@@ -151,26 +147,15 @@
                 </div>
             </div>
 
-            <h3>Game Settings</h3>
-            <div class="game-settings">
-                <label>Panic Radius <span class="slider-value">60</span>
-                    <input type="range" id="cfg-panic-radius" min="20" max="150" step="5" value="60">
-                </label>
-                <label>Flock Radius <span class="slider-value">150</span>
-                    <input type="range" id="cfg-flock-radius" min="50" max="300" step="5" value="150">
-                </label>
-
-            </div>
+            <h3>Sheep</h3>
+            <label>Flock radius <span id="flock-value" class="slider-value">150</span>
+                <input type="range" id="cfg-flock-radius" min="50" max="300" step="5" value="150">
+            </label>
 
             <div class="config-actions">
                 <button id="config-reset">Reset Defaults</button>
                 <button id="config-apply">Apply &amp; Restart</button>
             </div>
-        </dialog>
-        <dialog id="complete" aria-labelledby="result">
-            <h2 id="result">Level complete!</h2>
-            <p id="summary"></p>
-            <button id="continue">Choose a level</button>
         </dialog>
     </main>
     <script type="module" src="dist/game.js"></script>

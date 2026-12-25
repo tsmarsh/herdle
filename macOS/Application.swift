@@ -78,7 +78,7 @@ final class HerdleApplication: NSObject, NSApplicationDelegate, WKNavigationDele
         app.addItem(withTitle: "Hide Herdle", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         app.addItem(withTitle: "Quit Herdle", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let play = menu("Game")
-        play.addItem(withTitle: "Chapters and Levels…", action: #selector(chapters), keyEquivalent: "l").target = self
+        play.addItem(withTitle: "Chapters…", action: #selector(chapters), keyEquivalent: "l").target = self
         play.addItem(withTitle: "Toggle Zoom", action: #selector(zoom), keyEquivalent: "z").target = self
         play.addItem(withTitle: "Pause or Restart…", action: #selector(pause), keyEquivalent: "p").target = self
         let windows = menu("Window")

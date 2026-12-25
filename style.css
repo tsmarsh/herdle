@@ -85,12 +85,10 @@ dialog::backdrop { background: #10373366; backdrop-filter: blur(5px) }
 .close { position: absolute; top: 14px; right: 14px; font-size: 30px; border-radius: 50%; width: 44px; min-height: 44px; background: #e9ead7; box-shadow: none }
 h2 { margin-bottom: 20px; font-size: 28px }
 h3 { margin: 20px 0 8px; font-weight: 600 }
-#level-grid, .dog-configs, .game-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr)); gap: 10px }
 .level-card, .dog-config { background: #f1eed9; border-radius: 14px; padding: 14px }
-.level-card { text-align: left; align-items: start; flex-direction: column; gap: 5px; box-shadow: none }
+.level-card { text-align: left; box-shadow: none }
 .level-card[aria-current] { box-shadow: inset 0 0 0 2px var(--green) }
 .level-number { font-size: 14px; color: var(--green) }
-/* Keep the mode choice in reach while browsing the full journey. */
 #level-select[open] { display: flex; flex-direction: column; overflow: hidden }
 .picker-heading {
     display: flex; flex-wrap: wrap; align-items: baseline;
@@ -99,11 +97,11 @@ h3 { margin: 20px 0 8px; font-weight: 600 }
 .picker-heading h2 { margin: 0 }
 #route-progress { color: var(--green); font-size: 15px }
 #level-grid {
+    display: grid; grid-template-columns: minmax(0, 1fr); gap: 17px;
     overflow: auto; overscroll-behavior: contain;
     padding: 8px; margin: -8px; scroll-padding: 10px;
     align-content: start;
 }
-#level-grid.journey { grid-template-columns: minmax(0, 1fr); gap: 17px }
 .lesson h3 {
     display: flex; align-items: center; gap: 10px;
     margin: 0 0 8px; font-size: 17px; line-height: 1.25;
@@ -121,17 +119,13 @@ h3 { margin: 20px 0 8px; font-weight: 600 }
 .lesson .done .level-number { background: var(--green); color: white }
 .done-mark { margin-left: auto; color: var(--green) }
 .lesson-fields .level-card:only-child, .lesson-fields .level-card:nth-child(3) { grid-column: 1 / -1 }
-.level-info { font-size: 14px; font-weight: 450 }
-.dog-configs { grid-template-columns: 1fr 1fr }
+.dog-configs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
 .dog-header { display: flex; align-items: center; gap: 6px; font-size: 18px; font-weight: 600 }
 .dog-dot { width: 14px; height: 14px; border-radius: 50% }
 label { display: block; margin-top: 12px; font-size: 15px }
 .slider-value { float: right }
 input { display: block; width: 100%; accent-color: var(--green); margin: 6px 0 }
 .config-actions { display: flex; margin-top: 20px; gap: 12px; justify-content: end }
-#config-apply, #continue { background: var(--green); color: white }
-#complete { width: min(92%, 380px); text-align: center }
-#complete p { margin: 16px 0 }
 @media (max-width: 920px), (max-height: 540px) {
     #level-name, kbd { display: none }
     #level-number { padding: 0; background: transparent }
@@ -187,9 +181,7 @@ input { display: block; width: 100%; accent-color: var(--green); margin: 6px 0 }
 #paused { width: min(92%, 320px); text-align: center }
 #paused #restart { margin-left: 12px }
 #show-hint { display: block; margin: 14px auto 0; background: #ffdf77 }
-.modes { display: flex; gap: 8px; margin-bottom: 16px }
-.modes button { box-shadow: none; background: #ece9d4 }
-.modes [aria-pressed="true"], #resume, #story-action { background: var(--green); color: white }
+#config-apply, #resume, #story-action { background: var(--green); color: white }
 #resume:hover, #story-action:hover { background: #204b3a }
 #story-card {
     display: flex; align-items: center; gap: 24px;
@@ -220,7 +212,7 @@ body[data-weather="clearing"] .sky {
 @media (max-width: 710px) {
     #levels { position: static; transform: none }
     /* Keep the dog buttons still as the next instruction replaces the last. */
-    body:not([data-chapter="-1"]) #controls-hint { min-height: 2.5em; text-wrap: balance }
+    #controls-hint { min-height: 2.5em; text-wrap: balance }
     #story-card { gap: 14px; padding: 14px 16px }
     #story-title { font-size: 22px }
     #story-passage, #story-action { font-size: 16px }
@@ -231,7 +223,6 @@ body[data-weather="clearing"] .sky {
     #pause { left: 12px }
     #story-card { flex-direction: column; text-align: center; gap: 12px; max-width: 375px }
     #story-action { min-height: 43px }
-    .modes button { padding-inline: 12px }
 }
 @media (max-height: 540px) and (min-width: 540px) {
     footer { width: min(29%, 260px); right: auto }
