@@ -77,6 +77,7 @@ private struct Blocks {
 @MainActor
 final class Pasture {
     let root = Entity()
+    let surface = Entity()
     private var terrain: Entity?
     private var herd: [String: Puppet] = [:]
     private var prototypes: [String: Parts] = [:]
@@ -85,7 +86,6 @@ final class Pasture {
         root.name = "Herdle"
         // Only the grazing surface accepts a spatial tap. Animals and trees
         // never intercept a destination behind them or raise its hit point.
-        let surface = Entity()
         surface.name = "Pasture surface"
         surface.position.y = -0.005
         surface.components.set(InputTargetComponent())

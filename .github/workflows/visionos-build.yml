@@ -1,0 +1,32 @@
+name: visionOS Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check the bundled game rules
+        run: |
+          npm run build:visionos
+          node --test tests/simulation.test.mjs
+          git diff --exit-code -- dist visionOS/Herdle/Simulation.js
+      - name: Build for Apple Vision Pro Simulator
+        run: |
+          xcodebuild -project visionOS/Herdle.xcodeproj -scheme Herdle \
+            -destination 'generic/platform=visionOS Simulator' \
+            -configuration Debug -derivedDataPath "$RUNNER_TEMP/Herdle" \
+            CODE_SIGNING_ALLOWED=NO build
+          cmp visionOS/Herdle/Simulation.js \
+            "$RUNNER_TEMP/Herdle/Build/Products/Debug-xrsimulator/Herdle.app/Simulation.js"

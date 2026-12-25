@@ -12,6 +12,22 @@ Serve the project directory over HTTP, for example with `npx serve .`, and open 
 - Use the magnifying glass to zoom in on a selected dog. Drag the enlarged pasture to pan.
 - Pick a level from the top menu. Open settings with **Escape** or the gear button to adjust dog personalities and sheep behavior.
 
+## Apple Vision Pro
+
+Open `visionOS/Herdle.xcodeproj` in Xcode 16 or newer with the visionOS SDK installed. Choose the **Herdle** scheme and an Apple Vision Pro simulator running visionOS 2 or newer, then press **Run**. For a headset, select your signing team in the target’s Signing & Capabilities settings.
+
+The pasture opens in a movable volume. Place it below eye level and resize it using the system controls. Ace starts selected. Look at the grass and pinch to send him there, or click the grass in Simulator. Pinch a different patch to redirect him. Pinch his destination again to stop. Use the dog buttons to select several dogs together.
+
+The panel at the front has the pen count, level chooser, pause and restart. A checkmark marks each finished level. The game saves your chosen level and completion marks on the device. Reopening it restarts the chosen level.
+
+SwiftUI and RealityKit draw the game in 3D. JavaScriptCore runs the shared TypeScript simulation offline. The Xcode project includes the built script, so you can run it without installing Node. After changing the shared rules, run these commands from the repository root and commit the updated `dist/` and `visionOS/Herdle/Simulation.js` files. The visionOS build uses esbuild because JavaScriptCore needs one script without browser module imports.
+
+```sh
+npm ci
+npm run build:visionos
+node --test tests/simulation.test.mjs
+```
+
 ## Levels
 
 The first 10 levels form a progressive curriculum in game theory, from basic leader-follower dynamics to multi-agent equilibrium.

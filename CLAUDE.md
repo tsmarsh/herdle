@@ -44,3 +44,7 @@ game.ts          Game loop orchestrator
 - **Dog controls:** A/S/D/F selects dogs; left-click sets destination. Multiple dogs can be selected at once.
 - **`dist/` is committed** for GitHub Pages deployment — keep it in sync with source.
 - **ESM throughout:** `"type": "module"` in package.json, `NodeNext` resolution in tsconfig.
+
+## visionOS
+
+The volumetric app lives in `visionOS/Herdle.xcodeproj`. After edits to shared simulation code, run `npm run build:visionos` and `node --test tests/simulation.test.mjs`. Keep the JavaScriptCore resource `visionOS/Herdle/Simulation.js` in sync. Only the visionOS target needs the single-script bundle. See README for simulator setup.

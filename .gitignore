@@ -3,3 +3,7 @@ www/
 ios/App/App/public/
 ios/App/Pods/
 ios/App/output/
+
+# Local Xcode state
+visionOS/**/xcuserdata/
+visionOS/DerivedData/
