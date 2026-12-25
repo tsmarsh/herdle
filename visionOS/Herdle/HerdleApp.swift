@@ -86,7 +86,7 @@ private struct Chapter {
                 action: "Head home", hint: "Send the dogs behind the sheep to guide them to the lower pen.", symbol: "sun.horizon.fill"),
         Chapter(reunion: "Home at last",
                 passage: "Fifteen sheep have grass and water. Four muddy dogs curl up by the fire. As the rain starts again, nobody stirs.",
-                action: "Play again", hint: "Pinch the grass by the front door to bring all four dogs home.", symbol: "house.fill")
+                action: "Play again", hint: "Pinch the grass by the front door to bring the pack home.", symbol: "house.fill")
     ]
 }
 
@@ -237,6 +237,8 @@ private final class GameSession {
 
 @MainActor
 private struct ControlPanel: View {
+    private let pastureGreen = Color(red: 0.035, green: 0.32, blue: 0.22)
+    private let charcoal = Color(red: 0.16, green: 0.17, blue: 0.18)
     let game: GameSession
 
     var body: some View {
@@ -278,7 +280,7 @@ private struct ControlPanel: View {
             .lineLimit(2).minimumScaleFactor(0.75).multilineTextAlignment(.center)
         HStack {
             Button { game.choose() } label: { Label("Chapters", systemImage: "book") }
-            Button(action, action: advance).tint(.mint)
+            Button(action, action: advance).tint(pastureGreen).foregroundStyle(.white)
         }
     }
 
@@ -317,7 +319,8 @@ private struct ControlPanel: View {
                     Button { game.toggle(id) } label: {
                         Label(id.capitalized, systemImage: selected ? "checkmark.circle.fill" : "pawprint.fill")
                     }
-                    .tint(selected ? Color.mint : Color.secondary)
+                    .tint(selected ? pastureGreen : charcoal)
+                    .foregroundStyle(.white)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
