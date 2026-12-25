@@ -77,11 +77,20 @@ export default class Renderer extends Camera {
         this.origin = this.origin.add(new Vector(left, 0));
         this.center = this.center.add(new Vector(left, 0));
     }
-    atFriend(dog, x, y) {
-        // A tap anywhere from the bobbing heart down to the dog's feet counts.
-        const p = this.worldToScreen(dog.pos);
-        const hit = Math.max(14, 38 * this.scale);
-        return Math.abs(x - p.x) <= hit && y >= p.y - 83 * this.scale - hit && y <= p.y + hit;
+    markerAt(journey, x, y) {
+        // Count a tap anywhere from a heart down to the dog's feet. Leave
+        // occupied markers alone so a tap on the working dog toggles selection.
+        const hit = Math.max(18, 38 * this.scale);
+        for (const dog of journey.lostDogs) {
+            const p = this.worldToScreen(dog.pos);
+            if (!journey.rescuer(dog) && Math.abs(x - p.x) <= hit &&
+                y >= p.y - 83 * this.scale - hit && y <= p.y + hit)
+                return dog.pos;
+        }
+        for (const point of [journey.guidePoint, journey.guarded ? undefined : journey.gap]) {
+            if (point && this.worldToScreen(point).dist(new Vector(x, y)) <= hit)
+                return point;
+        }
     }
     dogAt(dogs, x, y) {
         const tap = new Vector(x, y);
@@ -125,7 +134,50 @@ export default class Renderer extends Camera {
         ctx.fillRect(-3, -3, 1.5, 1.3);
         ctx.restore();
     }
-    draw(dogs, sheep, obstacles, pen, cliffs, time, chapter = -1, lost) {
+    badge(point, symbol) {
+        const ctx = this.ctx;
+        const p = project(point);
+        ctx.save();
+        ctx.translate(p.x, p.y - (symbol === 'check' ? 83 : 0));
+        const unit = Math.max(4.5, 1.7 / this.scale);
+        ctx.scale(unit, unit);
+        const base = symbol === 'paw' ? '#ffcf45' : symbol === 'shield' ? '#276ab6' : '#247551';
+        for (const [color, offset, radius] of [['#26473499', .85, 7.4], ['#fffce0', 0, 7.4], [base, 0, 6.35]]) {
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(0, offset, radius, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.fillStyle = '#fffce0';
+        if (symbol === 'paw') {
+            ctx.fillStyle = '#73412c';
+            for (const side of [-1, 1]) {
+                ctx.fillRect(side * 3.6 - 1, -2.4, 2, 2.4);
+                ctx.fillRect(side * 1.35 - 1, -4.3, 2, 2.6);
+            }
+            ctx.fillRect(-2, -.65, 4, 4);
+            ctx.fillRect(-3, .7, 6, 2.9);
+        }
+        else if (symbol === 'shield') {
+            ctx.fillRect(-3.6, -3.4, 7.2, 4.9);
+            ctx.fillRect(-2.5, 1.5, 5, 1.7);
+            ctx.fillRect(-1.2, 3.2, 2.4, 1.2);
+            ctx.fillStyle = '#8edbf8';
+            ctx.fillRect(0, -2.4, 2.5, 3);
+            ctx.fillRect(0, .6, 1.3, 1.8);
+        }
+        else {
+            ctx.beginPath();
+            ctx.moveTo(-3.6, -.2);
+            ctx.lineTo(-1, 2.4);
+            ctx.lineTo(3.8, -2.8);
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#fffce0';
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+    draw(dogs, sheep, obstacles, pen, cliffs, time, chapter = -1, journey) {
         const ctx = this.ctx;
         ctx.resetTransform();
         ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -162,9 +214,23 @@ export default class Renderer extends Camera {
                     this.ring(to, 15, dog.color);
                 } });
         }
+        const guide = journey?.guidePoint;
+        const gap = journey?.gap;
+        if (guide)
+            actors.push({ depth: -1, draw: () => this.badge(guide, 'paw') });
+        if (gap && !journey?.guarded)
+            actors.push({ depth: -1, draw: () => this.badge(gap, 'shield') });
         this.meadow.draw(ctx, this.width, this.height, pen, obstacles, cliffs, actors, chapter);
-        if (lost)
-            this.heart(lost, time);
+        if (journey) {
+            for (const friend of journey.lostDogs) {
+                if (journey.rescuer(friend))
+                    this.badge(friend.pos, 'check');
+                else
+                    this.heart(friend, time);
+            }
+            if (journey.guard)
+                this.badge(journey.guard.pos, 'check');
+        }
         if (this.aim)
             this.ring(project(this.aim), 20, '#fff');
     }

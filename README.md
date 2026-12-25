@@ -1,10 +1,10 @@
 # Herdle
 
-Last night’s storm scattered four sheepdogs across a voxel farm. In **The Way Home**, follow the hearts to reunite Ace with Shep, Duke and Fido. Guide three flocks through the gate to fresh grass and water, then bring the whole pack to the farmhouse.
+Last night’s storm scattered four sheepdogs across a voxel farm. [Play The Way Home](https://hurdle.tildarc.com/) to help Ace find his friends, guide two lambs and a ewe back to grass and water, and bring the pack home.
 
 ## How to Play
 
-Serve the project directory over HTTP, for example with `npx serve .`, and open the local URL it prints. The story opens with Ace selected. Choose **Find Shep** or click the heart above Shep to send Ace straight to him. In the rescue chapters, approach the sheep from the left. Once a sheep starts for the pen, you can move on to the next one.
+Serve the project directory over HTTP, for example with `npx serve .`, and open the local URL it prints. The story opens with Ace selected. Choose **Find Shep** and follow the heart. A gold paw shows where to send a dog. The blue shield marks a gap that needs guarding.
 
 - Click or tap the field to send selected dogs there. Pick another spot to redirect them, or the same spot to cancel.
 - Select dogs with **A/S/D/F**. Hold several keys together to select a group, or toggle dogs by tapping them or their portraits.
@@ -13,6 +13,20 @@ Serve the project directory over HTTP, for example with `npx serve .`, and open 
 - Pick a chapter or switch to the original 15 **Classic** levels from the top menu. Progress is saved separately for each mode on that device.
 - Press **P** to pause, resume with the button or restart the field. Open settings with **Escape** or the gear button to adjust dog personalities and sheep behavior.
 
+## The Way Home
+
+| Chapter | What to try |
+| --- | --- |
+| After the Storm | Send Ace to the heart over Shep by the haystack. |
+| The Old Orchard | Steer Ace around the ends of two rows of apple trees. Change direction by picking a new destination. |
+| By the Brook | Approach the lamb from behind. Sheep move away from a dog, so put Ace on the side opposite the pen. |
+| A Hole in the Fence | The lamb pauses at each bend. Move Ace around him to turn him past the rocks. |
+| Clover Field | Leave one dog beside Duke and send the other to Fido. Use **A** or **S** to switch, or tap the selected dog’s button to deselect him before choosing the other. |
+| The Open Gate | Keep one dog in the gap while the other drives the ewe. Either dog can guard. If the ewe stops, cover the gap again and move the other dog behind her. |
+| Home at Last | All four dogs start selected. Bring them to the cottage together. |
+
+The story gives each sheep a guided path. In Classic, sheep react continuously to the dogs and to each other.
+
 ## Mac
 
 The [universal Mac app](macOS/README.md) includes the same story, classic levels and controls offline. Its saves are separate from browser saves.
@@ -20,8 +34,6 @@ The [universal Mac app](macOS/README.md) includes the same story, classic levels
 ## Apple Vision Pro
 
 Open `visionOS/Herdle.xcodeproj` in Xcode 16 or newer with the visionOS SDK installed. Choose the **Herdle** scheme and an Apple Vision Pro simulator running visionOS 2 or newer, then press **Run**. For a headset, select your signing team in the target’s Signing & Capabilities settings.
-
-**The Way Home** opens after a storm scatters the farm’s four sheepdogs. Follow the heart to reunite Ace with Shep, Duke and Fido. On the way back, pinch just behind each stray sheep to guide it to fresh grass and water. When the last flock is safe, send all four dogs to the farmhouse together.
 
 The pasture opens in a movable volume. Place it below eye level and resize it using the system controls. Ace starts selected. Look at the grass and pinch to send him there, or click the grass in Simulator. Pinch a different patch to redirect him. Pinch his destination again to stop. Use the dog buttons to select several dogs together.
 

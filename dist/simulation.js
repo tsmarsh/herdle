@@ -22,7 +22,7 @@ export function load(index) {
 export function toggle(id) {
     const { dogs, journey } = session;
     const dog = dogs.find(d => d.id === id);
-    if (dog && dog !== journey?.lost)
+    if (dog && !journey?.lostDogs.includes(dog))
         dog.selected = !dog.selected;
 }
 export function move(x, y) {
@@ -30,16 +30,23 @@ export function move(x, y) {
 }
 function pose(animal, index, complete) {
     const dog = animal instanceof Dog;
+    const lost = dog && !complete && session.journey?.lostDogs.includes(animal);
     return {
         id: dog ? animal.id : 'sheep-' + index,
         x: animal.pos.x, y: animal.pos.y, angle: animal.angle,
         moving: animal.vel.mag() > 5, selected: dog && animal.selected,
         destination: dog ? animal.destination : null,
-        state: dog ? (animal === session.journey?.lost && !complete ? 'lost' : 'dog') : animal.state
+        matchedBy: lost ? session.journey?.rescuer(animal)?.id : undefined,
+        state: dog ? (lost ? 'lost' : 'dog') : animal.state
     };
 }
 export function step(seconds) {
     const score = session.step(seconds);
     const toPose = (animal, i) => pose(animal, i, score.complete);
-    return JSON.stringify({ dogs: session.dogs.map(toPose), sheep: session.sheep.map(toPose), ...score });
+    const { dogs, sheep, journey } = session;
+    return JSON.stringify({
+        dogs: dogs.map(toPose), sheep: sheep.map(toPose), ...score,
+        guidePoint: journey?.guidePoint, gap: journey?.gap,
+        guard: journey?.guard?.id, guarded: journey?.guarded ?? false
+    });
 }
