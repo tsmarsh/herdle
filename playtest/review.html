@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Herdle · Playtest notes</title>
+<style>/* style */</style>
+<main>
+<header>
+  <div class="masthead">
+    <span><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><ellipse cx="4" cy="10" rx="2.5" ry="3.3"/><ellipse cx="9" cy="5.5" rx="2.5" ry="3.5"/><ellipse cx="15.5" cy="5.5" rx="2.5" ry="3.5"/><ellipse cx="20.5" cy="10" rx="2.5" ry="3.3"/><path d="M5 17Q12 5 19 17Q22 23 15 21Q12 20 9 21Q2 23 5 17"/></svg>Herdle</span>
+    <span>The Way Home &nbsp; / &nbsp; Playtest notes</span>
+  </div>
+  <h1>When does a change help?</h1>
+  <p id="headline"></p>
+  <p>Both bots learn as they play. Only one remembers earlier fields.</p>
+</header>
+<section aria-labelledby="chapter-title">
+  <h2 id="chapter-title" class="eyebrow">Choose a field</h2>
+  <div id="chapters" role="group" aria-labelledby="chapter-title"></div>
+  <div class="section-heading"><h2 id="level"></h2><span id="match"></span></div>
+  <p id="selection"></p>
+  <div id="plots"></div>
+  <div class="legend"><span class="dog">Ace</span><span class="sheep">Sheep and trail</span><span class="target">Order</span><span class="stall">Stall detected</span><span class="change">Tactic change</span></div>
+  <div class="controls">
+    <button id="play" type="button">Replay</button>
+    <div class="scrub"><input type="range" min="0" step="0.05" id="seek" aria-label="Time in the matched replay"><div id="marks" aria-hidden="true"></div></div>
+    <span id="time"></span>
+    <button id="next" type="button">Next change</button>
+  </div>
+  <p id="announcement" role="status"></p>
+  <p id="branch"></p>
+</section>
+<section aria-labelledby="evidence">
+  <h2 id="evidence">Across all attempts</h2>
+  <p id="sample"></p>
+  <table id="signals">
+    <thead><tr><th scope="col">Observed behaviour</th><th scope="col">With memory</th><th scope="col">Fresh start</th></tr></thead>
+    <tbody></tbody>
+  </table>
+</section>
+<section aria-labelledby="mastery">
+  <h2 id="mastery">Where memory helped or hurt</h2>
+  <p id="transfer"></p>
+  <p>Each row compares matched attempts on one visit. The last column shows the median change in orders with memory among pairs where both finished. A negative number means fewer orders.</p>
+  <table id="pairs">
+    <thead><tr><th scope="col">Field</th><th scope="col">Only memory finished</th><th scope="col">Only fresh finished</th><th scope="col">Both finished</th><th scope="col">Neither finished</th><th scope="col">Order change</th></tr></thead>
+    <tbody></tbody>
+  </table>
+</section>
+<footer>These observations describe simulated choices. Only players can tell us whether a setback felt exciting, a discovery was satisfying or a field was worth another try.</footer>
+</main>
+<script type="application/json" id="study">/* study */</script>
+<script>/* player */</script>
+</html>
