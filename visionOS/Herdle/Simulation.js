@@ -846,6 +846,110 @@ var Herdle = (() => {
     }
   ];
 
+  // dist/story.js
+  var chapters = [
+    "After the Storm",
+    "The Old Orchard",
+    "By the Brook",
+    "A Hole in the Fence",
+    "Clover Field",
+    "The Last Flock",
+    "Home at Last"
+  ];
+  var waiting = [new Vector(920, 300), new Vector(830, 690), new Vector(1010, 460)];
+  var pastures = [
+    { top: 300, flock: [[435, 395], [540, 490], [650, 440]] },
+    { top: 110, flock: [[385, 230], [500, 285], [460, 615], [575, 560], [655, 360]] },
+    { top: 490, flock: [[385, 235], [475, 285], [585, 210], [675, 420], [435, 645], [550, 710], [635, 610]] }
+  ];
+  function storyField(chapter) {
+    const friend = waiting[chapter];
+    const pasture = pastures[chapter - waiting.length];
+    const pen = friend ? new Pen(friend.x - 90, friend.y - 90, 180, 180) : pasture ? new Pen(850, pasture.top, 290, 300) : new Pen(780, 380, 280, 210);
+    return {
+      pen,
+      obstacles: [],
+      sheepSpawns: pasture?.flock.map(([x, y]) => new Vector(x, y)) ?? []
+    };
+  }
+  var Journey = class {
+    constructor(chapter, pen, dogs2) {
+      __publicField(this, "pen");
+      __publicField(this, "dogs");
+      __publicField(this, "lost");
+      __publicField(this, "home");
+      this.pen = pen;
+      this.dogs = dogs2;
+      this.home = chapter === chapters.length - 1;
+      if (waiting[chapter]) {
+        this.lost = dogs2[chapter + 1];
+        this.lost.pos = new Vector(pen.center.x, pen.center.y);
+        this.lost.angle = 2.6;
+      }
+      if (this.home)
+        dogs2.forEach((dog) => dog.selected = true);
+    }
+    get arrived() {
+      return this.home ? this.dogs.filter((dog) => this.pen.contains(dog)).length : 0;
+    }
+    // A pinch on the cottage, step or front yard sends each dog to its own spot.
+    destination(dog, point) {
+      if (!this.home || Math.abs(point.x - this.pen.center.x) > 180 || point.y < this.pen.y - 220 || point.y > this.pen.y + this.pen.height + 40)
+        return point;
+      const i = this.dogs.indexOf(dog);
+      return new Vector(this.pen.x + 44 + 64 * i, this.pen.center.y + (i % 2 ? 24 : -24));
+    }
+    update(sheep2, dt) {
+      const friend = this.lost;
+      if (friend) {
+        const rescuer = this.dogs.find((dog) => dog !== friend && dog.pos.dist(friend.pos) < 90);
+        if (!rescuer)
+          return false;
+        friend.angle = Math.atan2(rescuer.pos.y - friend.pos.y, rescuer.pos.x - friend.pos.x);
+        for (const dog of this.dogs) {
+          dog.destination = null;
+          dog.vel = new Vector();
+        }
+        return true;
+      }
+      if (this.home)
+        return this.arrived === this.dogs.length && this.dogs.every((dog) => !dog.destination);
+      sheep2.forEach((s, i) => this.guide(s, i, dt));
+      return sheep2.every((s) => s.state === SheepState.PENNED);
+    }
+    // On the gentle route home the dogs only have to get each sheep started.
+    // Once nudged from behind, it heads for the open side and stays to graze.
+    guide(sheep2, index, dt) {
+      if (sheep2.state === SheepState.PENNED)
+        return;
+      const bed = new Vector(this.pen.x + 50 + index % 3 * 76, this.pen.y + 75 + Math.floor(index / 3) * 75);
+      const gate = new Vector(this.pen.x - 30, bed.y);
+      if (sheep2.state === SheepState.GRAZING) {
+        const toward = gate.sub(sheep2.pos);
+        const nudged = this.dogs.some((dog) => {
+          const away = sheep2.pos.sub(dog.pos);
+          return away.mag() <= sheep2.warnRadius && away.x * toward.x + away.y * toward.y >= 0;
+        });
+        if (!nudged)
+          return;
+        sheep2.state = SheepState.FLOCKING;
+      }
+      const target = sheep2.pos.x < gate.x ? gate : bed;
+      const delta = target.sub(sheep2.pos);
+      sheep2.vel = delta.normalize().mul(132);
+      sheep2.angle = Math.atan2(delta.y, delta.x);
+      if (delta.mag() > dt * sheep2.vel.mag()) {
+        sheep2.pos = sheep2.pos.add(sheep2.vel.mul(dt));
+      } else {
+        sheep2.pos = target;
+        if (target === bed) {
+          sheep2.vel = new Vector();
+          sheep2.state = SheepState.PENNED;
+        }
+      }
+    }
+  };
+
   // dist/simulation.js
   var width = 1200;
   var height = 900;
@@ -853,33 +957,38 @@ var Herdle = (() => {
   var field;
   var dogs;
   var sheep;
+  var journey;
   var remainder = 0;
   var complete = false;
   function levels() {
-    return JSON.stringify(LEVELS.map((level) => level.name));
+    return JSON.stringify(LEVELS.map((level) => level.name).concat(chapters));
   }
   function load(index) {
     const level = LEVELS[index];
-    if (!Number.isInteger(index) || !level)
+    const chapter = index < LEVELS.length ? -1 : index - LEVELS.length;
+    if (!Number.isInteger(index) || index < 0 || chapter >= chapters.length)
       throw new RangeError("Unknown level");
-    field = level.setupEnvironment(width, height);
+    field = level ? level.setupEnvironment(width, height) : storyField(chapter);
     const { sheepPanicRadius, sheepFlockRadius } = DEFAULT_CONFIG.settings;
     sheep = field.sheepSpawns.map(({ x, y }, i) => {
       const animal = new Sheep(x, y, sheepPanicRadius, sheepFlockRadius);
       animal.angle = [0.48, 1.9, 1.25, 0.14, 2.03][i % 5];
       return animal;
     });
-    const active = DEFAULT_CONFIG.dogs.filter((d) => level.availableDogs.includes(d.key));
+    const active = level ? DEFAULT_CONFIG.dogs.filter((d) => level.availableDogs.includes(d.key)) : DEFAULT_CONFIG.dogs.slice(0, chapter + 2);
+    const teamSize = chapter >= 0 && chapter < 3 ? active.length - 1 : active.length;
     dogs = active.map(({ id, name, key, color, personality }, i) => {
-      const y = height / 2 + (i - (active.length - 1) / 2) * 80;
+      const y = height / 2 + (i - (teamSize - 1) / 2) * 80;
       const dog = new Dog(id, name, key, color, width * 0.15, y, personality);
       dog.selected = i === 0;
       return dog;
     });
+    journey = level ? void 0 : new Journey(chapter, field.pen, dogs);
     remainder = 0;
     complete = false;
     const { pen, obstacles, cliffs = [] } = field;
     return JSON.stringify({
+      chapter,
       pen: { x: pen.x, y: pen.y, width: pen.width, height: pen.height },
       obstacles: obstacles.map(({ pos, radius }) => ({ ...pos, radius })),
       cliffs: cliffs.map(({ pos, width: width2, height: height2 }) => ({ ...pos, width: width2, height: height2 }))
@@ -887,7 +996,7 @@ var Herdle = (() => {
   }
   function toggle(id) {
     const dog = dogs.find((d) => d.id === id);
-    if (dog)
+    if (dog && dog !== journey?.lost)
       dog.selected = !dog.selected;
   }
   function move(x, y) {
@@ -897,9 +1006,10 @@ var Herdle = (() => {
     for (const dog of dogs) {
       if (!dog.selected)
         continue;
-      if (dog.destination && dog.destination.dist(point) > 22)
+      const target = journey?.destination(dog, point) ?? point;
+      if (dog.destination && dog.destination.dist(target) > 22)
         dog.destination = null;
-      dog.setDestination(x, y);
+      dog.setDestination(target.x, target.y);
     }
   }
   function pose(animal, index) {
@@ -912,7 +1022,7 @@ var Herdle = (() => {
       moving: animal.vel.mag() > 5,
       selected: dog && animal.selected,
       destination: dog ? animal.destination : null,
-      state: dog ? "dog" : animal.state
+      state: dog ? animal === journey?.lost && !complete ? "lost" : "dog" : animal.state
     };
   }
   function step(seconds) {
@@ -924,15 +1034,19 @@ var Herdle = (() => {
       remainder -= tick;
       for (const dog of dogs)
         dog.updateDog(tick, obstacles, width, height, cliffs);
+      if (journey) {
+        complete = journey.update(sheep, tick);
+        continue;
+      }
       for (const s of sheep)
         s.updateSheep(tick, dogs, sheep, obstacles, pen, width, height, cliffs);
       complete = sheep.every((s) => s.state === SheepState.FALLEN || pen.contains(s));
     }
-    let penned = 0, fallen = 0;
+    let penned = journey?.arrived ?? 0, fallen = 0;
     for (const s of sheep) {
       if (s.state === SheepState.FALLEN)
         fallen++;
-      else if (pen.contains(s))
+      else if (journey ? s.state === SheepState.PENNED : pen.contains(s))
         penned++;
     }
     return JSON.stringify({ dogs: dogs.map(pose), sheep: sheep.map(pose), penned, fallen, complete });
