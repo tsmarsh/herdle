@@ -26,25 +26,25 @@ export const passages = [
     },
     {
         name: 'By the Brook', lesson: 'One sheep',
-        hint: 'Sheep move away from dogs. Put Ace behind the lamb, facing the pen.',
+        hint: 'Sheep move away from Ace. Keep sending him to the moving paw behind the lamb.',
         title: 'A long, cool drink', action: 'Cross the lane',
         passage: 'The lamb dips her nose in the trough. Across the lane, a second lamb calls back. His gate faces the other way.'
     },
     {
         name: 'Across the Lane', lesson: 'One sheep',
-        hint: 'Which way should the lamb go? Bring Ace round to the opposite side.',
+        hint: 'Give the lamb a wide berth. Bring Ace round to the far side, then follow behind.',
         title: 'Two damp noses', action: 'Follow the wall',
         passage: 'The lambs touch noses through the fence. Up the lane, another sheep has taken a wrong turn at the stone wall.'
     },
     {
         name: 'The Stone Wall', lesson: 'Turning a sheep',
-        hint: 'At the bend, move Ace to a new side of the sheep to change her direction.',
+        hint: 'Circle wide to get behind the sheep. Change sides as she rounds the wall.',
         title: 'Round the corner', action: 'Head uphill',
         passage: 'A tail flicks as the ewe settles in the grass. A little higher up the hill, the storm has rolled stones across the path.'
     },
     {
         name: 'The Switchback', lesson: 'Turning a sheep',
-        hint: 'Watch where the sheep stops. Line up the next stretch before moving Ace.',
+        hint: 'Leave room at the ends of the rocks. Swing Ace round the sheep to turn her.',
         title: 'Two answering barks', action: 'Split up',
         passage: 'Shep comes racing back. From opposite ends of the field come two familiar barks. One deep. One very squeaky.'
     },
@@ -62,7 +62,7 @@ export const passages = [
     },
     {
         name: 'The Open Gate', lesson: 'Guard and drive',
-        hint: 'One dog can close the escape route while the other guides the ewe.',
+        hint: 'Leave one dog at the blue shield. Guide the ewe to the pen with the other.',
         title: 'A woolly escape artist', action: 'Round the bend',
         passage: 'The ewe gives the gap one last look, then gets stuck into the clover. Her neighbour is already eyeing up a shortcut.'
     },

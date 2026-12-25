@@ -27,7 +27,7 @@ export function createSession(chapter, config = DEFAULT_CONFIG) {
         dog.selected = i === 0;
         return dog;
     });
-    const journey = new Journey(lesson, dogs, sheep);
+    const journey = new Journey(lesson, dogs, sheep, field);
     let remainder = 0, complete = false;
     function move(x, y) {
         if (complete || !(x >= 0 && x <= width && y >= 0 && y <= height))

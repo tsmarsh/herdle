@@ -203,26 +203,20 @@ class Game {
         if (journey.gaps.length && waiting.length) {
             if (waiting.length < journey.gaps.length)
                 return 'Send ' + selected[0].name + ' to an open gap.';
-            if (!journey.guidePoint)
-                return 'Keep the gaps covered until the sheep are safe.';
             if (this.renderer.showGuide)
-                return 'Keep watch. Send ' + selected[0].name + ' to the gold paw.';
+                return 'Leave the guards in place. Keep moving ' + selected[0].name + ' behind the flock.';
         }
         if (chapter === 0)
             return action + ' the grass to move Ace. Aim for the heart above Shep.';
         if (chapter === 2 && journey.guidePoint)
             return action + ' the gold paw to steer Ace round the end of the hedge.';
-        if ((chapter === 4 || chapter === 5) && !journey.guidePoint)
-            return 'That’s it! The lamb is heading for the pen.';
-        if (chapter === 6 && !journey.guidePoint)
-            return 'Watch where the sheep stops. Then move Ace behind her again.';
+        if (chapter === 4)
+            return 'Sheep move away from Ace. ' + action + ' the moving paw to keep him behind the lamb.';
         if (chapter === 10)
             return 'Leave a dog at the blue shield to guard the gap. The other can guide the ewe.';
         if (journey.regrouping && chapter === 12)
             return 'Look for the orange mark. Send Ace behind the stray to bring the pair together.';
         if (this.session.sheep.length > 1 && !journey.regrouping) {
-            if (!journey.guidePoint)
-                return 'The pair are moving together. Watch where they stop.';
             if (chapter === 20)
                 return 'Keep the bouncy dog back while you guide the pair.';
             if (journey.gaps.length)

@@ -56,7 +56,7 @@ test('the bridge delivers each lesson’s weather, team and waiting friends', ()
     const passages = JSON.parse(api.passages());
     assert.deepEqual(passages.map(p => p.name), chapters);
     const pack = ['ace', 'shep', 'duke', 'fido'];
-    lessons.forEach(({team, friends, drive, stray, timid, water}, chapter) => {
+    lessons.forEach(({team, friends, flock = [], timid, water}, chapter) => {
         const waiting = pack.slice(team, team + (friends?.length ?? 0));
         const field = JSON.parse(api.load(chapter));
         assert.equal(field.chapter, chapter);
@@ -74,8 +74,8 @@ test('the bridge delivers each lesson’s weather, team and waiting friends', ()
             assert.equal(typeof animal.moving, 'boolean');
         }
         assert.deepEqual(field.water, water ?? []);
-        assert.equal(start.regrouping, !!stray);
-        assert.equal(start.sheep.length, Number(!!drive) + Number(!!stray));
+        assert.equal(start.regrouping, flock.length > 1);
+        assert.equal(start.sheep.length, flock.length);
         assert.deepEqual(start.dogs.filter(d => d.state === 'dog').map(d => d.id), timid ? ['shep', 'fido'] : pack.slice(0, team));
         assert.deepEqual(start.dogs.filter(d => d.state === 'lost').map(d => d.id), waiting);
         for (const id of waiting) api.toggle(id);
@@ -110,7 +110,14 @@ test('the native gap and driving markers can be used to bring the last sheep hom
     assert.equal(guarded.gaps[0].guard, 'ace');
     api.toggle('ace');
     api.toggle('shep');
-    api.move(guarded.guidePoint.x, guarded.guidePoint.y);
+    const paw = frame().guidePoint;
+    api.move(paw.x, paw.y);
+    const first = advance(frame, 4);
+    assert.equal(first.complete, false);
+    assert.equal(first.gaps[0].guard, 'ace');
+    assert.ok(first.guidePoint.x > paw.x);
+    assert.ok(first.sheep[0].x > guarded.sheep[0].x);
+    api.move(760, 490);
     const home = advance(frame, 6);
     assert.equal(home.guidePoint, undefined);
     assert.equal(home.penned, 1);

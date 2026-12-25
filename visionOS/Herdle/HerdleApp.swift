@@ -232,8 +232,7 @@ private final class GameSession {
             if frame.gaps.contains(where: { $0.guard == nil }) {
                 return "Send \(dog.capitalized) to an open shield. Leave the other guards in place."
             }
-            if frame.guidePoint == nil { return "Keep the gaps covered while the sheep move." }
-            if showPaw { return "Keep the gaps covered. Send \(dog.capitalized) to the gold paw." }
+            if showPaw { return "Leave the guards in place. Keep moving \(dog.capitalized) behind the flock." }
         }
         if chapter == 0 { return "Pinch the grass under the heart to send Ace to Shep." }
         if frame.regrouping && chapter == 12 {

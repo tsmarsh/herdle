@@ -28,7 +28,7 @@ export function createSession(chapter: number, config: GameConfig = DEFAULT_CONF
         dog.selected = i === 0;
         return dog;
     });
-    const journey = new Journey(lesson, dogs, sheep);
+    const journey = new Journey(lesson, dogs, sheep, field);
     let remainder = 0, complete = false;
 
     function move(x: number, y: number): Dog[] {

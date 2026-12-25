@@ -45,15 +45,26 @@ struct StoryBridge {
         _ = try game.load(10)
         guard let gap = try game.step(0).gaps.first else { throw Failure("Missing shield.") }
         let held = try go(to: Point2(x: gap.x, y: gap.y))
-        guard held.gaps.first?.guard == "ace", let paw = held.guidePoint else {
-            throw Failure("Missing guard or paw behind the ewe.")
-        }
+        guard held.gaps.first?.guard == "ace" else { throw Failure("Missing guard.") }
         try game.toggle("ace")
         try game.toggle("shep")
-        let drive = try go(to: paw)
-        guard drive.gaps.first?.guard == "ace", drive.guidePoint == nil else {
-            throw Failure("Expected only the guard marker while the ewe moves.")
+        guard let paw = try game.step(0).guidePoint else { throw Failure("Missing paw behind the ewe.") }
+        let nudge = try go(to: paw)
+        guard nudge.gaps.first?.guard == "ace", !nudge.complete,
+              let next = nudge.guidePoint, next.x > paw.x,
+              let ewe = nudge.sheep.first, ewe.moving else {
+            throw Failure("Expected live guidance while the ewe moves.")
         }
+        try game.move(x: 760, y: 490)
+        var home = nudge
+        for _ in 0..<120 {
+            home = try game.step(0.05)
+            if home.complete { break }
+        }
+        guard home.complete, home.penned == 1, home.guidePoint == nil else {
+            throw Failure("The second pinch did not bring the ewe home.")
+        }
+
         let ford = try game.load(21)
         guard !ford.water.isEmpty else { throw Failure("Missing floodwater.") }
         _ = try game.load(22)

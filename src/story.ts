@@ -1,4 +1,5 @@
 import { Dog, Obstacle, Pen, Sheep, SheepState } from './entities.js';
+import { stepFlock } from './flock.js';
 import { passages } from './passages.js';
 import Vector from './vector.js';
 
@@ -8,7 +9,6 @@ export interface Water { x: number; y: number; width: number; height: number }
 interface Lesson {
     team: number;
     dogStart?: Vector;
-    reactOnApproach?: boolean;
     weather?: Weather;
     friends?: Vector[];
     // Shep runs on each time Ace catches up.
@@ -16,11 +16,10 @@ interface Lesson {
     obstacles?: Obstacle[];
     water?: Water[];
     trail?: Vector[];
-    // Start, turns, then a point inside the pen. The pen opens towards the last turn.
-    drive?: Vector[];
-    // Which breaks in the fence can the flock reach from each stretch of the lane?
-    watches?: Vector[][];
-    stray?: Vector;
+    flock?: Vector[];
+    pen?: Pen;
+    watches?: Vector[];
+    nextWatch?: Vector[];
     timid?: boolean;
 }
 
@@ -30,10 +29,13 @@ function row(x: number, ys: number[], radius: number) {
 }
 
 const pair = [at(960, 215), at(960, 685)];
-const switchWatch = [
-    [at(330, 110), at(820, 140), at(795, 785)],
-    [at(330, 110), at(365, 805), at(795, 785)]
-];
+function pasture(y: number, left = false) {
+    return new Pen(left ? 60 : 850, y - 150, 290, 300);
+}
+const switchWatch = {
+    watches: [at(330, 110), at(820, 140), at(795, 785)],
+    nextWatch: [at(330, 110), at(365, 805), at(795, 785)]
+};
 
 export const lessons: Lesson[] = [
     // Ace follows Shep, first across open ground and then around trees.
@@ -50,35 +52,35 @@ export const lessons: Lesson[] = [
         trail: [at(400, 155), at(635, 710)]
     },
     // One sheep, an opposite-facing pen, a corner and a switchback.
-    { team: 1, reactOnApproach: true, dogStart: at(235, 450), drive: [at(475, 450), at(955, 450)] },
-    { team: 1, reactOnApproach: true, dogStart: at(520, 700), drive: [at(620, 490), at(245, 490)] },
+    { team: 1, dogStart: at(235, 450), flock: [at(475, 450)], pen: pasture(450) },
+    { team: 1, dogStart: at(520, 700), flock: [at(620, 490)], pen: pasture(490, true) },
     {
-        team: 1, reactOnApproach: true, dogStart: at(185, 315), obstacles: row(594, [138, 268, 398], 72),
-        drive: [at(410, 275), at(410, 610), at(955, 610)]
+        team: 1, dogStart: at(185, 315), obstacles: row(594, [138, 268, 398], 72),
+        flock: [at(410, 275)], pen: pasture(610)
     },
     {
-        team: 1, reactOnApproach: true, obstacles: row(555, [405, 535, 665], 76),
-        drive: [at(365, 530), at(365, 228), at(770, 228), at(770, 540), at(955, 540)]
+        team: 1, obstacles: row(555, [405, 535, 665], 76),
+        flock: [at(365, 530)], pen: pasture(540)
     },
     // Learn to split up, then leave one dog on watch.
     { team: 2, friends: pair },
     { team: 2, friends: pair, obstacles: row(555, [218, 334, 450, 566, 682], 68) },
-    { team: 2, watches: [[at(650, 235)]], drive: [at(470, 490), at(955, 490)] },
+    { team: 2, watches: [at(650, 235)], flock: [at(470, 490)], pen: pasture(490) },
     {
-        team: 2, watches: [[at(705, 175)]], obstacles: row(610, [380], 75),
-        drive: [at(395, 345), at(395, 610), at(955, 610)]
+        team: 2, watches: [at(705, 175)], obstacles: row(610, [380], 75),
+        flock: [at(395, 345)], pen: pasture(610)
     },
-    // Collect the straggler first. The pair will then travel as a flock.
-    { team: 1, stray: at(425, 650), drive: [at(490, 400), at(955, 400)] },
+    // Two sheep start apart, within reach of one another.
+    { team: 1, flock: [at(490, 400), at(425, 650)], pen: pasture(400) },
     {
-        team: 1, stray: at(390, 460), obstacles: row(655, [245, 375], 71),
-        drive: [at(450, 280), at(450, 578), at(955, 578)]
+        team: 1, obstacles: row(655, [245, 375], 71),
+        flock: [at(450, 280), at(390, 460)], pen: pasture(578)
     },
     // Fido's quiet approach settles nervous sheep.
-    { team: 2, timid: true, drive: [at(485, 465), at(955, 465)] },
+    { team: 2, timid: true, flock: [at(485, 465)], pen: pasture(465) },
     {
         team: 2, timid: true, obstacles: row(630, [430, 565], 75),
-        drive: [at(425, 645), at(425, 240), at(955, 240)]
+        flock: [at(425, 645)], pen: pasture(240)
     },
     // Floodwater blocks dogs as well as sheep. The dry bank is below it.
     {
@@ -87,25 +89,25 @@ export const lessons: Lesson[] = [
     },
     {
         team: 1, weather: 'clearing', water: [{x:570, y:0, width:180, height:520}],
-        drive: [at(365, 305), at(365, 683), at(955, 683)]
+        flock: [at(365, 305)], pen: pasture(683)
     },
     // More than one guard. One of the vulnerable gaps changes at a bend.
     {
-        team: 3, watches: [[at(640, 190), at(650, 725)]],
-        drive: [at(470, 455), at(955, 455)]
+        team: 3, watches: [at(640, 190), at(650, 725)],
+        flock: [at(470, 455)], pen: pasture(455)
     },
     {
-        team: 4, watches: switchWatch, obstacles: row(715, [300, 410], 63), drive: [at(440, 330), at(440, 568), at(955, 568)]
+        team: 4, ...switchWatch, obstacles: row(715, [300, 410], 63), flock: [at(440, 330)], pen: pasture(568)
     },
     // The last hill combines previously separate rules, with no special win conditions.
-    { team: 2, timid: true, stray: at(394, 673), drive: [at(540, 365), at(955, 365)] },
+    { team: 2, timid: true, flock: [at(540, 365), at(394, 673)], pen: pasture(365) },
     {
-        team: 2, water: [{x:420, y:0, width:180, height:530}], watches: [[at(840, 280)]],
-        drive: [at(435, 695), at(955, 695)]
+        team: 2, water: [{x:420, y:0, width:180, height:530}], watches: [at(840, 280)],
+        flock: [at(435, 695)], pen: pasture(695)
     },
     {
-        team: 4, stray: at(375, 565), watches: switchWatch, obstacles: row(715, [300, 410], 63),
-        drive: [at(535, 320), at(535, 550), at(955, 550)]
+        team: 4, ...switchWatch, obstacles: row(715, [300, 410], 63),
+        flock: [at(535, 320), at(375, 565)], pen: pasture(550)
     }
 ];
 
@@ -116,30 +118,60 @@ export function weatherForChapter(chapter: number): Weather {
 }
 
 export function storyField(chapter: number) {
-    const { friends, drive, obstacles = [], water = [], stray } = lessons[chapter];
-    const target = friends?.[0] ?? drive?.[drive.length - 1];
-    if (!target) throw new Error('A lesson needs a reunion or a pen');
-    const pen = friends ? new Pen(target.x - 90, target.y - 90, 180, 180)
-        : new Pen(target.x < 600 ? 60 : 850, target.y - 150, 290, 300);
-    const sheepSpawns = drive ? [drive[0]] : [];
-    if (stray) sheepSpawns.push(stray);
-    return { pen, obstacles, water, sheepSpawns };
+    const { friends, pen, obstacles = [], water = [], flock = [] } = lessons[chapter];
+    const meeting = friends?.[0];
+    const goal = meeting ? new Pen(meeting.x - 90, meeting.y - 90, 180, 180) : pen;
+    if (!goal) throw new Error('A lesson needs a reunion or a pen');
+    return { pen: goal, obstacles, water, sheepSpawns: flock };
 }
 
-const shoulder = at(0, 64);
+type Field = ReturnType<typeof storyField>;
+
+function gate(pen: Pen) {
+    return at(pen.center.x < 600 ? pen.x + pen.width : pen.x, pen.center.y);
+}
+
+// The paw is a suggestion to the player. It is never an input to the flock.
+// Where a hedge or the brook cuts across the view, suggest the nearer open end.
+function aimFrom(pos: Vector, field: Field): Vector {
+    const { obstacles, water, pen } = field;
+    const opening = gate(pen);
+    const side = pen.center.x < 600 ? -1 : 1;
+    const inside = at(opening.x + side * 65, opening.y);
+    if ((opening.x - pos.x) * side < 40 && Math.abs(pos.y - opening.y) > pen.height / 2 - 18) {
+        return at(opening.x - side * 110, pos.y);
+    }
+    if (!obstacles.length && !water.length) return inside;
+    const bounds = [
+        ...obstacles.map(({pos, radius}) => ({ x:pos.x-radius, y:pos.y-radius, width:2*radius, height:2*radius })),
+        ...water
+    ];
+    const left = Math.min(...bounds.map(r => r.x)), right = Math.max(...bounds.map(r => r.x + r.width));
+    if (pos.x >= right) return inside;
+    const top = Math.min(...bounds.map(r => r.y)), bottom = Math.max(...bounds.map(r => r.y + r.height));
+    const crossing = Math.max(pos.x, left);
+    const y = pos.y + (opening.y - pos.y) * (crossing - pos.x) / (opening.x - pos.x);
+    const exit = pos.y + (opening.y - pos.y) * (right - pos.x) / (opening.x - pos.x);
+    if (Math.max(y, exit) < top - 32 || Math.min(y, exit) > bottom + 32) return inside;
+    const turns = [top - 84, bottom + 84].filter(y => y > 30 && y < 870);
+    // Prefer room to turn over a marginally shorter squeeze against a fence.
+    const cost = (y: number) => Math.abs(pos.y - y) + Math.abs(opening.y - y) - Math.min(y, 900 - y, 200);
+    const turn = turns.sort((a, b) => cost(a) - cost(b))[0];
+    if (!turn) return inside;
+    return at(Math.abs(pos.y - turn) > 45 && pos.x < left ? pos.x : right + 50, turn);
+}
 
 export class Journey {
     readonly lostDogs: Dog[];
-    feedback = '';
-    regrouping: boolean;
-    private waypoint = 0;
+    private notice = '';
+    private trailIndex = 0;
     private chase = 0;
-    private escape?: Vector[];
-    private approach: Vector | null = null;
+    private started = false;
+    private firstWatchCovered = false;
+    private changedWatch = false;
 
-    constructor(private lesson: Lesson, private dogs: Dog[], private sheep: Sheep[]) {
+    constructor(private lesson: Lesson, private dogs: Dog[], private sheep: Sheep[], private field: Field) {
         this.lostDogs = dogs.slice(lesson.team);
-        this.regrouping = !!lesson.stray;
         lesson.friends?.forEach(({x, y}, i) => {
             const dog = this.lostDogs[i];
             dog.pos = at(x, y);
@@ -148,24 +180,53 @@ export class Journey {
     }
 
     get gaps(): Vector[] {
-        const watches = this.lesson.watches;
-        return watches?.[Math.min(this.waypoint, watches.length - 1)] ?? [];
+        return (this.changedWatch ? this.lesson.nextWatch : this.lesson.watches) ?? [];
     }
 
     get guards(): (Dog | undefined)[] {
         return this.gaps.map(gap => this.dogs.find(d => !d.destination && d.pos.dist(gap) < 74));
     }
 
-    private get target() {
-        return this.regrouping ? this.sheep[0].pos.add(shoulder) : this.lesson.drive?.[this.waypoint + 1];
+    get feedback(): string {
+        if (this.notice) return this.notice;
+        if (this.lesson.timid && this.sheep.some(s => s.state === SheepState.SPOOKED)) {
+            return 'The lamb is startled. Keep Shep back and give Fido room to work.';
+        }
+        if (this.sheep.length > 1 && this.sheep.filter(s => s.state === SheepState.PENNED).length === 1) {
+            return 'One lamb is safe. Guide the other through the open side of the pen.';
+        }
+        return '';
+    }
+
+    get regrouping(): boolean {
+        const [a, b] = this.sheep;
+        return !!b && a.state !== SheepState.PENNED && b.state !== SheepState.PENNED && a.pos.dist(b.pos) > 145;
     }
 
     get guidePoint(): Vector | undefined {
-        if (this.lesson.friends) return this.lesson.trail?.[this.waypoint];
-        const sheep = this.sheep[this.regrouping ? 1 : 0];
-        if (sheep.state !== SheepState.GRAZING) return;
-        const direction = this.target!.sub(sheep.pos).normalize();
-        return sheep.pos.sub(direction.mul(Math.min(100, sheep.warnRadius * .75)));
+        if (this.lesson.friends) return this.lesson.trail?.[this.trailIndex];
+        const loose = this.sheep.filter(s => s.state !== SheepState.PENNED);
+        if (!loose.length) return;
+        const [first, stray] = loose;
+        const apart = this.regrouping;
+        const center = !stray ? first.pos : apart ? stray.pos : first.pos.add(stray.pos).mul(.5);
+        const aim = apart ? first.pos : aimFrom(center, this.field);
+        const behind = center.sub(aim).normalize();
+        const dog = this.dogs.find(d => d.selected);
+        const offset = dog?.pos.sub(center);
+        const radius = first.warnRadius;
+        let mark = center.add(behind.mul(Math.min(85, radius * .7)));
+        // From the wrong side, suggest a wide approach before closing in.
+        // Cutting straight across would drive the sheep away from the gate.
+        if (offset && offset.mag() > radius + 15) {
+            const projection = offset.x * behind.x + offset.y * behind.y;
+            if (projection < offset.mag() * .55) {
+                const flank = at(-behind.y, behind.x);
+                const side = offset.x * flank.x + offset.y * flank.y < 0 ? -1 : 1;
+                mark = center.add(flank.mul(side * (radius + 55))).add(behind.mul(radius + 55));
+            }
+        }
+        return at(Math.max(12, Math.min(1188, mark.x)), Math.max(12, Math.min(888, mark.y)));
     }
 
     rescuer(friend: Dog): Dog | undefined {
@@ -179,15 +240,14 @@ export class Journey {
     }
 
     order(dog: Dog, point: Vector) {
-        this.feedback = '';
+        this.notice = '';
         if (this.lostDogs.length > 1) {
             const friend = this.lostDogs.find(d => d.pos.dist(point) < 70);
             if (friend) point = at(friend.pos.x - 68, friend.pos.y);
         }
         if (dog.destination && dog.destination.dist(point) > 22) dog.destination = null;
         dog.setDestination(point.x, point.y);
-        // Remember Ace's intended position through braking, but drop it on cancellation.
-        if (this.lesson.reactOnApproach) this.approach = dog.destination;
+        if (dog.destination) this.started = true;
     }
 
     // At a fixed 60 Hz even the fastest dog travels less than its radius per tick.
@@ -201,13 +261,13 @@ export class Journey {
         dog.pos = previous;
         dog.destination = null;
         dog.vel = new Vector();
-        this.feedback = 'Deep water! Take the dry path below the bank.';
+        this.notice = 'Deep water! Take the dry path below the bank.';
     }
 
     update(dt: number): boolean {
-        if (!this.lesson.friends) return this.guide(dt);
-        const next = this.lesson.trail?.[this.waypoint];
-        if (next && this.dogs[0].pos.dist(next) < 80) this.waypoint++;
+        if (!this.lesson.friends) return this.herd(dt);
+        const next = this.lesson.trail?.[this.trailIndex];
+        if (next && this.dogs[0].pos.dist(next) < 80) this.trailIndex++;
         if (this.arrived !== this.lostDogs.length) return false;
         const onward = this.lesson.chase?.[this.chase];
         if (onward) {
@@ -226,103 +286,33 @@ export class Journey {
         return true;
     }
 
-    private guide(dt: number): boolean {
-        const sheep = this.sheep[this.regrouping ? 1 : 0];
-        const target = this.target!;
+    private herd(dt: number): boolean {
+        // Wait for the first order so a custom large pressure radius can't
+        // start the lesson while the player is reading the instructions.
+        if (!this.started) return false;
+        const { pen, obstacles, water } = this.field;
+        stepFlock(this.sheep, this.dogs, { pen, obstacles, water, timid: this.lesson.timid }, dt);
+        const home = this.sheep.every(s => s.state === SheepState.PENNED);
+        if (!this.gaps.length) return home;
+
+        // A watch is a separate team objective. Sheep keep reacting to every
+        // dog even when a gap is unattended. A missed watch can be made up.
+        if (this.lesson.nextWatch && !this.changedWatch) {
+            if (this.guards.every(Boolean)) this.firstWatchCovered = true;
+            const pastRocks = this.sheep.every(s => obstacles.every(rock =>
+                s.pos.y > rock.pos.y + rock.radius || s.pos.x > rock.pos.x + rock.radius));
+            if (this.firstWatchCovered && pastRocks) this.changedWatch = true;
+        }
+        if (!home) return false;
         const guards = this.guards;
-        const empty = guards.indexOf(undefined);
-        if (this.escape?.length) {
-            if (this.walk(sheep, this.escape[0], dt)) this.escape.shift();
-            if (!this.escape.length) this.stop(sheep);
+        if (!guards.every(Boolean)) {
+            this.notice = 'The sheep are safe. Leave a dog at each blue shield.';
             return false;
         }
-        if (sheep.state === SheepState.FLOCKING && empty >= 0) {
-            // If the leader has already arrived, just wait for the rear sheep.
-            // There is no new direction to cue until it catches up.
-            if (sheep.pos.dist(target) > 0) this.sheep.forEach(s => this.stop(s));
-            this.feedback = 'The flock stopped. Someone needs to cover the open gap.';
+        if (!this.dogs.some(d => !guards.includes(d) && d.pos.dist(gate(pen)) < 220)) {
+            this.notice = 'Leave the guards on watch. Bring the free dog to the pen gate.';
             return false;
         }
-        if (sheep.state === SheepState.GRAZING) {
-            const toward = target.sub(sheep.pos).normalize();
-            const behind = (point: Vector) => {
-                const away = sheep.pos.sub(point);
-                const distance = away.mag();
-                return distance > 0 && distance <= Math.min(sheep.warnRadius, 170) &&
-                    away.x * toward.x + away.y * toward.y >= distance * .5;
-            };
-            const nudges = this.dogs.filter(dog => {
-                if (guards.includes(dog)) return false;
-                if (!this.lesson.reactOnApproach) return !dog.destination && behind(dog.pos);
-                // On the first solo drives, respond as Ace closes in. Running
-                // through the right spot on the way to the wrong side won't do.
-                return this.approach && behind(this.approach) && (behind(dog.pos) || !dog.destination);
-            });
-            if (!nudges.length) {
-                this.escape = undefined;
-                if (this.regrouping && this.dogs.some(d => !d.destination && d.pos.dist(this.sheep[0].pos) < 145)) {
-                    this.feedback = 'The flock is split. Bring the stray back to the other sheep.';
-                }
-                return false;
-            }
-            // The timid flock only trusts Fido when Shep is keeping his distance.
-            // Count an incoming group order too, regardless of the dogs' configured speeds.
-            const shy = this.lesson.timid && this.dogs.some(d => d.id === 'shep' &&
-                (d.pos.dist(sheep.pos) <= 170 || (d.destination && d.destination.dist(sheep.pos) <= 170)));
-            if (empty >= 0 || shy) {
-                this.feedback = shy ? 'Shep is too bouncy. Move him away and try Fido alone.' : 'A gap is open. Leave a dog at each shield.';
-                if (this.escape) return false;
-                // A short feint and recovery lets the player try again without a restart.
-                const direction = shy ? sheep.pos.sub(nudges[0].pos) : this.gaps[empty].sub(sheep.pos);
-                this.escape = [sheep.pos.add(direction.normalize().mul(60)), sheep.pos];
-                sheep.state = SheepState.SPOOKED;
-                this.walk(sheep, this.escape[0], dt);
-                return false;
-            }
-            this.feedback = '';
-            this.approach = null;
-            sheep.state = SheepState.FLOCKING;
-        }
-        const reached = this.walk(sheep, target, dt, this.lesson.reactOnApproach ? 180 : 132);
-        // The straggler follows the leader's current position, not its future goal.
-        // They must catch up before the next turn and both must be inside to finish.
-        if (this.sheep.length === 2 && !this.regrouping) {
-            const follower = this.sheep[1];
-            follower.state = SheepState.FLOCKING;
-            const together = this.walk(follower, sheep.pos.add(shoulder), dt, 116);
-            if (!together) return false;
-        }
-        if (!reached) return false;
-        this.sheep.forEach(s => this.stop(s));
-        if (this.regrouping) {
-            this.regrouping = false;
-            this.feedback = 'Together! Now guide the pair towards the pen.';
-            return false;
-        }
-        const gaps = this.gaps;
-        this.waypoint++;
-        if (this.waypoint < this.lesson.drive!.length - 1) {
-            if (this.gaps !== gaps && gaps.length) this.feedback = 'A new gap is open. Move the guard who is free.';
-            return false;
-        }
-        this.sheep.forEach(s => s.state = SheepState.PENNED);
         return true;
-    }
-
-    private stop(sheep: Sheep) {
-        sheep.vel = new Vector();
-        sheep.state = SheepState.GRAZING;
-    }
-
-    private walk(sheep: Sheep, target: Vector, dt: number, speed = 132): boolean {
-        const delta = target.sub(sheep.pos);
-        sheep.vel = delta.normalize().mul(speed);
-        sheep.angle = Math.atan2(delta.y, delta.x);
-        if (delta.mag() <= dt * speed) {
-            sheep.pos = target;
-            return true;
-        }
-        sheep.pos = sheep.pos.add(sheep.vel.mul(dt));
-        return false;
     }
 }
