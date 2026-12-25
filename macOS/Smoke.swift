@@ -29,11 +29,10 @@ struct Smoke {
         }
         try await waitFor("document.readyState === 'complete' && document.querySelector('#hud button')")
         if CommandLine.arguments.last == "read" {
-            try await waitFor("localStorage.getItem('herdle-smoke') === 'saved'")
-            print("WKWebView restored saved data after relaunch")
+            try await waitFor("document.title.includes('The Old Orchard')")
+            print("WKWebView restored The Old Orchard after relaunch")
             return
         }
-        _ = try await game.evaluateJavaScript("localStorage.setItem('herdle-smoke','saved')")
         try await waitFor("document.title.includes('The Way Home')")
         _ = try await game.evaluateJavaScript("document.getElementById('story-action')?.click()")
         try await waitFor("!document.querySelector('dialog[open]')")
@@ -45,7 +44,8 @@ struct Smoke {
         try await waitFor("document.getElementById('zoom').getAttribute('aria-pressed') === 'true'")
         shortcut("l")
         try await waitFor("document.getElementById('level-select').open")
-        _ = try await game.evaluateJavaScript("document.getElementById('level-select').close()")
+        _ = try await game.evaluateJavaScript("document.querySelectorAll('#level-grid button')[1].click()")
+        try await waitFor("document.title.includes('The Old Orchard')")
         shortcut(",")
         try await waitFor("document.getElementById('config-modal').open")
         print("WKWebView loaded the game and handled pause, zoom, picker and settings shortcuts")
