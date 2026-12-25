@@ -50,7 +50,9 @@ test('a fresh attempt cannot read prior experience or the gold paw, and replays 
 });
 
 test('matched visits preserve the cold control, transfer preferences and retain both switch outcomes', () => {
-    const {rows,examples} = runStudy(1);
+    // Across the Lane alone exercises all three outcomes at this seed.
+    // Changing the terrain of the later chapters cannot remove a case.
+    const {rows,examples} = runStudy(1,2);
     assert.equal(rows.length,32);
     for (let i=0;i<rows.length;i+=2) {
         const a = rows[i], b = rows[i+1];
@@ -61,9 +63,10 @@ test('matched visits preserve the cold control, transfer preferences and retain 
         if (a.pass===1 && a.chapter===5) assert.deepEqual({...a,arm:'fresh'},b);
     }
     assert.ok(rows.some((r,i)=>r.arm==='memory' && r.initialTactic!==rows[i+1].initialTactic));
-    assert.ok(rows.some(r=>r.discovery && r.complete && !r.keepComplete));
-    assert.ok(rows.some(r=>!r.discovery && r.savedSeconds<0));
-    assert.ok(rows.some(r=>r.discovery && r.keepComplete && r.savedSeconds>=5));
+    const lane = rows.filter(r=>r.chapter===6 && r.arm==='fresh');
+    assert.ok(lane.some(r=>r.discovery && r.complete && !r.keepComplete));
+    assert.ok(lane.some(r=>!r.discovery && r.savedSeconds<0));
+    assert.ok(lane.some(r=>r.discovery && r.keepComplete && r.savedSeconds>=5));
     assert.deepEqual(examples.map(e=>e.chapter),[5,6,7,8]);
     for (const {memory,fresh} of examples) {
         for (const attempt of [memory,fresh]) {
