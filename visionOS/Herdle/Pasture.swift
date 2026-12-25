@@ -79,14 +79,15 @@ final class Pasture {
     let root = Entity()
     let surface = Entity()
     private var terrain: Entity?
-    private let heart: ModelEntity
+    private let hearts, checks: [ModelEntity]
+    private let shield, paw, gate: ModelEntity
     private var herd: [String: Puppet] = [:]
     private var prototypes: [String: Parts] = [:]
 
     init() {
         root.name = "Herdle"
         var marker = Blocks()
-        // A shared, upright heart floats above the one dog still waiting.
+        // Float hearts over lost dogs and replace each with a check when found.
         for i in 0..<5 {
             let width = Float(i * 2 + 1) * 7
             marker.box(0, 0, Float(i) * 7, width, 10, 7, 0xff4261)
@@ -96,9 +97,61 @@ final class Pasture {
             marker.box(side * 17.5, 0, 42, 14, 10, 7, 0xff4261)
         }
         marker.box(-18, 6, 33, 7, 3, 7, 0xffd5d2)
-        heart = marker.model("Waiting for the pack")
-        heart.isEnabled = false
-        root.addChild(heart)
+        let heart = marker.model("Waiting for the pack")
+        hearts = [heart, heart.clone(recursive: false)]
+        var check = Blocks()
+        check.box(0, 0, 4, 58, 10, 38, 0x007957)
+        check.box(0, 0, 0, 42, 10, 46, 0x007957)
+        for (i, z): (Int, Float) in [21, 15, 9, 15, 21, 27, 33].enumerated() {
+            check.box(Float(i - 3) * 6, 6, z, 8, 4, 8, 0xfffdeb)
+        }
+        let tick = check.model("Dog in position")
+        checks = [tick, tick.clone(recursive: false)]
+
+        // Low, flat targets keep a gaze-directed pinch on the grass. The
+        // blue shield and gold paw have distinct silhouettes as well as hues.
+        var print = Blocks()
+        print.box(0, 0, 1, 82, 78, 2, 0x92501f)
+        print.box(0, 0, 1, 62, 98, 2, 0x92501f)
+        print.box(0, 0, 3, 72, 68, 1, 0xffdc4f)
+        print.box(0, 0, 3, 52, 88, 1, 0xffdc4f)
+        print.box(0, 11, 4, 38, 20, 1, 0x73361e)
+        print.box(0, 1, 4, 22, 10, 1, 0x73361e)
+        for side: Float in [-1, 1] {
+            print.box(side * 9, -20, 4, 12, 16, 2, 0x73361e)
+            print.box(side * 25, -8, 4, 11, 14, 2, 0x73361e)
+            print.box(side * 14, 21, 4, 16, 10, 2, 0x73361e)
+        }
+        paw = print.model("Gold paw")
+        var badge = Blocks()
+        for i in 0..<5 {
+            let size = 108 - 20 * Float(i)
+            let row = 10 + Float(i) * 11
+            badge.box(0, row, 1, size, 11, 2, 0xfffdeb)
+            badge.box(0, row - 7, 3, size - 12, 11, 1, 0x166fd4)
+        }
+        badge.box(0, -23, 1, 108, 55, 2, 0xfffdeb)
+        badge.box(0, -23, 3, 96, 43, 1, 0x166fd4)
+        badge.box(0, -5, 4, 10, 48, 1, 0xfffdeb)
+        badge.box(0, -14, 4, 46, 10, 1, 0xfffdeb)
+        shield = badge.model("Guard the gap")
+        var rails = Blocks()
+        for side: Float in [-1, 1] {
+            let length: Float = side < 0 ? 195 : 180
+            for i in 0...3 {
+                let x = side * (80 + Float(i) * length / 3)
+                rails.box(x, 0, 0, 12, 12, 37, 0xa45d34)
+                rails.box(x, 0, 37, 14, 14, 4, 0xffcf80)
+            }
+            for z: Float in [8, 23] {
+                rails.box(side * (80 + length / 2), 0, z, length, 6, 7, 0xdc914e)
+            }
+        }
+        gate = rails.model("Open gate")
+        for cue in hearts + checks + [paw, shield, gate] {
+            cue.isEnabled = false
+            root.addChild(cue)
+        }
         // Only the grazing surface accepts a spatial tap. Animals and trees
         // never intercept a destination behind them or raise its hit point.
         surface.name = "Pasture surface"
@@ -126,11 +179,33 @@ final class Pasture {
     }
 
     func update(_ frame: Frame, time: Double) {
-        let lost = frame.dogs.first { $0.state == "lost" }
-        heart.isEnabled = lost != nil
-        if let lost {
-            heart.position = position(lost.x, lost.y)
-            heart.position.y = (86 + 9 * sin(Float(time) * 4)) * unit
+        let lost = frame.dogs.filter { $0.state == "lost" }
+        let height = (86 + 9 * sin(Float(time) * 4)) * unit
+        for i in hearts.indices {
+            let dog = lost.indices.contains(i) ? lost[i] : nil
+            let matched = dog?.matchedBy != nil
+            let guarding = i == 0 && frame.guard != nil && !frame.complete
+            hearts[i].isEnabled = dog != nil && !matched
+            checks[i].isEnabled = matched || guarding
+            if let dog {
+                let cue = matched ? checks[i] : hearts[i]
+                cue.position = position(dog.x, dog.y)
+                cue.position.y = height
+            } else if guarding, let gap = frame.gap {
+                checks[i].position = position(gap.x, gap.y)
+                checks[i].position.y = height
+            }
+        }
+        paw.isEnabled = frame.guidePoint != nil && !frame.complete
+        if let point = frame.guidePoint {
+            paw.position = position(point.x, point.y)
+            paw.scale = V3(repeating: 1 + 0.07 * sin(Float(time) * 4))
+        }
+        gate.isEnabled = frame.gap != nil
+        shield.isEnabled = gate.isEnabled && frame.guard == nil && !frame.complete
+        if let gap = frame.gap {
+            gate.position = position(gap.x, gap.y)
+            shield.position = gate.position
         }
         for dog in frame.dogs { pose(dog, kind: dog.id, time: Float(time)) }
         for sheep in frame.sheep { pose(sheep, kind: "sheep", time: Float(time)) }
@@ -184,7 +259,9 @@ private extension Blocks {
         for i in 0..<300 {
             let x = random() * 1170, y = random() * 870
             if x + 26 > p.x && x < p.x + p.width && y + 26 > p.y && y < p.y + p.height { continue }
-            if chapter == 2 && abs(x - 845) < 97 { continue }
+            if chapter == 2 && y < 130 { continue }
+            // Keep flowers and tall grass outside the changing paw targets.
+            if (chapter == 3 || chapter == 5) && i < 96 && x > 175 && x < 855 && y > 65 && y < 725 { continue }
             if chapter == 6 && x > p.x && y < p.y { continue }
             if field.cliffs.contains(where: {
                 abs(x - $0.x) < $0.width / 2 + 25 && abs(y - $0.y) < $0.height / 2 + 25
@@ -221,6 +298,13 @@ private extension Blocks {
         }
         for rock in field.obstacles {
             let x = rock.x, y = rock.y, r = rock.radius
+            if chapter == 1 {
+                box(x, y, 0, 1.7 * r, 1.6 * r, 5, 0x6b8f3b)
+                box(x, y, 5, 1.5 * r, 1.4 * r, 2, 0x97bc53)
+                tree(x, y, 2)
+                box(x - 29, y + 34, 7, 11, 11, 10, 0xef543a)
+                continue
+            }
             box(x, y, 0, 1.58 * r, 1.5 * r, 0.72 * r, 0x899196)
             box(x, y, 0.72 * r, 1.05 * r, r, 0.28 * r, 0xaab6b0)
             box(x + r * 0.68, y + r * 0.37, 0, r * 0.58, r * 0.54, r * 0.42, 0x747d84)
@@ -232,11 +316,13 @@ private extension Blocks {
         let center = p.x + p.width / 2
         let row = p.y + p.height / 2
         if storm {
-            puddle(307, 164, 136)
-            puddle(687, 758, 108)
+            if chapter != 1 {
+                puddle(307, 164, 136)
+                puddle(687, 758, 108)
+            }
             puddle(164, 756, 80)
-            brokenTree(438, 85)
-            brokenTree(273, 813)
+            if chapter == 0 { brokenTree(438, 85) }
+            if chapter != 1 { brokenTree(273, 813) }
         }
         switch chapter {
         case 0:
@@ -244,15 +330,12 @@ private extension Blocks {
             puddle(615, 459, 129)
             brokenTree(911, 647)
         case 1:
-            for i in 0..<3 {
-                tree(center - 110 + Float(i) * 139, row - 154, 2)
-                tree(653 + Float(i) * 142, 130, 2)
-            }
-            for i in 0..<8 {
-                box(center + Float(i) * 33 - 128, row - 92 + Float(i % 3) * 14, 0, 11, 11, 10, 0xef543a)
-            }
+            break // The orchard rows are the obstacles above.
         case 2:
-            brook(845)
+            brook()
+            fence(p)
+        case 4:
+            haystack(655, 797)
         case 6:
             cottage(center, p.y)
         default:
@@ -260,8 +343,6 @@ private extension Blocks {
                 brokenTree(410, 114)
                 puddle(325, 803, 119)
             }
-            if chapter == 4 { haystack(655, 797) }
-            if chapter == 5 { tree(560, 125, 2) }
             fence(p)
         }
     }
@@ -303,25 +384,27 @@ private extension Blocks {
         }
     }
 
-    mutating func brook(_ x: Float) {
-        for i in 0..<20 {
-            let y = Float(i) * 45 + 22.5
-            let u = x + 18 * sin(Float(i) * 0.6)
-            box(u, y, 0, 92, 45, 1, 0x90beb1)
-            box(u, y, 1, 75, 45, 0.5, 0x359ebd)
-            box(u, y, 1.5, 55, 45, 0.4, 0x58d1df)
-            box(u + (i % 2 == 0 ? 10 : -10), y, 1.9, 22, 5, 0.4, 0xbfedef)
+    mutating func brook() {
+        // The brook runs along the back of the first paddock, out of the
+        // direct line from the lamb to its pen.
+        for i in 0..<24 {
+            let x = Float(i) * 50 + 25
+            let y = 58 + 12 * sin(Float(i) * 0.6)
+            box(x, y, 0, 50, 92, 1, 0x90beb1)
+            box(x, y, 1, 50, 75, 0.5, 0x359ebd)
+            box(x, y, 1.5, 50, 55, 0.4, 0x58d1df)
+            box(x, y + (i % 2 == 0 ? 10 : -10), 1.9, 22, 5, 0.4, 0xbfedef)
         }
         for i in 0..<9 {
-            let u = x + Float(i - 4) * 18
-            box(u, 460, 1, 17, 91, 4, i % 2 == 0 ? 0xda9049 : 0xeaa655)
+            let y = 58 + Float(i - 4) * 17
+            box(600, y, 1, 91, 16, 4, i % 2 == 0 ? 0xda9049 : 0xeaa655)
         }
-        for y: Float in [415, 505] {
+        for x: Float in [555, 645] {
             for side: Float in [-1, 1] {
-                box(x + side * 72, y, 0, 15, 15, 34, 0x874b2a)
-                box(x + side * 72, y, 34, 17, 17, 4, 0xffcf80)
+                box(x, 58 + side * 68, 0, 15, 15, 34, 0x874b2a)
+                box(x, 58 + side * 68, 34, 17, 17, 4, 0xffcf80)
             }
-            box(x, y, 22, 144, 6, 6, 0xbb7437)
+            box(x, 58, 22, 6, 136, 6, 0xbb7437)
         }
     }
 

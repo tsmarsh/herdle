@@ -20,6 +20,7 @@ struct Animal: Codable, Identifiable, Equatable {
     let moving, selected: Bool
     let destination: Point2?
     let state: String
+    let matchedBy: String?
 }
 
 struct Field: Codable, Equatable {
@@ -33,6 +34,8 @@ struct Frame: Codable, Equatable {
     let dogs, sheep: [Animal]
     let penned, fallen: Int
     let complete: Bool
+    let guidePoint, gap: Point2?
+    let `guard`: String?
 }
 
 @MainActor

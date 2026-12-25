@@ -67,25 +67,25 @@ private struct Chapter {
 
     static let route = [
         Chapter(reunion: "There’s Shep!",
-                passage: "A wet nose pokes out of the straw. Shep sneezes. From the old orchard comes Duke’s answering bark.",
-                action: "Find Duke", hint: "Pinch the grass under the heart to send Ace to Shep.", symbol: "heart.fill"),
-        Chapter(reunion: "Duke makes three",
-                passage: "Duke drops a little green apple at Ace’s feet. Then three pairs of ears prick up. Fido’s down by the brook!",
-                action: "Find Fido", hint: "Send a dog to Duke by the apple tree.", symbol: "heart.fill"),
-        Chapter(reunion: "Four tails together",
-                passage: "Fido shakes muddy water all over his friends. On the way home they spot three sheep outside a broken fence.",
-                action: "Bring them in", hint: "Look for Fido by the footbridge. Pinch nearby to reach him.", symbol: "pawprint.fill"),
+                passage: "Shep sneezes out a mouthful of straw and bounds off after a familiar bark. Can Ace follow him through the old orchard?",
+                action: "Follow Shep", hint: "Pinch the grass under the heart to send Ace to Shep.", symbol: "heart.fill"),
+        Chapter(reunion: "A tiny bleat",
+                passage: "Shep trots ahead to sniff out the others. By the brook, Ace finds a lamb on the wrong side of the fence.",
+                action: "Help the lamb", hint: "Pinch each gold paw to steer Ace around the apple trees.", symbol: "leaf.fill"),
         Chapter(reunion: "A long, cool drink",
-                passage: "Three woolly heads dip into the trough. Beyond the hedge, five more sheep have wandered out of Clover Field.",
-                action: "To Clover Field", hint: "Pinch just left of each sheep to guide it into the pen.", symbol: "drop.fill"),
-        Chapter(reunion: "Back in the clover",
-                passage: "Five sheep settle into the fresh grass. The dogs are almost home when a chorus of baas rises from the lower field.",
-                action: "Help the last flock", hint: "Approach each sheep from the left. The pen is uphill.", symbol: "leaf.fill"),
-        Chapter(reunion: "Every sheep is safe",
-                passage: "Seven sheep crowd round the water trough. Across the field, a light comes on in the farmhouse window.",
-                action: "Head home", hint: "Send the dogs behind the sheep to guide them to the lower pen.", symbol: "sun.horizon.fill"),
+                passage: "The lamb dips her nose in the trough. Across the lane, her brother is stranded behind a tumble of rocks.",
+                action: "Round the rocks", hint: "Sheep move away from dogs. Pinch the gold paw behind the lamb.", symbol: "drop.fill"),
+        Chapter(reunion: "Back together",
+                passage: "The lambs tuck into the clover. Shep comes racing back. He’s heard two barks, one at each end of the field!",
+                action: "Search in pairs", hint: "To turn the lamb, move Ace to the new paw behind him.", symbol: "leaf.fill"),
+        Chapter(reunion: "Four tails wagging",
+                passage: "Duke and Fido are safe! They stay with the lambs while Ace and Shep help one last ewe. Her favourite escape route is still wide open.",
+                action: "Guard the gap", hint: "Send a dog around the rocks to one heart. His friend can take the other.", symbol: "pawprint.fill"),
+        Chapter(reunion: "Everyone’s safe",
+                passage: "With one dog guarding the gap and the other at her heels, the ewe settles in for supper. A light comes on at the farmhouse.",
+                action: "Head home", hint: "Send one dog to guard the gap marked by the blue shield.", symbol: "sun.horizon.fill"),
         Chapter(reunion: "Home at last",
-                passage: "Fifteen sheep have grass and water. Four muddy dogs curl up by the fire. As the rain starts again, nobody stirs.",
+                passage: "Three sheep have grass and water. Four muddy dogs curl up by the fire. As the rain starts again, nobody stirs.",
                 action: "Play again", hint: "Pinch the grass by the front door to bring the pack home.", symbol: "house.fill")
     ]
 }
@@ -108,6 +108,7 @@ private final class GameSession {
     private(set) var dogs: [String] = []
     private(set) var selected: Set<String> = []
     private(set) var score = ""
+    private(set) var hint = ""
     private(set) var complete = false
     private(set) var failure: String?
     var paused = false
@@ -212,7 +213,9 @@ private final class GameSession {
         let selection = Set(frame.dogs.filter(\.selected).map(\.id))
         let count: String
         switch chapter {
-        case 0, 1, 2: count = "\(names.count) / 4 together"
+        case 0: count = "\(names.count) / 4 together"
+        case 1: count = "\(frame.complete ? 1 : 0) / 1 Shep reached"
+        case 4: count = "\(2 + frame.penned) / 4 together"
         case 6: count = "\(frame.penned) / 4 home"
         default:
             count = "\(frame.penned) / \(frame.sheep.count - frame.fallen) penned"
@@ -221,6 +224,8 @@ private final class GameSession {
         if dogs != names { dogs = names }
         if selected != selection { selected = selection }
         if score != count { score = count }
+        let tip = instructions(frame)
+        if hint != tip { hint = tip }
         if frame.complete && !complete {
             complete = true
             if let chapter {
@@ -232,6 +237,39 @@ private final class GameSession {
                 UserDefaults.standard.set(Array(finished), forKey: "finished")
             }
         }
+    }
+
+    private func instructions(_ frame: Frame) -> String {
+        if chapter == 4 || chapter == 5 {
+            if frame.sheep.first?.state == "spooked" { return "She’s making for the gap! Send one dog to the blue shield first." }
+            // Keep the first dog in place while teaching selection. Either dog
+            // can be sent first, even when the player starts with both selected.
+            if let posted = frame.guard ?? frame.dogs.compactMap(\.matchedBy).first,
+               let other = dogs.first(where: { $0 != posted }) {
+                if selected.contains(posted) {
+                    let next = selected.contains(other) ? "" : " Then select \(other.capitalized)."
+                    return "Deselect \(posted.capitalized) to leave him here." + next
+                }
+                if selected.isEmpty { return "Select \(other.capitalized) to move him on his own." }
+                if chapter == 4 { return "Send \(other.capitalized) to the remaining heart." }
+                if frame.guidePoint == nil { return "Keep \(posted.capitalized) at the gap until the ewe is safe." }
+                return "Leave \(posted.capitalized) at the gap. Send \(other.capitalized) to the paw behind the ewe."
+            }
+            if selected.count > 1 { return "Both dogs will move. Deselect one dog to send the other alone." }
+        }
+        if selected.isEmpty { return "Choose a dog to move." }
+        if frame.guidePoint == nil {
+            switch chapter {
+            case 1: return "Now pinch the grass under the heart to reach Shep."
+            case 2: return "That’s it! The lamb is heading for the pen."
+            case 3: return "Watch where the lamb stops. Then move Ace behind him again."
+            default: break
+            }
+        }
+        if chapter == 6 && selected.count < 4 { return "Select all four dogs, then pinch the grass by the front door." }
+        if let chapter { return Chapter.route[chapter].hint }
+        let who = selected.count == 1 ? (selected.first ?? "").capitalized : "your dogs"
+        return "Look at the grass and pinch to send \(who) there."
     }
 }
 
@@ -324,17 +362,9 @@ private struct ControlPanel: View {
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
-            Text(hint).font(.body).lineLimit(1).minimumScaleFactor(0.75)
+            Text(game.paused ? "Paused" : game.hint).font(.body)
+                .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.center)
         }
-    }
-
-    private var hint: String {
-        if game.paused { return "Paused" }
-        if game.selected.isEmpty { return "Choose a dog to move." }
-        if game.chapter == 6, game.selected.count < 4 { return "Select all four dogs, then pinch the grass by the front door." }
-        if let chapter = game.chapter { return Chapter.route[chapter].hint }
-        let who = game.selected.count == 1 ? (game.selected.first ?? "").capitalized : "your dogs"
-        return "Look at the grass and pinch to send \(who) there."
     }
 
     @ViewBuilder private var levelPicker: some View {
