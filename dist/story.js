@@ -32,12 +32,15 @@ export const lessons = [
     { team: 1, dogStart: at(235, 450), flock: [at(475, 450)], pen: pasture(450) },
     { team: 1, dogStart: at(520, 700), flock: [at(620, 490)], pen: pasture(490, true) },
     {
-        team: 1, dogStart: at(185, 315), obstacles: row(594, [138, 268, 398], 72),
-        flock: [at(410, 275)], pen: pasture(610)
+        // A single open end. Give Ace room to circle as the ewe clears the corner.
+        team: 1, dogStart: at(175, 225), obstacles: row(585, [70, 185, 300, 415], 65),
+        flock: [at(380, 270)], pen: pasture(595)
     },
     {
-        team: 1, obstacles: row(555, [405, 535, 665], 76),
-        flock: [at(365, 530)], pen: pasture(540)
+        // Reverse the bend and offset the gate so Ace must turn her back again.
+        team: 1, dogStart: at(175, 580),
+        obstacles: [new Obstacle(565, 445, 65), new Obstacle(583, 560, 65), new Obstacle(601, 675, 65)],
+        flock: [at(365, 465)], pen: pasture(565)
     },
     // Learn to split up, then leave one dog on watch.
     { team: 2, friends: pair },

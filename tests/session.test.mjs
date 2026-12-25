@@ -88,6 +88,47 @@ test('By the Brook responds before Ace stops, then keeps responding to changes o
     assert.ok(follow.field.pen.contains(follow.sheep[0]));
 });
 
+// Sample the moving paw as a player would, leaving a pending order alone
+// until the target has moved far enough that another tap won't cancel it.
+function drive(number, target) {
+    const settings = structuredClone(DEFAULT_CONFIG);
+    settings.dogs[0].personality.distractibility = 0;
+    const game = lesson(number, settings);
+    const {pen, obstacles} = game.field;
+    const [ewe] = game.sheep;
+    const approach = Math.min(...obstacles.map(o => o.pos.x));
+    let crossing;
+    for (let tick = 0; tick < 600; tick++) {
+        if (tick % 14 === 0) {
+            const point = target ? target(ewe, pen) : game.journey.guidePoint;
+            const pending = game.dogs[0].destination;
+            if (!pending || pending.dist(point) > 22) game.move(point.x, point.y);
+        }
+        const score = game.step(.05);
+        if (ewe.pos.x >= approach) crossing ??= ewe.pos;
+        if (score.complete) break;
+    }
+    return {crossing, pen, ewe, obstacles, complete: game.step(0).complete};
+}
+
+test('following the paw turns the ewe round the foot of the stone wall directly into the lane', () => {
+    const {crossing, pen, ewe, obstacles, complete} = drive(7);
+    const end = Math.max(...obstacles.map(o => o.pos.y + o.radius));
+    assert.ok(crossing && crossing.y > end, 'take the open end of the wall');
+    assert.ok(crossing.y > pen.y && crossing.y < pen.y + pen.height, 'already lined up with the gate');
+    assert.ok(complete && pen.contains(ewe));
+});
+
+test('the switchback rewards swinging wide and then turning back towards the pen', () => {
+    const direct = drive(8, (ewe, pen) => ewe.pos.add(ewe.pos.sub(pen.center).normalize().mul(85)));
+    assert.equal(direct.crossing, undefined, 'pushing directly towards the pen stalls at the stones');
+    const {crossing, pen, ewe, obstacles, complete} = drive(8);
+    const end = Math.min(...obstacles.map(o => o.pos.y - o.radius));
+    assert.ok(crossing && crossing.y < end, 'the paw takes the opposite bend this time');
+    assert.ok(crossing.y < pen.y, 'the ewe must come back down to reach the gate');
+    assert.ok(complete && pen.contains(ewe));
+});
+
 test('a cancelled order still puts pressure on a lamb if Ace coasts close enough', () => {
     const game = lesson(5);
     const [ace] = game.dogs;

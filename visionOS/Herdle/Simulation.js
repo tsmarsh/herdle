@@ -381,7 +381,7 @@ var Herdle = (() => {
     {
       name: "The Stone Wall",
       lesson: "Turning a sheep",
-      hint: "Circle wide to get behind the sheep. Change sides as she rounds the wall.",
+      hint: "Guide her along the wall. Once she clears the corner, bring Ace round to the side away from the pen.",
       title: "Round the corner",
       action: "Head uphill",
       passage: "A tail flicks as the ewe settles in the grass. A little higher up the hill, the storm has rolled stones across the path."
@@ -389,7 +389,7 @@ var Herdle = (() => {
     {
       name: "The Switchback",
       lesson: "Turning a sheep",
-      hint: "Leave room at the ends of the rocks. Swing Ace round the sheep to turn her.",
+      hint: "Swing wide around the rocks. Once she\u2019s past them, circle again to turn her back towards the gate.",
       title: "Two answering barks",
       action: "Split up",
       passage: "Shep comes racing back. From opposite ends of the field come two familiar barks. One deep. One very squeaky."
@@ -552,17 +552,20 @@ var Herdle = (() => {
     { team: 1, dogStart: at(235, 450), flock: [at(475, 450)], pen: pasture(450) },
     { team: 1, dogStart: at(520, 700), flock: [at(620, 490)], pen: pasture(490, true) },
     {
+      // A single open end. Give Ace room to circle as the ewe clears the corner.
       team: 1,
-      dogStart: at(185, 315),
-      obstacles: row(594, [138, 268, 398], 72),
-      flock: [at(410, 275)],
-      pen: pasture(610)
+      dogStart: at(175, 225),
+      obstacles: row(585, [70, 185, 300, 415], 65),
+      flock: [at(380, 270)],
+      pen: pasture(595)
     },
     {
+      // Reverse the bend and offset the gate so Ace must turn her back again.
       team: 1,
-      obstacles: row(555, [405, 535, 665], 76),
-      flock: [at(365, 530)],
-      pen: pasture(540)
+      dogStart: at(175, 580),
+      obstacles: [new Obstacle(565, 445, 65), new Obstacle(583, 560, 65), new Obstacle(601, 675, 65)],
+      flock: [at(365, 465)],
+      pen: pasture(565)
     },
     // Learn to split up, then leave one dog on watch.
     { team: 2, friends: pair },

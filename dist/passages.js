@@ -38,13 +38,13 @@ export const passages = [
     },
     {
         name: 'The Stone Wall', lesson: 'Turning a sheep',
-        hint: 'Circle wide to get behind the sheep. Change sides as she rounds the wall.',
+        hint: 'Guide her along the wall. Once she clears the corner, bring Ace round to the side away from the pen.',
         title: 'Round the corner', action: 'Head uphill',
         passage: 'A tail flicks as the ewe settles in the grass. A little higher up the hill, the storm has rolled stones across the path.'
     },
     {
         name: 'The Switchback', lesson: 'Turning a sheep',
-        hint: 'Leave room at the ends of the rocks. Swing Ace round the sheep to turn her.',
+        hint: 'Swing wide around the rocks. Once she’s past them, circle again to turn her back towards the gate.',
         title: 'Two answering barks', action: 'Split up',
         passage: 'Shep comes racing back. From opposite ends of the field come two familiar barks. One deep. One very squeaky.'
     },
