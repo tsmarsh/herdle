@@ -1,12 +1,12 @@
 # Herdle for Mac
 
 The universal app runs on Apple silicon and Intel Macs with macOS 13 or later.
-AppKit hosts the same game as the website in a persistent WKWebView. All levels,
+AppKit hosts the same game as the website in a persistent WKWebView. All 23 chapters,
 fonts, graphics and sound effects work offline. The app keeps its own progress
 on that Mac. It doesn't sync with browsers or Vision Pro.
 
 Use the game’s mouse and keyboard controls. The Game menu offers **⌘L** for
-chapters and classic levels, **⌘Z** for zoom, and **⌘P** for pause or restart.
+the chapter menu, **⌘Z** for zoom, and **⌘P** for pause or restart.
 **⌘,** opens settings and **⌘1** reopens the game window.
 
 ## Build and check
