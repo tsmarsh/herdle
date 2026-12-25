@@ -257,6 +257,12 @@ class Game {
         if (chapter === 6 && !journey.guidePoint) return 'Watch where the sheep stops. Then move Ace behind her again.';
         if (chapter === 10) return 'Leave a dog at the blue shield to guard the gap. The other can guide the ewe.';
         if (journey.regrouping && chapter === 12) return 'Look for the orange mark. Send Ace behind the stray to bring the pair together.';
+        if (this.session.sheep.length > 1 && !journey.regrouping) {
+            if (!journey.guidePoint) return 'The pair are moving together. Watch where they stop.';
+            if (chapter === 20) return 'Keep the bouncy dog back while you guide the pair.';
+            if (journey.gaps.length) return 'Watch the fence as the pair turn. Which gap needs a guard?';
+            return 'Walk round the outside of the pair to steer them towards the pen.';
+        }
         if (journey.lostDogs.length === 1 && !journey.guidePoint && chapter > 1)
             return 'Now ' + action.toLowerCase() + ' the heart to reach Shep.';
         return passages[chapter].hint;
