@@ -1,6 +1,6 @@
 # Herdle
 
-A storm has scattered four sheepdogs across a voxel farm. [Play The Way Home](https://hurdle.tildarc.com/) to help Ace find his friends, guide two lambs and a ewe back to grass and water, and bring the pack home.
+A storm has scattered four sheepdogs across a voxel farm. [Play The Way Home](https://hurdle.tildarc.com/) to help Ace find his friends, guide the escaped sheep back to grass and water, and bring the pack home.
 
 ## How to Play
 
@@ -15,17 +15,26 @@ Serve the project directory over HTTP, for example with `npx serve .`, and open 
 
 ## The Way Home
 
-| Chapter | What to try |
-| --- | --- |
-| Caught in the Storm | Send Ace to the heart over Shep by the haystack. |
-| The Old Orchard | Steer Ace around the ends of two rows of apple trees. Change direction by picking a new destination. |
-| By the Brook | Approach the lamb from behind. Sheep move away from a dog, so put Ace on the side opposite the pen. |
-| A Hole in the Fence | The lamb pauses at each bend. Move Ace around him to turn him past the rocks. |
-| Clover Field | Leave one dog beside Duke and send the other to Fido. Use **A** or **S** to switch, or tap the selected dog’s button to deselect him before choosing the other. |
-| The Open Gate | Keep one dog in the gap while the other drives the ewe. Either dog can guard. If the ewe stops, cover the gap again and move the other dog behind her. |
-| Home at Last | All four dogs start selected. Bring them to the cottage together. |
+The first 20 fields come in pairs. Try a new skill in the first field, then use it in a trickier situation in the next. Pick any field from the chapter menu. If you played the shorter story, your checkmarks follow the skills you learned.
 
-The downpour eases in the orchard and the clouds break at the brook. Weather leaves the dogs’ movement and the sheep’s behavior unchanged. Reduce Motion keeps the rain still. On web and Mac, soft rain sounds start after you interact and fade when you pause or leave the game.
+| Fields | Lesson | First try | Next challenge |
+| --- | --- | --- | --- |
+| 1–2 | One dog | Send Ace to the heart above Shep. | Change direction when Shep runs ahead. |
+| 3–4 | Finding a route | Go round the end of a hedge. | Weave between the rows of apple trees. |
+| 5–6 | One sheep | Send Ace behind a lamb to guide her to the pen. | Work out where to stand when the pen faces the other way. |
+| 7–8 | Turning a sheep | Change sides at a stone wall. | Turn again on the switchback. |
+| 9–10 | Two dogs | Leave a dog at each heart. | Find a separate route through the rocks for each dog. |
+| 11–12 | Guard and drive | Keep one dog at the blue shield while the other herds. | Hold the gap through a turn. |
+| 13–14 | Flock behaviour | Bring a stray back to her companion. | Turn the pair together. |
+| 15–16 | Dog personalities | Watch how a shy lamb reacts to Shep and Fido. | Give the lamb room at a bend. |
+| 17–18 | Floodwater | Find a dry path to Shep across the flooded meadow. | Guide a sheep along the bank. |
+| 19–20 | The whole pack | Cover two gaps while a third dog herds. | Use all four dogs and change the watch at the bend. |
+
+The last three fields put familiar skills together for the first time. In **The Quiet Fold**, a scattered flock is easily startled. In **The Broken Ford**, the gap in the fence is across the flood. In **The Last Pasture**, a flock needs gathering and the guards have to change positions on the way to the farmhouse.
+
+The gold paw steps back during practice and in the last three fields. To see it again, choose **Pause → Show gold paw** on web and Mac or **Hint** on Vision Pro.
+
+The storm lasts through the first two fields. A second shower swells the brook in field 17. Rain and puddles are harmless, but dogs need to go round deep floodwater. Reduce Motion keeps the rain still. On web and Mac, soft rain sounds start after you interact and fade when you pause or leave the game.
 
 The story gives each sheep a guided path. In Classic, sheep react continuously to the dogs and to each other.
 
@@ -96,6 +105,7 @@ src/
   session.ts     Common field setup, commands and simulation clock
   simulation.ts  JavaScriptCore bridge for visionOS
   story.ts       The Way Home chapter layouts and rescue rules
+  passages.ts    Field names, lesson groups, clues and story cards shared by all platforms
   entities.ts    Entity system, dog controls, sheep AI (boid flocking + FSM)
   renderer.ts    Orthographic camera, ground picking, selection and destinations
   meadow.ts      Cached voxel scenery and depth sorting

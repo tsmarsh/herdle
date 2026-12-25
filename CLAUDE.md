@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Herdle is a TypeScript herding game with a 3D voxel pasture rendered through Canvas 2D. Players guide up to four sheepdogs through seven chapters of The Way Home and 15 Classic levels on web, Mac and Vision Pro.
+Herdle is a TypeScript herding game with a 3D voxel pasture rendered through Canvas 2D. Players guide up to four sheepdogs through 23 chapters of The Way Home and 15 Classic levels on web, Mac and Vision Pro.
 
 ## Commands
 
@@ -24,6 +24,7 @@ TypeScript source files in `src/`, compiled to `dist/`:
 ```
 game.ts          Game loop orchestrator
   ├── session.ts   Shared setup, commands and fixed simulation clock
+  │   ├── passages.ts  Story cards and lesson groups
   │   ├── story.ts    Chapter layouts and rescue rules
   │   └── entities.ts  Entity system & AI
   ├── renderer.ts  Camera and drawing
@@ -34,7 +35,7 @@ game.ts          Game loop orchestrator
 
 **game.ts** — Initializes canvas, entities, and input handlers. Runs the `requestAnimationFrame` loop: update dogs → update sheep AI → check pen containment → render.
 
-**session.ts** — Browser and Mac use the same mutable game session as visionOS. Keep `src/game.ts` story passages aligned with `visionOS/Herdle/HerdleApp.swift`. Browser and Mac saves keep story completions (`herdle-chapters`) separate from classic (`herdle-completed`). Rebuild the Mac app with `macOS/build.sh` after changing browser code.
+**session.ts** — Browser and Mac use the same mutable game session as visionOS. Edit the shared passages in `src/passages.ts`. The JavaScriptCore bridge supplies them to Swift. Browser and Mac saves keep story completions (`herdle-chapters`) separate from classic (`herdle-completed`). Rebuild the Mac app with `macOS/build.sh` after changing browser code.
 
 **entities.ts** — Base `Entity` class with physics (position, velocity, acceleration). `Dog` extends it (player-controlled, destination-seeking). `Sheep` extends it (AI-driven with FSM: GRAZING → FLOCKING → SPOOKED → PENNED). Also defines `Obstacle` (static circular colliders) and `Pen` (rectangular goal zone, bottom-right).
 
@@ -53,4 +54,4 @@ game.ts          Game loop orchestrator
 
 The volumetric app lives in `visionOS/Herdle.xcodeproj`. After edits to shared simulation code, run `npm run build:visionos` and `node --test tests/simulation.test.mjs`. Keep the JavaScriptCore resource `visionOS/Herdle/Simulation.js` in sync. The Mac app instead embeds a self-contained version of the web game. See README for simulator setup.
 
-The first 15 simulator entries are the classic levels. The seven chapters of The Way Home follow in the order defined by `src/story.ts`. Keep the Swift story text and scene landmarks in that order. The field’s `chapter` is zero-based for story mode and -1 for classic. Save story progress separately from classic `level` and `finished` keys.
+The first 15 simulator entries are the classic levels. The 23 chapters of The Way Home follow in the order defined by `src/story.ts`. Keep `src/passages.ts` and scene landmarks in that order. The field’s `chapter` is zero-based for story mode and -1 for classic. Save story progress in `campaignChapter` and `completedCampaignChapters`, separately from the Classic `level` and `finished` keys. Preserve migration from the original seven chapters.
