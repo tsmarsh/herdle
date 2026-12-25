@@ -1,8 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSession } from '../dist/session.js';
+import { chapters, weatherForChapter } from '../dist/story.js';
 import { LEVELS } from '../dist/levels.js';
 import { DEFAULT_CONFIG } from '../dist/config.js';
+
+test('the storm follows the story when a player revisits a lesson', () => {
+    const skies = chapters.map((_, index) => weatherForChapter(index));
+    assert.deepEqual(skies, ['storm', 'rain', 'clearing', 'clear', 'clear', 'clear', 'clear']);
+    assert.equal(weatherForChapter(-1), 'clear', 'Classic has its usual sunshine');
+    assert.equal(weatherForChapter(0), 'storm', 'replaying the story brings back the storm');
+});
 
 test('the web game carries dog preferences into the story and reports only new orders for barking', () => {
     const settings = structuredClone(DEFAULT_CONFIG);

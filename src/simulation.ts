@@ -2,7 +2,7 @@
 // uses esbuild to package just this API and the shared game rules into one IIFE.
 import { Dog, Sheep } from './entities.js';
 import { LEVELS } from './levels.js';
-import { chapters } from './story.js';
+import { chapters, weatherForChapter } from './story.js';
 import { createSession } from './session.js';
 
 let session: ReturnType<typeof createSession>;
@@ -16,7 +16,7 @@ export function load(index: number): string {
     const { chapter, field } = session;
     const { pen, obstacles, cliffs = [] } = field;
     return JSON.stringify({
-        chapter,
+        chapter, weather: weatherForChapter(chapter),
         pen: { x: pen.x, y: pen.y, width: pen.width, height: pen.height },
         obstacles: obstacles.map(({pos, radius}) => ({ ...pos, radius })),
         cliffs: cliffs.map(({pos, width, height}) => ({ ...pos, width, height }))

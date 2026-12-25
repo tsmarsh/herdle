@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { weatherForChapter } from '../dist/story.js';
 import { LEVELS } from '../dist/levels.js';
 import { DEFAULT_CONFIG } from '../dist/config.js';
 
@@ -21,6 +22,7 @@ test('native level picker and scene data match every campaign layout', () => {
     LEVELS.forEach((level, index) => {
         const field = JSON.parse(api.load(index));
         assert.equal(field.chapter, -1);
+        assert.equal(field.weather, weatherForChapter(-1));
         const {pen, obstacles, cliffs = []} = level.setupEnvironment(1200, 900);
         assert.deepEqual(field.pen, { x: pen.x, y: pen.y, width: pen.width, height: pen.height });
         assert.deepEqual(field.obstacles, obstacles.map(r => ({...r.pos, radius: r.radius})));
@@ -68,7 +70,7 @@ function advance(frame, seconds) {
     return frame();
 }
 
-test('the bridge exposes just the playable dogs and protects every waiting friend', () => {
+test('the bridge delivers each lesson’s weather, team and waiting friends', () => {
     const {api, frame} = openGame();
     assert.equal(JSON.parse(api.levels()).length, 22);
     const pack = ['ace', 'shep', 'duke', 'fido'];
@@ -77,7 +79,9 @@ test('the bridge exposes just the playable dogs and protects every waiting frien
         [2, ['duke', 'fido'], 0], [2, [], 1], [4, [], 0]
     ];
     lessons.forEach(([team, waiting, sheep], chapter) => {
-        assert.equal(JSON.parse(api.load(15 + chapter)).chapter, chapter);
+        const field = JSON.parse(api.load(15 + chapter));
+        assert.equal(field.chapter, chapter);
+        assert.equal(field.weather, weatherForChapter(chapter));
         const start = frame();
         assert.equal(start.complete, false);
         assert.equal(start.sheep.length, sheep);
