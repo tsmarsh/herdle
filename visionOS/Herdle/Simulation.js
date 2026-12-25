@@ -1,0 +1,941 @@
+"use strict";
+var Herdle = (() => {
+  var __defProp = Object.defineProperty;
+  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
+  var __copyProps = (to, from, except, desc) => {
+    if (from && typeof from === "object" || typeof from === "function") {
+      for (let key of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key) && key !== except)
+          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+    }
+    return to;
+  };
+  var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+  var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
+
+  // dist/simulation.js
+  var simulation_exports = {};
+  __export(simulation_exports, {
+    levels: () => levels,
+    load: () => load,
+    move: () => move,
+    step: () => step,
+    toggle: () => toggle
+  });
+
+  // dist/config.js
+  var DEFAULT_CONFIG = {
+    dogs: [
+      { id: "ace", name: "Ace", key: "a", color: "#FF8A8A", personality: { speed: 1, obedience: 0.8, distractibility: 0.2 } },
+      { id: "shep", name: "Shep", key: "s", color: "#8AA4FF", personality: { speed: 1.3, obedience: 0.65, distractibility: 0.5 } },
+      { id: "duke", name: "Duke", key: "d", color: "#FFD88A", personality: { speed: 0.9, obedience: 0.85, distractibility: 0.15 } },
+      { id: "fido", name: "Fido", key: "f", color: "#C98AFF", personality: { speed: 0.65, obedience: 0.95, distractibility: 0.05 } }
+    ],
+    settings: {
+      sheepCount: 20,
+      sheepPanicRadius: 60,
+      sheepFlockRadius: 150,
+      obstacleCount: 5,
+      penSize: 200
+    }
+  };
+
+  // dist/vector.js
+  var Vector = class _Vector {
+    constructor(x = 0, y = 0) {
+      __publicField(this, "x");
+      __publicField(this, "y");
+      this.x = x;
+      this.y = y;
+    }
+    add(v) {
+      return new _Vector(this.x + v.x, this.y + v.y);
+    }
+    sub(v) {
+      return new _Vector(this.x - v.x, this.y - v.y);
+    }
+    mul(s) {
+      return new _Vector(this.x * s, this.y * s);
+    }
+    div(s) {
+      if (s === 0)
+        return new _Vector();
+      return new _Vector(this.x / s, this.y / s);
+    }
+    mag() {
+      return Math.sqrt(this.x * this.x + this.y * this.y);
+    }
+    normalize() {
+      const m = this.mag();
+      if (m === 0)
+        return new _Vector();
+      return this.div(m);
+    }
+    limit(max) {
+      if (this.mag() > max) {
+        return this.normalize().mul(max);
+      }
+      return new _Vector(this.x, this.y);
+    }
+    dist(v) {
+      return this.sub(v).mag();
+    }
+    static random(minX, minY, maxX, maxY) {
+      return new _Vector(Math.random() * (maxX - minX) + minX, Math.random() * (maxY - minY) + minY);
+    }
+    static randomUnit() {
+      const angle = Math.random() * Math.PI * 2;
+      return new _Vector(Math.cos(angle), Math.sin(angle));
+    }
+  };
+
+  // dist/entities.js
+  var Entity = class {
+    constructor(x, y, radius, color) {
+      __publicField(this, "pos");
+      __publicField(this, "vel");
+      __publicField(this, "acc");
+      __publicField(this, "radius");
+      __publicField(this, "color");
+      __publicField(this, "maxSpeed");
+      __publicField(this, "maxForce");
+      __publicField(this, "angle", 0);
+      __publicField(this, "animTime", 0);
+      this.pos = new Vector(x, y);
+      this.vel = new Vector(0, 0);
+      this.acc = new Vector(0, 0);
+      this.radius = radius;
+      this.color = color;
+      this.maxSpeed = 2;
+      this.maxForce = 0.1;
+    }
+    applyForce(force) {
+      this.acc = this.acc.add(force);
+    }
+    update(dt) {
+      this.vel = this.vel.add(this.acc).limit(this.maxSpeed);
+      this.pos = this.pos.add(this.vel.mul(dt));
+      this.acc = this.acc.mul(0);
+      if (this.vel.mag() > 5) {
+        this.angle = Math.atan2(this.vel.y, this.vel.x);
+        this.animTime += dt * (this.vel.mag() / 20);
+      } else {
+        this.animTime = 0;
+      }
+    }
+  };
+  var Obstacle = class {
+    constructor(x, y, radius) {
+      __publicField(this, "pos");
+      __publicField(this, "radius");
+      __publicField(this, "color", "#333");
+      this.pos = new Vector(x, y);
+      this.radius = radius;
+    }
+  };
+  var Cliff = class {
+    constructor(x, y, width2, height2) {
+      __publicField(this, "pos");
+      // center of the cliff edge
+      __publicField(this, "width");
+      __publicField(this, "height");
+      this.pos = new Vector(x, y);
+      this.width = width2;
+      this.height = height2;
+    }
+    /** Closest point on the cliff rectangle to a given point */
+    closestPoint(p) {
+      const halfW = this.width / 2;
+      const halfH = this.height / 2;
+      const cx = Math.max(this.pos.x - halfW, Math.min(this.pos.x + halfW, p.x));
+      const cy = Math.max(this.pos.y - halfH, Math.min(this.pos.y + halfH, p.y));
+      return new Vector(cx, cy);
+    }
+    /** Check if a point is inside the cliff rectangle */
+    contains(p) {
+      const halfW = this.width / 2;
+      const halfH = this.height / 2;
+      return p.x >= this.pos.x - halfW && p.x <= this.pos.x + halfW && p.y >= this.pos.y - halfH && p.y <= this.pos.y + halfH;
+    }
+  };
+  var Pen = class {
+    constructor(x, y, width2, height2) {
+      __publicField(this, "x");
+      __publicField(this, "y");
+      __publicField(this, "width");
+      __publicField(this, "height");
+      __publicField(this, "center");
+      this.x = x;
+      this.y = y;
+      this.width = width2;
+      this.height = height2;
+      this.center = new Vector(x + width2 / 2, y + height2 / 2);
+    }
+    contains(entity) {
+      return entity.pos.x > this.x && entity.pos.x < this.x + this.width && entity.pos.y > this.y && entity.pos.y < this.y + this.height;
+    }
+  };
+  var Dog = class extends Entity {
+    constructor(id, name, key, color, x, y, personality) {
+      super(x, y, 12, color);
+      __publicField(this, "id");
+      __publicField(this, "name");
+      __publicField(this, "key");
+      __publicField(this, "destination", null);
+      __publicField(this, "selected", false);
+      __publicField(this, "personality");
+      __publicField(this, "heading", 0);
+      this.id = id;
+      this.name = name;
+      this.key = key;
+      this.personality = personality;
+      this.maxSpeed = 200 * personality.speed;
+    }
+    setDestination(x, y) {
+      if (this.destination) {
+        this.destination = null;
+      } else {
+        this.destination = new Vector(x, y);
+      }
+    }
+    updateDog(dt, obstacles, canvasWidth, canvasHeight, cliffs = []) {
+      if (this.destination) {
+        const toTarget = this.destination.sub(this.pos);
+        const dist = toTarget.mag();
+        if (dist < 8) {
+          this.destination = null;
+          this.vel = new Vector();
+        } else {
+          const targetAngle = Math.atan2(toTarget.y, toTarget.x);
+          let diff = targetAngle - this.heading;
+          while (diff > Math.PI)
+            diff -= Math.PI * 2;
+          while (diff < -Math.PI)
+            diff += Math.PI * 2;
+          const turnRate = (3 + this.personality.obedience * 5) * dt;
+          const wobble = (Math.random() - 0.5) * this.personality.distractibility * 1.5 * dt;
+          if (Math.abs(diff) < turnRate) {
+            this.heading = targetAngle;
+          } else {
+            this.heading += Math.sign(diff) * turnRate;
+          }
+          this.heading += wobble;
+          const speed = dist < 30 ? this.maxSpeed * (dist / 30) : this.maxSpeed;
+          this.vel = new Vector(Math.cos(this.heading), Math.sin(this.heading)).mul(speed);
+          this.pos = this.pos.add(this.vel.mul(dt));
+        }
+      } else {
+        this.vel = this.vel.mul(0.85);
+        this.pos = this.pos.add(this.vel.mul(dt));
+      }
+      if (this.vel.mag() > 5) {
+        this.angle = Math.atan2(this.vel.y, this.vel.x);
+        this.animTime += dt * (this.vel.mag() / 20);
+      } else {
+        this.animTime = 0;
+      }
+      for (const obs of obstacles) {
+        const dist = this.pos.dist(obs.pos);
+        const combinedRadius = this.radius + obs.radius;
+        if (dist < combinedRadius) {
+          const push = this.pos.sub(obs.pos).normalize().mul(combinedRadius);
+          this.pos = obs.pos.add(push);
+        }
+      }
+      for (const cliff of cliffs) {
+        const closest = cliff.closestPoint(this.pos);
+        const dist = this.pos.dist(closest);
+        const avoidDist = 40;
+        if (dist < avoidDist && dist > 0) {
+          const push = this.pos.sub(closest).normalize().mul((avoidDist - dist) * 0.5);
+          this.pos = this.pos.add(push);
+        } else if (dist === 0) {
+          const escape = this.vel.mag() > 0 ? this.vel.normalize().mul(-20) : new Vector(20, 0);
+          this.pos = this.pos.add(escape);
+        }
+      }
+      this.pos.x = Math.max(this.radius, Math.min(canvasWidth - this.radius, this.pos.x));
+      this.pos.y = Math.max(this.radius, Math.min(canvasHeight - this.radius, this.pos.y));
+    }
+  };
+  var SheepState;
+  (function(SheepState2) {
+    SheepState2["GRAZING"] = "grazing";
+    SheepState2["FLOCKING"] = "flocking";
+    SheepState2["SPOOKED"] = "spooked";
+    SheepState2["PENNED"] = "penned";
+    SheepState2["FALLEN"] = "fallen";
+  })(SheepState || (SheepState = {}));
+  var Sheep = class extends Entity {
+    constructor(x, y, panicRadius = 60, warnRadius = 150) {
+      super(x, y, 8, "white");
+      __publicField(this, "state", SheepState.GRAZING);
+      __publicField(this, "stateTimer", 0);
+      __publicField(this, "panicRadius", 60);
+      __publicField(this, "warnRadius", 150);
+      __publicField(this, "wanderAngle", Math.random() * Math.PI * 2);
+      __publicField(this, "fallenTimer", 0);
+      this.maxSpeed = 300;
+      this.maxForce = 8;
+      this.panicRadius = panicRadius;
+      this.warnRadius = warnRadius;
+    }
+    updateSheep(dt, dogs2, others, obstacles, pen, canvasWidth, canvasHeight, cliffs = []) {
+      if (this.state === SheepState.FALLEN) {
+        this.fallenTimer -= dt;
+        return;
+      }
+      this.updateState(dogs2, pen);
+      super.update(dt);
+      let weights = { flee: 0, cohesion: 0, separation: 1.5, alignment: 0, wander: 0, pen: 0.1, speed: 60 };
+      switch (this.state) {
+        case SheepState.GRAZING:
+          weights.wander = 0.5;
+          weights.separation = 2;
+          weights.speed = 60;
+          break;
+        case SheepState.FLOCKING:
+          weights.cohesion = 1.2;
+          weights.alignment = 1;
+          weights.separation = 1.5;
+          weights.flee = 2;
+          weights.speed = 140;
+          break;
+        case SheepState.SPOOKED:
+          weights.flee = 4.5;
+          weights.separation = 3.5;
+          weights.cohesion = 0.5;
+          weights.speed = 240;
+          break;
+        case SheepState.PENNED:
+          weights = { flee: 0, cohesion: 0.5, separation: 1, alignment: 0, wander: 0, pen: 0, speed: 15 };
+          break;
+      }
+      const forces = [
+        this.flee(dogs2).mul(weights.flee),
+        this.cohesion(others).mul(weights.cohesion),
+        this.separation(others).mul(weights.separation),
+        this.alignment(others).mul(weights.alignment),
+        this.wander().mul(weights.wander),
+        pen && this.state !== SheepState.PENNED && this.pos.dist(pen.center) < 400 ? this.seek(pen.center).mul(weights.pen) : new Vector()
+      ];
+      forces.forEach((f) => this.applyForce(f));
+      for (const obs of obstacles) {
+        this.applyForce(this.avoidObstacle(obs).mul(5));
+      }
+      this.vel = this.vel.add(this.acc.mul(dt)).limit(weights.speed);
+      this.pos = this.pos.add(this.vel.mul(dt));
+      this.acc = this.acc.mul(0);
+      for (const cliff of cliffs) {
+        if (this.state === SheepState.SPOOKED) {
+          if (cliff.contains(this.pos)) {
+            this.state = SheepState.FALLEN;
+            this.fallenTimer = 1.5;
+            this.vel = new Vector();
+            return;
+          }
+        } else {
+          const closest = cliff.closestPoint(this.pos);
+          const dist = this.pos.dist(closest);
+          const avoidDist = 40;
+          if (dist < avoidDist && dist > 0) {
+            const repel = this.pos.sub(closest).normalize().mul(this.maxForce * 3 * (1 - dist / avoidDist));
+            this.applyForce(repel);
+          }
+        }
+      }
+      this.boundaries(canvasWidth, canvasHeight);
+      this.vel = this.vel.mul(this.state === SheepState.PENNED ? 0.8 : 0.97);
+    }
+    updateState(dogs2, pen) {
+      if (pen.contains(this)) {
+        this.state = SheepState.PENNED;
+        return;
+      }
+      let closestDogDist = Infinity;
+      for (const dog of dogs2) {
+        const d = this.pos.dist(dog.pos);
+        if (d < closestDogDist)
+          closestDogDist = d;
+      }
+      if (closestDogDist < this.panicRadius) {
+        this.state = SheepState.SPOOKED;
+        this.stateTimer = 120;
+      } else if (closestDogDist < this.warnRadius) {
+        this.state = SheepState.FLOCKING;
+        this.stateTimer = 60;
+      } else {
+        if (this.stateTimer > 0) {
+          this.stateTimer--;
+        } else {
+          this.state = SheepState.GRAZING;
+        }
+      }
+    }
+    boundaries(width2, height2) {
+      const margin = 40;
+      const force = 5;
+      if (this.pos.x < margin)
+        this.applyForce(new Vector(force, 0));
+      if (this.pos.x > width2 - margin)
+        this.applyForce(new Vector(-force, 0));
+      if (this.pos.y < margin)
+        this.applyForce(new Vector(0, force));
+      if (this.pos.y > height2 - margin)
+        this.applyForce(new Vector(0, -force));
+      this.pos.x = Math.max(this.radius, Math.min(width2 - this.radius, this.pos.x));
+      this.pos.y = Math.max(this.radius, Math.min(height2 - this.radius, this.pos.y));
+    }
+    alignment(others) {
+      const perception = 60;
+      let steer = new Vector(0, 0);
+      let count = 0;
+      for (const other of others) {
+        const d = this.pos.dist(other.pos);
+        if (other !== this && d < perception) {
+          steer = steer.add(other.vel);
+          count++;
+        }
+      }
+      if (count > 0) {
+        steer = steer.div(count);
+        return steer.normalize().mul(this.maxSpeed).sub(this.vel).limit(this.maxForce);
+      }
+      return new Vector();
+    }
+    avoidObstacle(obs) {
+      const dist = this.pos.dist(obs.pos);
+      const combinedRadius = this.radius + obs.radius + 20;
+      if (dist < combinedRadius) {
+        return this.pos.sub(obs.pos).normalize().mul(this.maxForce).div(dist * 0.01);
+      }
+      return new Vector();
+    }
+    flee(dogs2) {
+      let steer = new Vector(0, 0);
+      let count = 0;
+      const perception = 100;
+      for (const dog of dogs2) {
+        const d = this.pos.dist(dog.pos);
+        if (d < perception) {
+          steer = steer.add(this.pos.sub(dog.pos).normalize().div(d));
+          count++;
+        }
+      }
+      if (count > 0) {
+        return steer.div(count).normalize().mul(this.maxSpeed).sub(this.vel).limit(this.maxForce * 2);
+      }
+      return new Vector();
+    }
+    cohesion(others) {
+      const perception = 50;
+      let steer = new Vector(0, 0);
+      let count = 0;
+      for (const other of others) {
+        const d = this.pos.dist(other.pos);
+        if (other !== this && d < perception) {
+          steer = steer.add(other.pos);
+          count++;
+        }
+      }
+      if (count > 0)
+        return this.seek(steer.div(count));
+      return new Vector();
+    }
+    separation(others) {
+      const perception = 30;
+      let steer = new Vector(0, 0);
+      let count = 0;
+      for (const other of others) {
+        const d = this.pos.dist(other.pos);
+        if (other !== this && d < perception) {
+          steer = steer.add(this.pos.sub(other.pos).normalize().div(d));
+          count++;
+        }
+      }
+      if (count > 0)
+        return steer.div(count).normalize().mul(this.maxSpeed).sub(this.vel).limit(this.maxForce);
+      return new Vector();
+    }
+    seek(target) {
+      const desired = target.sub(this.pos);
+      return desired.normalize().mul(this.maxSpeed).sub(this.vel).limit(this.maxForce);
+    }
+    wander() {
+      this.wanderAngle += (Math.random() - 0.5) * 0.3;
+      return new Vector(Math.cos(this.wanderAngle), Math.sin(this.wanderAngle)).mul(this.maxForce);
+    }
+  };
+
+  // dist/levels.js
+  var LEVELS = [
+    // Level 1: Stackelberg — leader-follower, sheep react to where dog IS
+    {
+      name: "Level 1: The Stackelberg Shepherd",
+      numSheep: 5,
+      availableDogs: ["a"],
+      setupEnvironment: (w, h) => ({
+        pen: new Pen(w - 250, h - 250, 200, 200),
+        obstacles: [],
+        sheepSpawns: [[0.33, 0.42], [0.42, 0.32], [0.51, 0.43], [0.4, 0.55], [0.51, 0.6]].map(([x, y]) => new Vector(w * x, h * y))
+      })
+    },
+    // Level 2: Best Response — only one approach angle pushes sheep toward pen
+    {
+      name: "Level 2: Best Response",
+      numSheep: 7,
+      availableDogs: ["a"],
+      setupEnvironment: (w, h) => ({
+        pen: new Pen(w * 0.75 - 100, h * 0.75 - 100, 200, 200),
+        obstacles: [
+          new Obstacle(w * 0.5, h * 0.45, 70),
+          new Obstacle(w * 0.35, h * 0.6, 45)
+        ],
+        sheepSpawns: Array.from({ length: 7 }, () => new Vector(w * 0.45 + (Math.random() - 0.5) * 80, h * 0.2 + (Math.random() - 0.5) * 80))
+      })
+    },
+    // Level 3: Coordination Game — flanking from two sides dominates one-side pushing
+    {
+      name: "Level 3: The Coordination Game",
+      numSheep: 10,
+      availableDogs: ["a", "d"],
+      setupEnvironment: (w, h) => ({
+        pen: new Pen(w - 250, h / 2 - 100, 200, 200),
+        obstacles: [
+          new Obstacle(w * 0.25, h * 0.2, 55),
+          new Obstacle(w * 0.25, h * 0.8, 55)
+        ],
+        sheepSpawns: Array.from({ length: 10 }, () => new Vector(w * 0.3 + (Math.random() - 0.5) * 80, h * 0.5 + (Math.random() - 0.5) * 160))
+      })
+    },
+    // Level 4: Subgame Perfect — two separated groups, backward induction for order
+    {
+      name: "Level 4: Subgame Perfect",
+      numSheep: 13,
+      availableDogs: ["a", "s"],
+      setupEnvironment: (w, h) => {
+        const obs = [];
+        for (let y = 0; y < h; y += 55) {
+          if (Math.abs(y - h / 2) >= 75) {
+            obs.push(new Obstacle(w * 0.45, y, 25));
+          }
+        }
+        return {
+          pen: new Pen(w - 250, h / 2 - 100, 200, 200),
+          obstacles: obs,
+          sheepSpawns: Array.from({ length: 13 }, (_, i) => i < 8 ? new Vector(w * 0.15 + (Math.random() - 0.5) * 100, h * 0.5 + (Math.random() - 0.5) * 100) : new Vector(w * 0.65 + (Math.random() - 0.5) * 80, h * 0.5 + (Math.random() - 0.5) * 80))
+        };
+      }
+    },
+    // Level 5: Prisoner's Dilemma — herding one group disrupts the other; cooperate by containing
+    {
+      name: "Level 5: Prisoner's Dilemma",
+      numSheep: 14,
+      availableDogs: ["a", "s", "d"],
+      setupEnvironment: (w, h) => {
+        const obs = [];
+        for (let x = w * 0.15; x <= w * 0.75; x += 55) {
+          if (Math.abs(x - w * 0.3) >= 40) {
+            obs.push(new Obstacle(x, h * 0.35, 28));
+          }
+        }
+        for (let x = w * 0.15; x <= w * 0.75; x += 55) {
+          if (Math.abs(x - w * 0.3) >= 40) {
+            obs.push(new Obstacle(x, h * 0.65, 28));
+          }
+        }
+        return {
+          pen: new Pen(w - 250, h / 2 - 100, 200, 200),
+          obstacles: obs,
+          sheepSpawns: Array.from({ length: 14 }, (_, i) => i < 7 ? new Vector(w * 0.2 + (Math.random() - 0.5) * 80, h * 0.2 + (Math.random() - 0.5) * 80) : new Vector(w * 0.2 + (Math.random() - 0.5) * 80, h * 0.8 + (Math.random() - 0.5) * 80))
+        };
+      }
+    },
+    // Level 6: Dominant Strategy — three corridors, only the middle one works
+    {
+      name: "Level 6: Dominant Strategy",
+      numSheep: 12,
+      availableDogs: ["a", "d"],
+      setupEnvironment: (w, h) => {
+        const obs = [];
+        const wallYs = [h * 0.15, h * 0.35, h * 0.55, h * 0.75];
+        for (const wy of wallYs) {
+          for (let x = w * 0.1; x <= w * 0.85; x += 55) {
+            obs.push(new Obstacle(x, wy, 25));
+          }
+        }
+        for (let y = h * 0.15; y <= h * 0.35; y += 55) {
+          obs.push(new Obstacle(w * 0.65, y, 25));
+        }
+        obs.push(new Obstacle(w * 0.75, h * 0.62, 30));
+        obs.push(new Obstacle(w * 0.8, h * 0.65, 30));
+        obs.push(new Obstacle(w * 0.85, h * 0.68, 30));
+        obs.push(new Obstacle(w * 0.78, h * 0.7, 30));
+        return {
+          pen: new Pen(w - 250, h * 0.4 - 75, 200, 150),
+          obstacles: obs,
+          sheepSpawns: Array.from({ length: 12 }, () => new Vector(w * 0.15 + (Math.random() - 0.5) * 60, h * 0.45 + (Math.random() - 0.5) * 60))
+        };
+      }
+    },
+    // Level 7: Mechanism Design — V-funnel with gaps, dogs plug the gaps
+    {
+      name: "Level 7: Mechanism Design",
+      numSheep: 15,
+      availableDogs: ["a", "s", "d"],
+      setupEnvironment: (w, h) => {
+        const obs = [];
+        const steps = 12;
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          if (Math.abs(t - 0.4) < 0.08)
+            continue;
+          const x = w * 0.15 + t * (w * 0.7 - w * 0.15);
+          const y = h * 0.15 + t * (h * 0.4 - h * 0.15);
+          obs.push(new Obstacle(x, y, 28));
+        }
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          if (Math.abs(t - 0.4) < 0.08)
+            continue;
+          const x = w * 0.15 + t * (w * 0.7 - w * 0.15);
+          const y = h * 0.85 + t * (h * 0.6 - h * 0.85);
+          obs.push(new Obstacle(x, y, 28));
+        }
+        return {
+          pen: new Pen(w * 0.8 - 100, h / 2 - 75, 200, 150),
+          obstacles: obs,
+          sheepSpawns: Array.from({ length: 15 }, () => new Vector(w * 0.15 + Math.random() * (w * 0.2), h * 0.3 + Math.random() * (h * 0.4)))
+        };
+      }
+    },
+    // Level 8: Information Cascade — nudge critical mass, cohesion cascades through flock
+    {
+      name: "Level 8: Information Cascade",
+      numSheep: 25,
+      availableDogs: ["a", "s"],
+      setupEnvironment: (w, h) => ({
+        pen: new Pen(w - 280, h - 250, 230, 200),
+        obstacles: [
+          new Obstacle(w * 0.2, h * 0.2, 50),
+          new Obstacle(w * 0.8, h * 0.2, 50)
+        ],
+        sheepSpawns: Array.from({ length: 25 }, () => new Vector(w * 0.35 + Math.random() * (w * 0.3), h * 0.3 + Math.random() * (h * 0.3)))
+      })
+    },
+    // Level 9: Minimax — tight maze, block worst-case escapes then push
+    {
+      name: "Level 9: Minimax",
+      numSheep: 15,
+      availableDogs: ["a", "d", "f"],
+      setupEnvironment: (w, h) => {
+        const obs = [];
+        for (let x = w * 0.1; x <= w * 0.55; x += 50) {
+          if (Math.abs(x - w * 0.3) >= 35) {
+            obs.push(new Obstacle(x, h * 0.35, 25));
+          }
+        }
+        for (let x = w * 0.1; x <= w * 0.55; x += 50) {
+          if (Math.abs(x - w * 0.3) >= 35) {
+            obs.push(new Obstacle(x, h * 0.65, 25));
+          }
+        }
+        for (let y = h * 0.1; y <= h * 0.9; y += 50) {
+          if (Math.abs(y - h * 0.5) >= 40) {
+            obs.push(new Obstacle(w * 0.3, y, 25));
+          }
+        }
+        for (let y = h * 0.1; y <= h * 0.9; y += 50) {
+          if (Math.abs(y - h * 0.5) >= 40) {
+            obs.push(new Obstacle(w * 0.55, y, 25));
+          }
+        }
+        for (let y = h * 0.2; y <= h * 0.8; y += 50) {
+          if (Math.abs(y - h * 0.5) >= 60) {
+            obs.push(new Obstacle(w * 0.7, y, 25));
+          }
+        }
+        return {
+          pen: new Pen(w - 220, h / 2 - 100, 170, 200),
+          obstacles: obs,
+          sheepSpawns: Array.from({ length: 15 }, () => new Vector(w * 0.35 + Math.random() * (w * 0.15), h * 0.4 + Math.random() * (h * 0.2)))
+        };
+      }
+    },
+    // Level 10: Nash Equilibrium — 4 dogs must hold stable positions at gaps
+    {
+      name: "Level 10: Nash Equilibrium",
+      numSheep: 20,
+      availableDogs: ["a", "s", "d", "f"],
+      setupEnvironment: (w, h) => {
+        const obs = [];
+        for (let angle = -Math.PI * 0.6; angle <= -Math.PI * 0.1; angle += 0.18) {
+          const cx = w * 0.35;
+          const cy = h * 0.5;
+          const r = Math.min(w, h) * 0.35;
+          obs.push(new Obstacle(cx + Math.cos(angle) * r, cy + Math.sin(angle) * r, 28));
+        }
+        for (let angle = Math.PI * 0.1; angle <= Math.PI * 0.6; angle += 0.18) {
+          const cx = w * 0.35;
+          const cy = h * 0.5;
+          const r = Math.min(w, h) * 0.35;
+          obs.push(new Obstacle(cx + Math.cos(angle) * r, cy + Math.sin(angle) * r, 28));
+        }
+        for (let i = 0; i <= 8; i++) {
+          const t = i / 8;
+          if (Math.abs(t - 0.5) < 0.1)
+            continue;
+          const x = w * 0.5 + t * (w * 0.75 - w * 0.5);
+          const y = h * 0.2 + t * (h * 0.4 - h * 0.2);
+          obs.push(new Obstacle(x, y, 26));
+        }
+        for (let i = 0; i <= 8; i++) {
+          const t = i / 8;
+          if (Math.abs(t - 0.5) < 0.1)
+            continue;
+          const x = w * 0.5 + t * (w * 0.75 - w * 0.5);
+          const y = h * 0.8 - t * (h * 0.8 - h * 0.6);
+          obs.push(new Obstacle(x, y, 26));
+        }
+        for (let y = h * 0.25; y <= h * 0.75; y += 50) {
+          if (Math.abs(y - h * 0.4) < 30 || Math.abs(y - h * 0.6) < 30)
+            continue;
+          obs.push(new Obstacle(w * 0.75, y, 25));
+        }
+        return {
+          pen: new Pen(w * 0.8 - 100, h / 2 - 100, 200, 200),
+          obstacles: obs,
+          sheepSpawns: Array.from({ length: 20 }, () => new Vector(w * 0.2 + Math.random() * (w * 0.3), h * 0.3 + Math.random() * (h * 0.4)))
+        };
+      }
+    },
+    // Level 11: The Precipice — single cliff edge, learn not to spook sheep toward it
+    {
+      name: "Level 11: The Precipice",
+      numSheep: 8,
+      availableDogs: ["a"],
+      setupEnvironment: (w, h) => ({
+        pen: new Pen(w - 250, h / 2 - 100, 200, 200),
+        obstacles: [
+          new Obstacle(w * 0.4, h * 0.3, 40),
+          new Obstacle(w * 0.35, h * 0.7, 35)
+        ],
+        sheepSpawns: Array.from({ length: 8 }, () => new Vector(w * 0.3 + (Math.random() - 0.5) * 120, h * 0.5 + (Math.random() - 0.5) * 120)),
+        cliffs: [
+          new Cliff(40, h / 2, 12, h * 0.7)
+          // left-side cliff edge, tall vertical wall
+        ]
+      })
+    },
+    // Level 12: Narrow Ridge — cliffs on two sides forming a corridor
+    {
+      name: "Level 12: Narrow Ridge",
+      numSheep: 10,
+      availableDogs: ["a", "s"],
+      setupEnvironment: (w, h) => ({
+        pen: new Pen(w - 250, h / 2 - 100, 200, 200),
+        obstacles: [
+          new Obstacle(w * 0.5, h * 0.5, 30)
+        ],
+        sheepSpawns: Array.from({ length: 10 }, () => new Vector(w * 0.2 + (Math.random() - 0.5) * 80, h * 0.5 + (Math.random() - 0.5) * 80)),
+        cliffs: [
+          new Cliff(w * 0.5, h * 0.12, w * 0.6, 14),
+          // top cliff edge
+          new Cliff(w * 0.5, h * 0.88, w * 0.6, 14)
+          // bottom cliff edge
+        ]
+      })
+    },
+    // Level 13: The Switchback — zigzag path with cliffs on outer edges
+    {
+      name: "Level 13: The Switchback",
+      numSheep: 12,
+      availableDogs: ["a", "d"],
+      setupEnvironment: (w, h) => ({
+        pen: new Pen(w - 250, h / 2 - 100, 200, 200),
+        obstacles: [
+          new Obstacle(w * 0.35, h * 0.35, 25),
+          new Obstacle(w * 0.55, h * 0.65, 25)
+        ],
+        sheepSpawns: Array.from({ length: 12 }, () => new Vector(w * 0.15 + (Math.random() - 0.5) * 60, h * 0.5 + (Math.random() - 0.5) * 100)),
+        cliffs: [
+          // Top-left cliff
+          new Cliff(w * 0.22, h * 0.15, w * 0.35, 14),
+          // Bottom zigzag cliff
+          new Cliff(w * 0.45, h * 0.85, w * 0.35, 14),
+          // Middle-right cliff creating the switchback turn
+          new Cliff(w * 0.65, h * 0.45, 14, h * 0.35)
+        ]
+      })
+    },
+    // Level 14: Island Pen — pen on plateau surrounded by cliffs, one safe approach
+    {
+      name: "Level 14: Island Pen",
+      numSheep: 15,
+      availableDogs: ["a", "s", "d"],
+      setupEnvironment: (w, h) => {
+        const penX = w * 0.7 - 100;
+        const penY = h * 0.5 - 100;
+        return {
+          pen: new Pen(penX, penY, 200, 200),
+          obstacles: [
+            new Obstacle(w * 0.3, h * 0.3, 35),
+            new Obstacle(w * 0.25, h * 0.6, 40),
+            new Obstacle(w * 0.4, h * 0.75, 30)
+          ],
+          sheepSpawns: Array.from({ length: 15 }, () => new Vector(w * 0.2 + (Math.random() - 0.5) * 100, h * 0.5 + (Math.random() - 0.5) * 200)),
+          cliffs: [
+            // Cliffs surrounding the pen plateau — gap on the left side for approach
+            new Cliff(penX + 100, penY - 20, 220, 14),
+            // top edge
+            new Cliff(penX + 100, penY + 220, 220, 14),
+            // bottom edge
+            new Cliff(penX + 210, penY + 100, 14, 240),
+            // right edge
+            // Partial left edges with gap in center for entry
+            new Cliff(penX - 10, penY + 10, 14, 60),
+            // left-top
+            new Cliff(penX - 10, penY + 190, 14, 60)
+            // left-bottom
+          ]
+        };
+      }
+    },
+    // Level 15: Cliffhanger — multiple cliff edges creating islands with bridges
+    {
+      name: "Level 15: Cliffhanger",
+      numSheep: 20,
+      availableDogs: ["a", "s", "d", "f"],
+      setupEnvironment: (w, h) => ({
+        pen: new Pen(w - 260, h / 2 - 100, 210, 200),
+        obstacles: [
+          new Obstacle(w * 0.15, h * 0.25, 30),
+          new Obstacle(w * 0.15, h * 0.75, 30),
+          new Obstacle(w * 0.5, h * 0.3, 25),
+          new Obstacle(w * 0.5, h * 0.7, 25)
+        ],
+        sheepSpawns: Array.from({ length: 20 }, () => new Vector(w * 0.15 + (Math.random() - 0.5) * 80, h * 0.5 + (Math.random() - 0.5) * 200)),
+        cliffs: [
+          // Left island boundary — top and bottom
+          new Cliff(w * 0.18, h * 0.08, w * 0.28, 14),
+          new Cliff(w * 0.18, h * 0.92, w * 0.28, 14),
+          // First gap/bridge crossing at x≈0.32
+          new Cliff(w * 0.33, h * 0.3, 14, h * 0.2),
+          // upper barrier
+          new Cliff(w * 0.33, h * 0.7, 14, h * 0.2),
+          // lower barrier (gap in center)
+          // Middle zone cliffs
+          new Cliff(w * 0.5, h * 0.12, w * 0.2, 14),
+          // top
+          new Cliff(w * 0.5, h * 0.88, w * 0.2, 14),
+          // bottom
+          // Second bridge crossing at x≈0.62
+          new Cliff(w * 0.63, h * 0.25, 14, h * 0.18),
+          // upper barrier
+          new Cliff(w * 0.63, h * 0.75, 14, h * 0.18)
+          // lower barrier (gap in center)
+        ]
+      })
+    }
+  ];
+
+  // dist/simulation.js
+  var width = 1200;
+  var height = 900;
+  var tick = 1 / 60;
+  var field;
+  var dogs;
+  var sheep;
+  var remainder = 0;
+  var complete = false;
+  function levels() {
+    return JSON.stringify(LEVELS.map((level) => level.name));
+  }
+  function load(index) {
+    const level = LEVELS[index];
+    if (!Number.isInteger(index) || !level)
+      throw new RangeError("Unknown level");
+    field = level.setupEnvironment(width, height);
+    const { sheepPanicRadius, sheepFlockRadius } = DEFAULT_CONFIG.settings;
+    sheep = field.sheepSpawns.map(({ x, y }, i) => {
+      const animal = new Sheep(x, y, sheepPanicRadius, sheepFlockRadius);
+      animal.angle = [0.48, 1.9, 1.25, 0.14, 2.03][i % 5];
+      return animal;
+    });
+    const active = DEFAULT_CONFIG.dogs.filter((d) => level.availableDogs.includes(d.key));
+    dogs = active.map(({ id, name, key, color, personality }, i) => {
+      const y = height / 2 + (i - (active.length - 1) / 2) * 80;
+      const dog = new Dog(id, name, key, color, width * 0.15, y, personality);
+      dog.selected = i === 0;
+      return dog;
+    });
+    remainder = 0;
+    complete = false;
+    const { pen, obstacles, cliffs = [] } = field;
+    return JSON.stringify({
+      pen: { x: pen.x, y: pen.y, width: pen.width, height: pen.height },
+      obstacles: obstacles.map(({ pos, radius }) => ({ ...pos, radius })),
+      cliffs: cliffs.map(({ pos, width: width2, height: height2 }) => ({ ...pos, width: width2, height: height2 }))
+    });
+  }
+  function toggle(id) {
+    const dog = dogs.find((d) => d.id === id);
+    if (dog)
+      dog.selected = !dog.selected;
+  }
+  function move(x, y) {
+    if (complete || !(x >= 0 && x <= width && y >= 0 && y <= height))
+      return;
+    const point = new Vector(x, y);
+    for (const dog of dogs) {
+      if (!dog.selected)
+        continue;
+      if (dog.destination && dog.destination.dist(point) > 22)
+        dog.destination = null;
+      dog.setDestination(x, y);
+    }
+  }
+  function pose(animal, index) {
+    const dog = animal instanceof Dog;
+    return {
+      id: dog ? animal.id : "sheep-" + index,
+      x: animal.pos.x,
+      y: animal.pos.y,
+      angle: animal.angle,
+      moving: animal.vel.mag() > 5,
+      selected: dog && animal.selected,
+      destination: dog ? animal.destination : null,
+      state: dog ? "dog" : animal.state
+    };
+  }
+  function step(seconds) {
+    if (!Number.isFinite(seconds) || seconds < 0)
+      throw new RangeError("Invalid time step");
+    const { obstacles, cliffs, pen } = field;
+    remainder += Math.min(seconds, 0.05);
+    while (!complete && remainder >= tick) {
+      remainder -= tick;
+      for (const dog of dogs)
+        dog.updateDog(tick, obstacles, width, height, cliffs);
+      for (const s of sheep)
+        s.updateSheep(tick, dogs, sheep, obstacles, pen, width, height, cliffs);
+      complete = sheep.every((s) => s.state === SheepState.FALLEN || pen.contains(s));
+    }
+    let penned = 0, fallen = 0;
+    for (const s of sheep) {
+      if (s.state === SheepState.FALLEN)
+        fallen++;
+      else if (pen.contains(s))
+        penned++;
+    }
+    return JSON.stringify({ dogs: dogs.map(pose), sheep: sheep.map(pose), penned, fallen, complete });
+  }
+  return __toCommonJS(simulation_exports);
+})();

@@ -9,7 +9,8 @@
     "cap:sync": "npm run build:ios && npx cap sync ios",
     "cap:open": "npx cap open ios",
     "lint": "eslint 'src/**/*.ts'",
-    "prepare": "husky"
+    "prepare": "husky",
+    "build:visionos": "npm run build && esbuild dist/simulation.js --bundle --platform=neutral --format=iife --global-name=Herdle --target=es2020 --outfile=visionOS/Herdle/Simulation.js"
   },
   "keywords": [],
   "author": "",
@@ -19,6 +20,7 @@
     "@capacitor/cli": "^7.5.0",
     "@typescript-eslint/eslint-plugin": "^6.19.1",
     "@typescript-eslint/parser": "^6.19.1",
+    "esbuild": "^0.28.2",
     "eslint": "^8.56.0",
     "husky": "^9.0.11",
     "typescript": "^5.3.3"
