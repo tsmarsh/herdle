@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSession } from '../dist/session.js';
 import { chapters, weatherForChapter } from '../dist/story.js';
-import { LEVELS } from '../dist/levels.js';
 import { DEFAULT_CONFIG } from '../dist/config.js';
 
 test('the storm follows the story when a player revisits a lesson', () => {
@@ -10,14 +9,13 @@ test('the storm follows the story when a player revisits a lesson', () => {
     assert.deepEqual(skies.slice(0, 3), ['storm', 'rain', 'clearing']);
     assert.deepEqual(skies.slice(16, 18), ['rain', 'clearing']);
     assert.ok(skies.slice(3, 16).concat(skies.slice(18)).every(sky => sky === 'clear'));
-    assert.equal(weatherForChapter(-1), 'clear', 'Classic has its usual sunshine');
     assert.equal(weatherForChapter(0), 'storm', 'replaying the story brings back the storm');
 });
 
 test('the web game carries dog preferences into the story and reports only new orders for barking', () => {
     const settings = structuredClone(DEFAULT_CONFIG);
     settings.dogs[0].personality.speed = 0.5;
-    const game = createSession(LEVELS.length, settings);
+    const game = createSession(0, settings);
     const companion = game.journey.lostDogs[0];
     const point = companion.pos;
     const direct = () => game.move(point.x, point.y).map(dog => dog.id);
@@ -33,7 +31,7 @@ test('the web game carries dog preferences into the story and reports only new o
 });
 
 function lesson(number, config) {
-    return createSession(LEVELS.length + number - 1, config);
+    return createSession(number - 1, config);
 }
 
 function wait(game, seconds) {
@@ -151,7 +149,7 @@ test('the tutorial waits for an order even at the widest flock radius', () => {
     const settings = structuredClone(DEFAULT_CONFIG);
     settings.settings.sheepFlockRadius = 300;
     for (const chapter of chapters.keys()) {
-        const game = createSession(LEVELS.length + chapter, settings);
+        const game = createSession(chapter, settings);
         wait(game, .5);
         assert.ok(game.sheep.every(s => s.state === 'grazing'));
     }

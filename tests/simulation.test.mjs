@@ -2,9 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { chapters, lessons, weatherForChapter } from '../dist/story.js';
-import { LEVELS } from '../dist/levels.js';
-import { DEFAULT_CONFIG } from '../dist/config.js';
+import { chapters, lessons, storyField, weatherForChapter } from '../dist/story.js';
 
 const script = readFileSync(new URL('../visionOS/Herdle/Simulation.js', import.meta.url), 'utf8');
 
@@ -15,40 +13,23 @@ function openGame() {
     return { api, frame };
 }
 
-test('native level picker and scene data match every campaign layout', () => {
-    const { api, frame } = openGame();
-    assert.deepEqual(JSON.parse(api.levels()).slice(0, LEVELS.length), LEVELS.map(level => level.name));
-    assert.equal(LEVELS.length, 15);
-    LEVELS.forEach((level, index) => {
-        const field = JSON.parse(api.load(index));
-        assert.equal(field.chapter, -1);
-        assert.equal(field.weather, weatherForChapter(-1));
-        const {pen, obstacles, cliffs = []} = level.setupEnvironment(1200, 900);
-        assert.deepEqual(field.pen, { x: pen.x, y: pen.y, width: pen.width, height: pen.height });
-        assert.deepEqual(field.obstacles, obstacles.map(r => ({...r.pos, radius: r.radius})));
-        assert.deepEqual(field.cliffs, cliffs.map(c => ({...c.pos, width: c.width, height: c.height})));
-        const start = frame();
-        assert.equal(start.sheep.length, level.numSheep);
-        const team = DEFAULT_CONFIG.dogs.filter(d => level.availableDogs.includes(d.key));
-        assert.deepEqual(start.dogs.map(d => d.id), team.map(d => d.id));
-        assert.deepEqual(start.dogs.map(d => d.selected), team.map((_, i) => i === 0));
-        assert.equal(start.complete, false);
-        assert.deepEqual(frame(), start);
-        const next = frame(1 / 60);
-        for (const animal of [...next.dogs, ...next.sheep]) {
-            assert.ok([animal.x, animal.y, animal.angle].every(Number.isFinite));
-            assert.equal(typeof animal.state, 'string');
-            assert.equal(typeof animal.moving, 'boolean');
-        }
-    });
-    assert.throws(() => api.load(LEVELS.length + chapters.length), /Unknown level/);
+test('the native chapter list opens the story directly, from the storm to the farmhouse', () => {
+    const { api } = openGame();
+    const names = JSON.parse(api.levels());
+    assert.deepEqual(names, chapters);
+    assert.equal(names.length, 23);
+    assert.equal(names[0], 'Caught in the Storm');
+    assert.equal(names.at(-1), 'The Last Pasture');
+    for (const invalid of [-1, 0.5, names.length]) {
+        assert.throws(() => api.load(invalid), /Unknown chapter/);
+    }
 });
 
 test('pinches command only selected dogs and a repeated target cancels the order', () => {
     const { api, frame } = openGame();
-    api.load(2);
+    api.load(10);
     api.toggle('ace');
-    api.toggle('duke');
+    api.toggle('shep');
     api.move(470, 540);
     const start = frame();
     assert.deepEqual(start.dogs.map(d => d.destination), [null, {x:470, y:540}]);
@@ -73,16 +54,25 @@ function advance(frame, seconds) {
 test('the bridge delivers each lesson’s weather, team and waiting friends', () => {
     const {api, frame} = openGame();
     const passages = JSON.parse(api.passages());
-    assert.equal(passages.length, 23);
-    assert.deepEqual(JSON.parse(api.levels()).slice(LEVELS.length), passages.map(p => p.name));
+    assert.deepEqual(passages.map(p => p.name), chapters);
     const pack = ['ace', 'shep', 'duke', 'fido'];
     lessons.forEach(({team, friends, drive, stray, timid, water}, chapter) => {
         const waiting = pack.slice(team, team + (friends?.length ?? 0));
-        const field = JSON.parse(api.load(15 + chapter));
+        const field = JSON.parse(api.load(chapter));
         assert.equal(field.chapter, chapter);
         assert.equal(field.weather, weatherForChapter(chapter));
+        const {pen, obstacles} = storyField(chapter);
+        assert.deepEqual(field.pen, { x: pen.x, y: pen.y, width: pen.width, height: pen.height });
+        assert.deepEqual(field.obstacles, obstacles.map(r => ({...r.pos, radius: r.radius})));
         const start = frame();
         assert.equal(start.complete, false);
+        assert.deepEqual(frame(), start);
+        assert.deepEqual(start.dogs.filter(d => d.selected).map(d => d.id), [timid ? 'shep' : 'ace']);
+        for (const animal of [...start.dogs, ...start.sheep]) {
+            assert.ok([animal.x, animal.y, animal.angle].every(Number.isFinite));
+            assert.equal(typeof animal.state, 'string');
+            assert.equal(typeof animal.moving, 'boolean');
+        }
         assert.deepEqual(field.water, water ?? []);
         assert.equal(start.regrouping, !!stray);
         assert.equal(start.sheep.length, Number(!!drive) + Number(!!stray));
@@ -96,7 +86,7 @@ test('the bridge delivers each lesson’s weather, team and waiting friends', ()
 
 test('pinching each heart with a different dog reunites the whole pack', () => {
     const {api, frame} = openGame();
-    api.load(23);
+    api.load(8);
     const [duke, fido] = frame().dogs.filter(d => d.state === 'lost');
     api.move(duke.x, duke.y);
     const first = advance(frame, 6);
@@ -112,7 +102,7 @@ test('pinching each heart with a different dog reunites the whole pack', () => {
 
 test('the native gap and driving markers can be used to bring the last sheep home', () => {
     const {api, frame} = openGame();
-    const {pen} = JSON.parse(api.load(25));
+    const {pen} = JSON.parse(api.load(10));
     const [gap] = frame().gaps;
     assert.equal(gap.guard, undefined);
     api.move(gap.x, gap.y);
@@ -132,7 +122,7 @@ test('the native gap and driving markers can be used to bring the last sheep hom
 
 test('the last pasture resets the whole pack, flock and guards when replayed', () => {
     const {api, frame} = openGame();
-    const last = LEVELS.length + chapters.length - 1;
+    const last = chapters.length - 1;
     api.load(last);
     const opening = frame();
     assert.equal(opening.dogs.length, 4);
@@ -147,8 +137,8 @@ test('the last pasture resets the whole pack, flock and guards when replayed', (
 
 test('story dogs start in staggered rows without sending sheep off before the first pinch', () => {
     const {api, frame} = openGame();
-    for (let level = LEVELS.length; level < LEVELS.length + chapters.length; level++) {
-        api.load(level);
+    for (const chapter of chapters.keys()) {
+        api.load(chapter);
         const pack = frame().dogs.filter(d => d.state === 'dog');
         for (let i = 1; i < pack.length; i++) {
             assert.ok(Math.abs(pack[i].x - pack[i - 1].x) >= 75);

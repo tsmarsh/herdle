@@ -1,7 +1,6 @@
 // JSContext evaluates a script, without a browser module loader. build:visionos
 // uses esbuild to package just this API and the shared game rules into one IIFE.
 import { Dog, Sheep } from './entities.js';
-import { LEVELS } from './levels.js';
 import { chapters, weatherForChapter } from './story.js';
 import { passages as story } from './passages.js';
 import { createSession } from './session.js';
@@ -11,25 +10,24 @@ let session: ReturnType<typeof createSession>;
 export function passages(): string { return JSON.stringify(story); }
 
 export function levels(): string {
-    return JSON.stringify(LEVELS.map(level => level.name).concat(chapters));
+    return JSON.stringify(chapters);
 }
 
 export function load(index: number): string {
     session = createSession(index);
     const { chapter, field } = session;
-    const { pen, obstacles, cliffs = [] } = field;
+    const { pen, obstacles, water } = field;
     return JSON.stringify({
-        chapter, weather: weatherForChapter(chapter), water: field.water ?? [],
+        chapter, weather: weatherForChapter(chapter), water,
         pen: { x: pen.x, y: pen.y, width: pen.width, height: pen.height },
-        obstacles: obstacles.map(({pos, radius}) => ({ ...pos, radius })),
-        cliffs: cliffs.map(({pos, width, height}) => ({ ...pos, width, height }))
+        obstacles: obstacles.map(({pos, radius}) => ({ ...pos, radius }))
     });
 }
 
 export function toggle(id: string): void {
     const { dogs, journey } = session;
     const dog = dogs.find(d => d.id === id);
-    if (dog && !journey?.lostDogs.includes(dog)) dog.selected = !dog.selected;
+    if (dog && !journey.lostDogs.includes(dog)) dog.selected = !dog.selected;
 }
 
 export function move(x: number, y: number): void {
@@ -38,13 +36,13 @@ export function move(x: number, y: number): void {
 
 function pose(animal: Dog | Sheep, index: number, complete: boolean) {
     const dog = animal instanceof Dog;
-    const lost = dog && !complete && session.journey?.lostDogs.includes(animal);
+    const lost = dog && !complete && session.journey.lostDogs.includes(animal);
     return {
         id: dog ? animal.id : 'sheep-' + index,
         x: animal.pos.x, y: animal.pos.y, angle: animal.angle,
         moving: animal.vel.mag() > 5, selected: dog && animal.selected,
         destination: dog ? animal.destination : null,
-        matchedBy: lost ? session.journey?.rescuer(animal)?.id : undefined,
+        matchedBy: lost ? session.journey.rescuer(animal)?.id : undefined,
         state: dog ? (lost ? 'lost' : 'dog') : animal.state
     };
 }
@@ -53,11 +51,11 @@ export function step(seconds: number): string {
     const score = session.step(seconds);
     const toPose = (animal: Dog | Sheep, i: number) => pose(animal, i, score.complete);
     const { dogs, sheep, journey } = session;
-    const guards = journey?.guards;
+    const guards = journey.guards;
     return JSON.stringify({
         dogs: dogs.map(toPose), sheep: sheep.map(toPose), ...score,
-        guidePoint: journey?.guidePoint, feedback: journey?.feedback ?? '',
-        regrouping: journey?.regrouping ?? false,
-        gaps: journey?.gaps.map((gap, i) => ({...gap, guard: guards?.[i]?.id})) ?? []
+        guidePoint: journey.guidePoint, feedback: journey.feedback,
+        regrouping: journey.regrouping,
+        gaps: journey.gaps.map((gap, i) => ({...gap, guard: guards[i]?.id}))
     });
 }

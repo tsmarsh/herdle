@@ -128,7 +128,6 @@ const shoulder = at(0, 64);
 
 export class Journey {
     readonly lostDogs: Dog[];
-    readonly home = false;
     feedback = '';
     regrouping: boolean;
     private waypoint = 0;
