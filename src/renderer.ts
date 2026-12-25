@@ -56,6 +56,7 @@ export default class Renderer extends Camera {
     private ctx: CanvasRenderingContext2D;
     private meadow = new Meadow();
     private ratio = 1;
+    private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     constructor(private canvas: HTMLCanvasElement, width: number, height: number) {
         super(width, height);
         const ctx = canvas.getContext('2d');
@@ -91,7 +92,31 @@ export default class Renderer extends Camera {
         ctx.stroke();
     }
 
-    draw(dogs: Dog[], sheep: Sheep[], obstacles: Obstacle[], pen: Pen, cliffs: Cliff[], time: number): void {
+    private heart(dog: Dog, time: number): void {
+        const ctx = this.ctx;
+        const p = project(dog.pos);
+        const bob = this.reducedMotion.matches ? 0 : 5*Math.sin(time/250);
+        ctx.save();
+        ctx.translate(p.x,p.y-83+bob);
+        // Keep the lost dog's marker readable when the whole field fits a phone.
+        const pixel = Math.max(5,1.7/this.scale);
+        ctx.scale(pixel,pixel);
+        const widths = [4,5,5,4,3,2,1];
+        for (const [color,padding,offset] of [['#a72d45',.55,.8],['#fffce0',.55,0],['#ff5067',0,0]] as const) {
+            ctx.fillStyle = color;
+            widths.forEach((half,row) => {
+                const y = row-4+offset-padding;
+                if (row === 0) {
+                    for (const x of [-4,1]) ctx.fillRect(x-padding,y,3+2*padding,1.1+2*padding);
+                } else ctx.fillRect(-half-padding,y,2*half+2*padding,1.1+2*padding);
+            });
+        }
+        ctx.fillStyle = '#ffc4bd';
+        ctx.fillRect(-3,-3,1.5,1.3);
+        ctx.restore();
+    }
+
+    draw(dogs: Dog[], sheep: Sheep[], obstacles: Obstacle[], pen: Pen, cliffs: Cliff[], time: number, chapter = -1, lost?: Dog): void {
         const ctx = this.ctx;
         ctx.resetTransform();
         ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -126,7 +151,8 @@ export default class Renderer extends Camera {
                 this.ring(to, 15, dog.color);
             }});
         }
-        this.meadow.draw(ctx, this.width, this.height, pen, obstacles, cliffs, actors);
+        this.meadow.draw(ctx, this.width, this.height, pen, obstacles, cliffs, actors, chapter);
+        if (lost) this.heart(lost, time);
         if (this.aim) this.ring(project(this.aim), 20, '#fff');
     }
 }

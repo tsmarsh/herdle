@@ -62,7 +62,6 @@ function tree(c, fir, light) {
         box(c, -22, -25, 116, 34, 32, 9, light ? lime : leaf);
         box(c, 17, 18, 51, 28, 21, 23, light ? leaf : lime);
         if (!light) {
-            const apple = ['#ffad5a', '#ff6450', '#ce3836'];
             box(c, -19, 43, 74, 10, 10, 10, apple);
             box(c, 40, 2, 86, 10, 10, 10, apple);
             box(c, 8, 43, 59, 10, 10, 10, apple);
@@ -78,7 +77,7 @@ function boulder(c, r, warm) {
     if (warm)
         box(c, -.55 * r, -.56 * r, .99 * r, .6 * r, .44 * r, .08 * r, turf);
 }
-function pasture(c, width, height, random) {
+function pasture(c, width, height, random, storm) {
     const w = width + 48, h = height + 48;
     box(c, -24, -24, -75, w, h, 62, ['#a25e40', '#b46f43', '#854931']);
     // Break up the two exposed walls with soil strata, pebbles and sod.
@@ -97,7 +96,8 @@ function pasture(c, width, height, random) {
     }
     box(c, -24, -24, -15, w, h, 15, turf);
     onGround(c, () => {
-        const greens = ['#93cc51', '#99d152', '#9fd454', '#a4d958', '#a9dc59', '#b0df5c', '#b6e260'];
+        const greens = storm ? ['#67a65f', '#6dae62', '#76b964', '#80c26a', '#8bc96a', '#98d26c', '#a3d975']
+            : ['#93cc51', '#99d152', '#9fd454', '#a4d958', '#a9dc59', '#b0df5c', '#b6e260'];
         for (let x = -24; x < width + 24; x += 36) {
             for (let y = -24; y < height + 24; y += 36) {
                 const wave = Math.sin(x / 90 + y / 71) + Math.cos(y / 82 - x / 145);
@@ -107,7 +107,7 @@ function pasture(c, width, height, random) {
         }
         for (let i = 0; i < 630; i++) {
             const x = random() * width, y = random() * height;
-            c.fillStyle = random() < .5 ? '#89bf46' : '#c6e96b';
+            c.fillStyle = random() < .5 ? (storm ? '#69a960' : '#89bf46') : (storm ? '#a1d576' : '#c6e96b');
             c.fillRect(x, y, 5 + random() * 10, 4);
             if (random() < .35)
                 c.fillRect(x + 7, y + 6, 6, 4);
@@ -141,12 +141,118 @@ function flag(c) {
         box(c, 3 + i * 9, -2, 68 + i * 3, 9, 4, 30 - i * 6, i === 1 ? cream : red);
     }
 }
+const straw = ['#ffe37b', '#f7bd48', '#d78931'];
+const brick = ['#fc8560', '#c74a3e', '#9c3d32'];
+const milk = ['#fff7d3', '#ffe7ae', '#e1b679'];
+const apple = ['#ffad5a', '#ff6450', '#ce3836'];
+// These drawings are anchored at the centre of their ground footprint.
+function haystack(c) {
+    for (const [x, z] of [[-42, 0], [42, 0], [0, 46]]) {
+        box(c, x - 40, -33, z, 80, 66, 46, straw);
+        for (const u of [-26, 21])
+            box(c, x + u, -34, z, 6, 68, 48, bark);
+        box(c, x - 11, 33, z + 12, 23, 2, 5, milk);
+        box(c, x - 15, 33, z + 23, 14, 2, 4, milk);
+    }
+}
+function fallenTree(c) {
+    box(c, -16, -17, 0, 32, 34, 32, bark);
+    box(c, -16, -16, 32, 20, 32, 11, rail);
+    box(c, -15, -8, 43, 8, 15, 12, rail);
+    box(c, 29, -13, 0, 109, 25, 22, bark);
+    box(c, 28, -10, 3, 8, 18, 16, rail);
+    box(c, 73, 4, 6, 13, 30, 12, bark);
+    box(c, 82, 26, 6, 33, 9, 9, bark);
+    box(c, 155, -30, 0, 31, 35, 26, leaf);
+    box(c, 123, -27, 0, 42, 54, 33, pine);
+    box(c, 137, 9, 15, 32, 27, 16, moss);
+}
+// Ground-only features are painted into the cached meadow beneath the actors.
+function puddle(c, x, y, size) {
+    for (const inset of [0, 4]) {
+        c.fillStyle = inset ? '#72d5e1' : '#5496aa';
+        c.fillRect(x - size / 2 + inset, y - 19 + inset, size - inset * 2, 38 - inset * 2);
+        c.fillRect(x - size * .32 + inset, y - 32 + inset, size * .64 - inset * 2, 64 - inset * 2);
+    }
+    c.fillStyle = '#ccffff';
+    c.fillRect(x - 22, y - 14, 23, 4);
+    c.fillRect(x + 3, y - 8, 12, 4);
+    c.fillRect(x - 4, y + 13, 19, 4);
+}
+function brook(c) {
+    for (let i = 0; i < 21; i++) {
+        const x = 845 + 18 * Math.sin(i * .6), y = i * 47 - 24;
+        for (const [width, color] of [[96, '#76b39b'], [80, '#359ebd'], [56, '#58d1df']]) {
+            c.fillStyle = color;
+            c.fillRect(x - width / 2, y, width, 48);
+        }
+        c.fillStyle = '#bdffff';
+        c.fillRect(x + (i % 2 ? -21 : 0), y + 17, 22, 5);
+        c.fillRect(x + (i % 2 ? -2 : -16), y + 23, 9, 3);
+    }
+    for (let i = -4; i <= 4; i++) {
+        c.fillStyle = i % 2 ? '#e49d51' : '#f5bb68';
+        c.fillRect(837 + i * 18, 415, 17, 90);
+    }
+}
+function bridgeRail(c) {
+    box(c, -72, -3, 22, 144, 6, 7, rail);
+    for (const x of [-72, 72]) {
+        box(c, x - 7, -7, 0, 14, 14, 35, bark);
+        box(c, x - 8, -8, 35, 16, 16, 4, rail);
+    }
+}
+function cottage(c) {
+    box(c, -115, -154, 0, 230, 148, 13, ['#ad957e', '#9d8571', '#736454']);
+    box(c, -112, -151, 13, 224, 142, 90, milk);
+    for (const side of [-1, 1]) {
+        const x = side * 68;
+        box(c, side * 108 - 5, -14, 12, 10, 10, 91, bark);
+        box(c, x - 25, -10, 34, 50, 8, 48, bark);
+        box(c, x - 21, -3, 38, 42, 4, 40, straw);
+        box(c, x - 2, 1, 38, 4, 3, 40, milk);
+        box(c, x - 21, 1, 56, 42, 3, 4, milk);
+        box(c, x - 29, -5, 30, 58, 15, 6, milk);
+        box(c, x - 25, 0, 18, 50, 16, 14, brick);
+        for (const dx of [-16, 0, 16]) {
+            box(c, x + dx - 3, 5, 32, 6, 5, 6, moss);
+            box(c, x + dx - 5, 5, 38, 10, 9, 6, dx ? apple : straw);
+        }
+    }
+    box(c, -27, -11, 0, 54, 11, 79, bark);
+    box(c, -22, 0, 3, 44, 6, 71, ['#529686', '#26786d', '#15524b']);
+    box(c, -12, 6, 47, 24, 4, 18, straw);
+    box(c, 12, 6, 30, 6, 5, 6, straw);
+    box(c, -56, 6, 0, 112, 49, 3, brick);
+    box(c, -52, 10, 3, 104, 41, 1, straw);
+    for (let i = 0; i < 9; i++) {
+        const z = 100 + i * 10, half = 125 - i * 13;
+        box(c, 9 - half, -151, z, 2 * half - 18, 142, 10, milk);
+        const tile = i % 2 ? ['#e45e44', '#b63e32', '#ab3b31'] : brick;
+        for (const x of [-half, half - 21])
+            box(c, x, -167, z, 21, 175, 11, tile);
+    }
+    box(c, -13, -169, 190, 26, 178, 9, brick);
+    box(c, 55, -136, 141, 28, 30, 61, brick);
+    box(c, 51, -140, 202, 36, 38, 10, bark);
+    box(c, 58, -133, 212, 22, 24, 1, ['#573832', '#573832', '#573832']);
+}
+function trough(c) {
+    box(c, -26, -53, 0, 52, 106, 14, bark);
+    box(c, -26, -53, 14, 52, 106, 5, rail);
+    box(c, -22, -49, 19, 44, 98, 1, ['#1685ba', '#187ca0', '#286987']);
+    box(c, -19, -45, 20, 38, 90, 1, ['#4fdcff', '#29b4ec', '#209acb']);
+    for (const side of [-1, 1])
+        box(c, side * 4 - 9, side * 23, 21, 18, 5, 1, milk);
+}
 export class Meadow {
     pen;
+    chapter = -1;
     ground;
     scenery = [];
-    draw(ctx, width, height, pen, obstacles, cliffs, actors) {
-        if (pen !== this.pen) {
+    draw(ctx, width, height, pen, obstacles, cliffs, actors, chapter = -1) {
+        if (pen !== this.pen || chapter !== this.chapter) {
+            this.chapter = chapter;
             this.pen = pen;
             this.scenery = [];
             this.ground = sprite(.94 * width + .342 * height + 224, depth(width, height) * .72 + 250, -.342 * height - 112, -150, c => this.paint(c, ctx, width, height, pen, obstacles, cliffs));
@@ -158,16 +264,27 @@ export class Meadow {
             item.draw();
     }
     paint(c, ctx, w, h, pen, obstacles, cliffs) {
-        let seed = 2137;
+        const chapter = this.chapter, storm = chapter >= 0 && chapter < 3;
+        let seed = 2137 + Math.max(0, chapter) * 53;
         const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
         const place = (x, y, model) => this.scenery.push({ depth: depth(x, y), draw: () => model(ctx, x, y) });
-        pasture(c, w, h, random);
+        pasture(c, w, h, random, storm);
         const flowers = [
             ['#ffffec', '#fff6da', '#ffe4ab'], ['#ffdb43', '#ffb523', '#ff8c29'], ['#ff9a80', '#ff6653', '#db3d4d']
         ];
         for (let i = 0; i < 180; i++) {
             const x = random() * (w - 35), y = random() * (h - 35);
-            if (i < 32) {
+            if (chapter === 2 && Math.abs(x - 845) < 80)
+                continue;
+            if (chapter === 6 && x > pen.x && y < pen.y + pen.height)
+                continue;
+            if (storm && i < 96) {
+                const color = ['#df954a', '#f5c244', '#7a9e35'][i % 3];
+                box(c, x, y, 0, 13, 7, 1, [color, color, color]);
+                if (i % 3 === 0)
+                    box(c, x + 10, y + 6, 0, 9, 6, 1, bark);
+            }
+            else if (i < 32) {
                 const petals = flowers[i % flowers.length];
                 flower(c, x, y, petals);
                 flower(c, x + 18, y + 8, petals);
@@ -223,17 +340,70 @@ export class Meadow {
                     c.fillRect(i - length / 2, -size / 2 - 4, Math.min(13, length - i), 5);
                 c.restore();
             }
+            if (storm) {
+                puddle(c, 307, 164, 136);
+                puddle(c, 687, 758, 108);
+                puddle(c, 164, 756, 80);
+            }
+            if (storm || chapter === 3) {
+                const log = sprite(250, 150, -46, -52, fallenTree);
+                const logs = storm ? [[438, 85], [273, 813]] : [[410, 114]];
+                if (chapter === 0)
+                    logs.push([911, 647]);
+                for (const [x, y] of logs) {
+                    shadow(c, x + 95, y + 6, 210, 45);
+                    place(x, y, log);
+                }
+            }
+            if (chapter === 0 || chapter === 4) {
+                const u = chapter === 0 ? pen.center.x + 60 : 655;
+                const v = chapter === 0 ? pen.center.y - 119 : 797;
+                shadow(c, u + 25, v, 180, 80);
+                place(u, v, sprite(208, 176, -104, -118, haystack));
+            }
+            if (chapter === 0)
+                puddle(c, 615, 459, 129);
+            if (chapter === 1 || chapter === 5) {
+                const orchard = chapter === 5 ? [[560, 125]] : [[653, 130], [795, 130], [937, 130],
+                    [720, 536], [859, 536], [998, 536]];
+                for (const [x, y] of orchard) {
+                    shadow(c, x + 30, y + 8, 104, 76);
+                    place(x, y, trees[2]);
+                    place(x + 17, y + 66, sprite(26, 26, -13, -13, b => box(b, -6, -6, 0, 12, 12, 10, apple)));
+                }
+            }
+            if (chapter === 2) {
+                brook(c);
+                const handrail = sprite(180, 102, -90, -58, bridgeRail);
+                for (const y of [415, 505])
+                    place(845, y, handrail);
+            }
+            if (chapter === 3)
+                puddle(c, 325, 803, 119);
+            if (chapter === 6) {
+                const x = pen.center.x, y = pen.y;
+                shadow(c, x + 38, y - 66, 274, 181);
+                place(x, y, sprite(346, 345, -150, -270, cottage));
+                for (const side of [-1, 1]) {
+                    for (let i = 0; i < 5; i++) {
+                        place(x + 132 * side, y + 26 + i * 40, sprite(32, 32, -16, -20, b => flower(b, 0, 0, i % 2 ? milk : apple)));
+                    }
+                }
+            }
+            if (storm || chapter === 6)
+                return;
             const { x, y, width, height } = pen;
-            c.fillStyle = '#efbf62';
+            c.fillStyle = '#498f46';
             c.fillRect(x, y, width, height);
-            c.fillStyle = '#ffdf80';
+            c.fillStyle = '#83de69';
             c.fillRect(x + 6, y + 6, width - 12, height - 12);
             for (let i = 0; i < 65; i++) {
-                c.fillStyle = i % 2 ? '#efc666' : '#fff09d';
+                c.fillStyle = i % 2 ? '#69bb55' : '#c4ed6d';
                 c.fillRect(x + random() * (width - 16), y + random() * (height - 8), 14, 5);
             }
-            const horizontalRail = sprite(92, 80, -14, -48, brush => fence(brush, width / 4, 0));
-            const verticalRail = sprite(54, 92, -36, -48, brush => fence(brush, 0, height / 4));
+            place(x + width - 32, pen.center.y, sprite(106, 124, -53, -70, trough));
+            const horizontalRail = sprite(104, 88, -14, -48, brush => fence(brush, width / 4, 0));
+            const verticalRail = sprite(64, 114, -39, -48, brush => fence(brush, 0, height / 4));
             for (let i = 0; i < 4; i++) {
                 const u = x + i * width / 4, v = y + i * height / 4;
                 for (const edge of [y, y + height]) {
