@@ -68,51 +68,62 @@ function advance(frame, seconds) {
     return frame();
 }
 
-test('Ace finds the stranded dogs in order and each joins the next search', () => {
+test('the bridge exposes just the playable dogs and protects every waiting friend', () => {
     const {api, frame} = openGame();
     assert.equal(JSON.parse(api.levels()).length, 22);
     const pack = ['ace', 'shep', 'duke', 'fido'];
-    for (let chapter = 0; chapter < 3; chapter++) {
+    const lessons = [
+        [1, ['shep'], 0], [1, ['shep'], 0], [1, [], 1], [1, [], 1],
+        [2, ['duke', 'fido'], 0], [2, [], 1], [4, [], 0]
+    ];
+    lessons.forEach(([team, waiting, sheep], chapter) => {
         assert.equal(JSON.parse(api.load(15 + chapter)).chapter, chapter);
-        const start = advance(frame, 1);
+        const start = frame();
         assert.equal(start.complete, false);
-        assert.deepEqual(start.dogs.filter(d => d.state === 'dog').map(d => d.id), pack.slice(0, chapter + 1));
-        const lost = start.dogs.find(d => d.state === 'lost');
-        assert.equal(lost.id, pack[chapter + 1]);
-        api.toggle(lost.id);
-        api.move(lost.x, lost.y);
-        assert.equal(frame().dogs.at(-1).destination, null);
-        const reunion = advance(frame, 6);
-        assert.equal(reunion.complete, true);
-        assert.ok(reunion.dogs.every(d => d.state === 'dog'));
-    }
+        assert.equal(start.sheep.length, sheep);
+        assert.deepEqual(start.dogs.filter(d => d.state === 'dog').map(d => d.id), pack.slice(0, team));
+        assert.deepEqual(start.dogs.filter(d => d.state === 'lost').map(d => d.id), waiting);
+        for (const id of waiting) api.toggle(id);
+        api.move(500, 450);
+        assert.ok(frame().dogs.filter(d => d.state === 'lost').every(d => !d.selected && !d.destination));
+    });
 });
 
-test('a dog can guide every escaped flock through the gate and the sheep stay safe', () => {
+test('pinching each heart with a different dog reunites the whole pack', () => {
     const {api, frame} = openGame();
-    for (const [index, size] of [[18, 3], [19, 5], [20, 7]]) {
-        const {pen} = JSON.parse(api.load(index));
-        const start = advance(frame, 1);
-        assert.equal(start.sheep.length, size);
-        assert.equal(start.penned, 0);
-        assert.equal(start.complete, false);
-        const safe = new Set();
-        for (const {x, y} of start.sheep) {
-            api.move(x - 75, y);
-            for (let i = 0; i < 90; i++) {
-                for (const s of frame(.05).sheep) {
-                    if (safe.has(s.id)) assert.equal(s.state, 'penned');
-                    if (s.state === 'penned') {
-                        assert.ok(s.x > pen.x && s.x < pen.x + pen.width && s.y > pen.y && s.y < pen.y + pen.height);
-                        safe.add(s.id);
-                    }
-                }
-            }
-        }
-        assert.equal(safe.size, size);
-        assert.equal(frame().penned, size);
-        assert.equal(frame().complete, true);
-    }
+    api.load(19);
+    const [duke, fido] = frame().dogs.filter(d => d.state === 'lost');
+    api.move(duke.x, duke.y);
+    const first = advance(frame, 6);
+    assert.equal(first.dogs.find(d => d.id === duke.id).matchedBy, 'ace');
+    assert.equal(first.penned, 1);
+    api.toggle('ace');
+    api.toggle('shep');
+    api.move(fido.x, fido.y);
+    const reunion = advance(frame, 6);
+    assert.equal(reunion.complete, true);
+    assert.ok(reunion.dogs.every(d => d.state === 'dog'));
+});
+
+test('the native gap and driving markers can be used to bring the last sheep home', () => {
+    const {api, frame} = openGame();
+    const {pen} = JSON.parse(api.load(20));
+    const {gap} = frame();
+    assert.equal(frame().guarded, false);
+    api.move(gap.x, gap.y);
+    const guarded = advance(frame, 4);
+    assert.equal(guarded.guarded, true);
+    assert.equal(guarded.guard, 'ace');
+    api.toggle('ace');
+    api.toggle('shep');
+    api.move(guarded.guidePoint.x, guarded.guidePoint.y);
+    const home = advance(frame, 6);
+    assert.equal(home.guidePoint, undefined);
+    assert.equal(home.penned, 1);
+    assert.equal(home.complete, true);
+    const [ewe] = home.sheep;
+    assert.equal(ewe.state, 'penned');
+    assert.ok(ewe.x > pen.x && ewe.x < pen.x + pen.width && ewe.y > pen.y && ewe.y < pen.y + pen.height);
 });
 
 test('the farmhouse waits for the last dog and restarting restores the whole pack', () => {

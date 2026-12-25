@@ -1,7 +1,7 @@
 import { DEFAULT_CONFIG, GameConfig } from './config.js';
 import { Dog, Sheep, SheepState } from './entities.js';
 import { LEVELS, LevelConfig } from './levels.js';
-import { chapters, Journey, storyField } from './story.js';
+import { chapters, Journey, lessons, storyField } from './story.js';
 import Vector from './vector.js';
 
 const width = 1200, height = 900;
@@ -20,9 +20,10 @@ export function createSession(index: number, config: GameConfig = DEFAULT_CONFIG
         animal.angle = [.48, 1.9, 1.25, .14, 2.03][i % 5];
         return animal;
     });
+    const lesson = lessons[chapter];
     const active = level ? config.dogs.filter(d => level.availableDogs.includes(d.key))
-        : config.dogs.slice(0, chapter + 2);
-    const teamSize = chapter >= 0 && chapter < 3 ? active.length - 1 : active.length;
+        : config.dogs.slice(0, lesson.team + (lesson.friends?.length ?? 0));
+    const teamSize = lesson?.team ?? active.length;
     const dogs = active.map(({id, name, key, color, personality}, i) => {
         // Stagger the pack so the front dogs leave the back row visible at tabletop height.
         const x = level || teamSize === 1 ? width * .15 : (i % 2 === 0 ? 210 : 125);
@@ -31,7 +32,7 @@ export function createSession(index: number, config: GameConfig = DEFAULT_CONFIG
         dog.selected = i === 0;
         return dog;
     });
-    const journey = level ? undefined : new Journey(chapter, field.pen, dogs);
+    const journey = level ? undefined : new Journey(lesson, field.pen, dogs, sheep[0]);
     let remainder = 0, complete = false;
 
     function move(x: number, y: number): Dog[] {
@@ -39,7 +40,7 @@ export function createSession(index: number, config: GameConfig = DEFAULT_CONFIG
         const point = new Vector(x, y);
         const sent: Dog[] = [];
         for (const dog of dogs) {
-            if (!dog.selected) continue;
+            if (!dog.selected || journey?.lostDogs.includes(dog)) continue;
             const target = journey?.destination(dog, point) ?? point;
             if (dog.destination && dog.destination.dist(target) > 22) dog.destination = null;
             dog.setDestination(target.x, target.y);
@@ -57,7 +58,7 @@ export function createSession(index: number, config: GameConfig = DEFAULT_CONFIG
             remainder -= tick;
             for (const dog of dogs) dog.updateDog(tick, obstacles, width, height, cliffs);
             if (journey) {
-                complete = journey.update(sheep, tick);
+                complete = journey.update(tick);
                 continue;
             }
             for (const s of sheep) s.updateSheep(tick, dogs, sheep, obstacles, pen, width, height, cliffs);
