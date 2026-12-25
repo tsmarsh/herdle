@@ -451,7 +451,7 @@ export class Meadow {
                 }
             }
             if ([1,10,12,13].includes(level)) {
-                const u = level === 1 ? pen.center.x+60 : 655;
+                const u = level === 1 ? pen.center.x+60 : level === 10 ? 1085 : 655;
                 const v = level === 1 ? pen.center.y-119 : level === 10 ? 797 : 122;
                 shadow(c,u+25,v,180,80);
                 place(u,v,sprite(208,176,-104,-118,haystack));
@@ -463,7 +463,7 @@ export class Meadow {
             }
             if (level === 8) puddle(c,325,803,119);
             if (farmhouse) {
-                const x = pen.center.x, y = pen.y - 65;
+                const x = pen.center.x + 45, y = pen.y - 154;
                 shadow(c,x+38,y-66,274,181);
                 place(x,y,sprite(346,345,-150,-270,cottage));
                 for (const side of [-1,1]) {

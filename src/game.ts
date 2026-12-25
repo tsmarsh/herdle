@@ -252,6 +252,10 @@ class Game {
             if (this.renderer.showGuide) return 'Keep watch. Send ' + selected[0].name + ' to the gold paw.';
         }
         if (chapter === 0) return action + ' the grass to move Ace. Aim for the heart above Shep.';
+        if (chapter === 2 && journey.guidePoint) return action + ' the gold paw to steer Ace round the end of the hedge.';
+        if ((chapter === 4 || chapter === 5) && !journey.guidePoint) return 'That’s it! The lamb is heading for the pen.';
+        if (chapter === 6 && !journey.guidePoint) return 'Watch where the sheep stops. Then move Ace behind her again.';
+        if (chapter === 10) return 'Leave a dog at the blue shield to guard the gap. The other can guide the ewe.';
         if (journey.regrouping && chapter === 12) return 'Look for the orange mark. Send Ace behind the stray to bring the pair together.';
         if (journey.lostDogs.length === 1 && !journey.guidePoint && chapter > 1)
             return 'Now ' + action.toLowerCase() + ' the heart to reach Shep.';
