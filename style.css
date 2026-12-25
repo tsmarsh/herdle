@@ -90,6 +90,37 @@ h3 { margin: 20px 0 8px; font-weight: 600 }
 .level-card { text-align: left; align-items: start; flex-direction: column; gap: 5px; box-shadow: none }
 .level-card[aria-current] { box-shadow: inset 0 0 0 2px var(--green) }
 .level-number { font-size: 14px; color: var(--green) }
+/* Keep the mode choice in reach while browsing the full journey. */
+#level-select[open] { display: flex; flex-direction: column; overflow: hidden }
+.picker-heading {
+    display: flex; flex-wrap: wrap; align-items: baseline;
+    gap: 2px 14px; padding-right: 44px; margin-bottom: 14px;
+}
+.picker-heading h2 { margin: 0 }
+#route-progress { color: var(--green); font-size: 15px }
+#level-grid {
+    overflow: auto; overscroll-behavior: contain;
+    padding: 8px; margin: -8px; scroll-padding: 10px;
+    align-content: start;
+}
+#level-grid.journey { grid-template-columns: minmax(0, 1fr); gap: 17px }
+.lesson h3 {
+    display: flex; align-items: center; gap: 10px;
+    margin: 0 0 8px; font-size: 17px; line-height: 1.25;
+}
+.lesson h3::after { content: ''; height: 1px; flex: 1; background: #d8dbbf }
+.lesson-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+.lesson .level-card { flex-direction: row; justify-content: flex-start; align-items: center; padding: 10px; gap: 10px }
+.lesson .level-card[aria-current] { background: #e0eebd }
+.lesson .level-card:hover { background: #e9edc5 }
+.lesson .level-number {
+    display: grid; place-items: center; flex: none; border-radius: 50%;
+    width: 28px; height: 28px; background: #fffbed;
+    font-variant-numeric: tabular-nums;
+}
+.lesson .done .level-number { background: var(--green); color: white }
+.done-mark { margin-left: auto; color: var(--green) }
+.lesson-fields .level-card:only-child, .lesson-fields .level-card:nth-child(3) { grid-column: 1 / -1 }
 .level-info { font-size: 14px; font-weight: 450 }
 .dog-configs { grid-template-columns: 1fr 1fr }
 .dog-header { display: flex; align-items: center; gap: 6px; font-size: 18px; font-weight: 600 }
@@ -125,11 +156,20 @@ input { display: block; width: 100%; accent-color: var(--green); margin: 6px 0 }
     .dog:only-child { width: auto; flex-direction: row; gap: 10px; padding: 7px 14px }
     .dog-configs { grid-template-columns: 1fr }
     dialog { padding: 18px }
+    .lesson .level-card { padding: 9px 7px; font-size: 15px; gap: 6px }
+    .lesson .level-number { width: 22px; height: 22px; font-size: 13px }
+    .lesson .done { position: relative }
+    .lesson .done-mark { position: absolute; left: 20px; top: calc(50% + 3px); background: var(--cream); border-radius: 50%; font-size: 11px; width: 13px; text-align: center }
+    .lesson h3 { font-size: 16px }
     .sky svg:nth-child(2), .sky svg:nth-child(3) { width: 32% }
 }
 @media (max-height: 540px) {
     footer { align-items: start }
     #controls-hint { font-size: 13px }
+    #level-select { padding-block: 11px }
+    #level-select .close { top: 8px }
+    .picker-heading { margin-bottom: 8px }
+    .picker-heading h2 { font-size: 24px }
     .dog { min-height: 38px }
 }
 #zoom { padding: 0; aspect-ratio: 1 }
@@ -145,7 +185,8 @@ input { display: block; width: 100%; accent-color: var(--green); margin: 6px 0 }
 [hidden], #save-warning:empty { display: none !important }
 #pause { padding: 0; aspect-ratio: 1 }
 #paused { width: min(92%, 320px); text-align: center }
-#paused button + button { margin-left: 12px }
+#paused #restart { margin-left: 12px }
+#show-hint { display: block; margin: 14px auto 0; background: #ffdf77 }
 .modes { display: flex; gap: 8px; margin-bottom: 16px }
 .modes button { box-shadow: none; background: #ece9d4 }
 .modes [aria-pressed="true"], #resume, #story-action { background: var(--green); color: white }

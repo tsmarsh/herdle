@@ -82,9 +82,13 @@
             <h2 id="pause-title">Paused</h2>
             <button id="resume" autofocus>Resume</button>
             <button id="restart">Restart</button>
+            <button id="show-hint" hidden>Show gold paw</button>
         </dialog>
         <dialog id="level-select" aria-labelledby="level-title">
-            <h2 id="level-title">Where to?</h2>
+            <div class="picker-heading">
+                <h2 id="level-title">Where to?</h2>
+                <span id="route-progress" role="status"></span>
+            </div>
             <button class="close" aria-label="Close level selection">×</button>
             <div class="modes" role="group" aria-label="Game mode">
                 <button id="story-mode" aria-controls="level-grid">The Way Home</button>

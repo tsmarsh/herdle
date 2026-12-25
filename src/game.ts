@@ -1,5 +1,6 @@
 import { Dog, SheepState } from './entities.js';
-import { chapters, type Journey, weatherForChapter } from './story.js';
+import { chapters, weatherForChapter } from './story.js';
+import { passages } from './passages.js';
 import { createSession } from './session.js';
 import Renderer from './renderer.js';
 import { LEVELS } from './levels.js';
@@ -15,36 +16,12 @@ const opening = {
     title: 'The Way Home', action: 'Find Shep',
     passage: 'Thunder rattles the barn. The storm has scattered the four sheepdogs across the farm. Through the rain, Ace hears a woof from the haystack.'
 };
-const route = [
-    {
-        title: 'There’s Shep!', action: 'Follow Shep', lesson: 'Move one dog',
-        passage: 'Shep sneezes out a mouthful of straw. A bark carries on the wind and he races into the orchard. Can Ace follow him through the rain?'
-    },
-    {
-        title: 'A tiny bleat', action: 'Help the lamb', lesson: 'Steer around obstacles',
-        passage: 'The clouds are breaking. Shep trots ahead to sniff out the others. Between the last few raindrops, Ace hears a tiny bleat by the brook.'
-    },
-    {
-        title: 'A long, cool drink', action: 'Round the rocks', lesson: 'Guide one sheep',
-        passage: 'The lamb dips her nose in the trough. Across the lane, her brother is stranded behind a tumble of rocks.'
-    },
-    {
-        title: 'Back together', action: 'Search in pairs', lesson: 'Turn a sheep around rocks',
-        passage: 'The lambs tuck into the clover. Shep comes racing back. He’s heard two barks, one at each end of the field!'
-    },
-    {
-        title: 'Four tails wagging', action: 'Guard the gap', lesson: 'Switch between two dogs',
-        passage: 'Duke and Fido are safe! They stay with the lambs while Ace and Shep help one last ewe. Her favourite escape route is still wide open.'
-    },
-    {
-        title: 'Everyone’s safe', action: 'Head home', lesson: 'Guard and herd together',
-        passage: 'With one dog guarding the gap and the other at her heels, the ewe settles in for supper. A light comes on at the farmhouse.'
-    },
-    {
-        title: 'Home at last', action: 'Play again', lesson: 'Move the whole pack',
-        passage: 'Three sheep have grass and water. Four muddy dogs curl up by the fire. As the rain starts again, nobody stirs.'
-    }
-];
+// Once players have practised handling a sheep, let them try the next
+// field independently. They can still ask for the paw in the pause menu.
+function optionalPaw(chapter: number): boolean {
+    return chapter >= passages.length - 3 ||
+        (chapter >= 5 && chapter % 2 === 1 && chapter !== 9);
+}
 
 function readProgress(key: string): number[] {
     try {
@@ -62,6 +39,27 @@ function saveProgress(key: string, values: Iterable<number>): void {
     }
 }
 
+// Match old saves by the skills each field actually taught. Home used to
+// finish the story, so resume at the next lesson without granting a finale.
+function restoreJourney() {
+    const [current] = readProgress('herdle-current');
+    const chapters = readProgress('herdle-chapters');
+    const saved = { current, chapters };
+    try {
+        if (localStorage.getItem('herdle-route-version') === '2') return saved;
+        const old = [0, 3, 4, 7, 9, 10];
+        const chapter = current - LEVELS.length;
+        if ((current === undefined || chapter <= old.length) && chapters.every(c => c >= 0 && c <= old.length)) {
+            localStorage.setItem('herdle-journey-v1', JSON.stringify(saved));
+            if (chapter >= 0) saved.current = LEVELS.length + (old[chapter] ?? 11);
+            saved.chapters = chapters.filter(c => c < old.length).map(c => old[c]);
+            localStorage.setItem('herdle-chapters', JSON.stringify(saved.chapters));
+        }
+        localStorage.setItem('herdle-route-version', '2');
+    } catch { /* Progress remains available in memory on a read-only device. */ }
+    return saved;
+}
+
 class Game {
     private canvas: HTMLCanvasElement;
     private renderer: Renderer;
@@ -75,7 +73,7 @@ class Game {
     private currentLevelName = '';
     private config = loadConfig();
     private completedLevels = new Set(readProgress('herdle-completed'));
-    private completedChapters = new Set(readProgress('herdle-chapters'));
+    private completedChapters: Set<number>;
     private sound = new SoundEngine();
     private audioEnabled = false;
     private coarsePointer = matchMedia('(pointer: coarse)');
@@ -92,6 +90,11 @@ class Game {
         element('classic-mode').addEventListener('click', () => this.populatePicker(false));
         element('pause').addEventListener('click', () => this.pause());
         element('resume').addEventListener('click', () => dialog('paused').close());
+        element('show-hint').addEventListener('click', () => {
+            this.renderer.showGuide = !this.renderer.showGuide;
+            dialog('paused').close();
+            this.canvas.focus();
+        });
         element('restart').addEventListener('click', () => {
             dialog('paused').close();
             this.loadLevel(this.currentLevelIndex);
@@ -122,7 +125,8 @@ class Game {
         });
         window.addEventListener('focus', () => this.updateRain());
         window.addEventListener('blur', () => this.updateRain());
-        const [saved] = readProgress('herdle-current');
+        const { current: saved, chapters: finished } = restoreJourney();
+        this.completedChapters = new Set(finished);
         this.loadLevel(saved >= 0 && saved < LEVELS.length + chapters.length ? saved : LEVELS.length);
         document.fonts.ready.then(() => this.resize());
         requestAnimationFrame((t) => this.loop(t));
@@ -141,6 +145,7 @@ class Game {
         this.levelComplete = false;
         this.keysPressed = {};
         this.renderer.aim = null;
+        this.renderer.showGuide = !optionalPaw(chapter);
         this.renderer.zoomed = false;
         element('zoom').setAttribute('aria-pressed', 'false');
         document.body.dataset.chapter = String(chapter);
@@ -156,6 +161,7 @@ class Game {
             button.addEventListener('click', () => this.toggleDog(dog));
             return button;
         }));
+        this.canvas.setAttribute('aria-label', this.currentLevelName + ' pasture');
         this.updateHUD();
         this.updateScore(0, 0);
         if (chapter === 0) this.showStory(opening);
@@ -199,21 +205,12 @@ class Game {
     }
 
     private updateScore(penned: number, fallen: number): void {
-        const { chapter, journey, sheep } = this.session;
+        const { journey, sheep } = this.session;
         let score = penned + ' / ' + (sheep.length - fallen);
         let label = ' sheep penned';
-        if (journey?.home) {
-            score = penned + ' / 4';
-            label = ' dogs home';
-        } else if (journey?.lostDogs.length) {
-            if (chapter === 1) {
-                score = Number(this.levelComplete) + ' / 1';
-                label = ' orchard crossed';
-            } else {
-                const found = journey.arrived;
-                score = (this.activeDogs.length + found) + ' / 4';
-                label = ' dogs together';
-            }
+        if (journey?.lostDogs.length) {
+            score = journey.arrived + ' / ' + journey.lostDogs.length;
+            label = ' friends reached';
         }
         if (element('score').textContent !== score) element('score').textContent = score;
         if (element('score-label').textContent !== label) {
@@ -229,50 +226,41 @@ class Game {
         this.updateHint();
     }
 
-    // The clues follow the dogs, even when the player chooses Shep to go first.
-    private pairHint(journey: Journey, selected: Dog[], action: string): string {
-        const waiting = journey.guard ?? journey.lostDogs.map(friend => journey.rescuer(friend)).find(Boolean);
-        const moving = this.activeDogs.find(dog => dog !== waiting)!;
-        if (waiting) {
-            if (waiting.selected) {
-                const next = moving.selected ? '' : ' Then ' + action.toLowerCase() + ' ' + moving.name + '.';
-                return action + ' ' + waiting.name + ' to leave him here.' + next;
-            }
-            if (!moving.selected) return action + ' ' + moving.name + ' to move him on his own.';
-            if (!journey.gap) return 'Leave ' + waiting.name + ' here. Send ' + moving.name + ' to the other heart.';
-            if (!journey.guidePoint) return 'Hold the gap until the ewe is safe.';
-            return 'Keep ' + waiting.name + ' at the gap. Send ' + moving.name + ' to the paw behind the ewe.';
-        }
-        if (!selected.length) return 'Choose one dog to move first.';
-        if (selected.length > 1) return action + ' Shep to leave just Ace selected.';
-        if (!journey.gap) return 'Send ' + selected[0].name + ' around the rocks to one heart. Leave the other for ' +
-            this.activeDogs.find(dog => dog !== selected[0])!.name + '.';
-        if (this.session.sheep[0].state === SheepState.SPOOKED) return 'She’s making for the gap! Send a dog to the blue shield.';
-        return 'Send ' + selected[0].name + ' to guard the gap marked by the blue shield.';
-    }
-
     private hint(): string {
         const { chapter, journey } = this.session;
         const selected = this.activeDogs.filter(d => d.selected);
         const action = this.coarsePointer.matches ? 'Tap' : 'Click';
-        if (journey && this.activeDogs.length === 2) return this.pairHint(journey, selected, action);
-        if (!selected.length) return 'Choose a dog to move.';
-        if (!journey) return action + ' the field to move ' + (selected.length > 1 ? 'your dogs' : selected[0].name);
-        switch (chapter) {
-            case 0: return action + ' the grass to move Ace. Aim for the heart above Shep.';
-            case 1: return journey.guidePoint ? action + ' each gold paw to steer Ace around the apple trees.'
-                : 'Now ' + action.toLowerCase() + ' the heart to reach Shep.';
-            case 2: return journey.guidePoint ? 'Sheep move away from dogs. ' + action + ' the gold paw behind the lamb.'
-                : 'That’s it! The lamb is heading for the pen.';
-            case 3: return journey.guidePoint ? 'To turn the lamb, move Ace to each new gold paw behind him.'
-                : 'Watch where the lamb stops. Then move Ace behind him again.';
-            default: return selected.length < 4 ? 'Select all four dogs to bring the pack home.'
-                : action + ' the grass by the front door to bring the pack home.';
+        if (!journey) return selected.length ? action + ' the field to move ' +
+            (selected.length > 1 ? 'your dogs' : selected[0].name) : 'Choose a dog to move.';
+
+        if (journey.feedback) return journey.feedback;
+        const guards = journey.guards;
+        const waiting = this.activeDogs.filter(d => guards.includes(d) ||
+            journey.lostDogs.some(friend => journey.rescuer(friend) === d));
+        const free = this.activeDogs.filter(d => !waiting.includes(d));
+        const posted = selected.find(d => waiting.includes(d));
+        if (posted && free.length) {
+            const next = selected.length === 1 ? ' Then select ' + free[0].name + '.' : '';
+            return action + ' ' + posted.name + ' to leave him here.' + next;
         }
+        if (!selected.length) return free.length === 1 ? 'Select ' + free[0].name + ' to move him.' : 'Choose a dog to move.';
+        if (selected.length > 1) return 'Choose one dog at a time. ' + action + ' a selected dog to leave him behind.';
+        if (journey.lostDogs.length > 1 && waiting.length) return 'Send ' + selected[0].name + ' to the remaining heart.';
+        if (journey.gaps.length && waiting.length) {
+            if (waiting.length < journey.gaps.length) return 'Send ' + selected[0].name + ' to an open gap.';
+            if (!journey.guidePoint) return 'Keep the gaps covered until the sheep are safe.';
+            if (this.renderer.showGuide) return 'Keep watch. Send ' + selected[0].name + ' to the gold paw.';
+        }
+        if (chapter === 0) return action + ' the grass to move Ace. Aim for the heart above Shep.';
+        if (journey.regrouping && chapter === 12) return 'Look for the orange mark. Send Ace behind the stray to bring the pair together.';
+        if (journey.lostDogs.length === 1 && !journey.guidePoint && chapter > 1)
+            return 'Now ' + action.toLowerCase() + ' the heart to reach Shep.';
+        return passages[chapter].hint;
     }
 
     private updateHint(): void {
-        const message = this.hint() + (this.renderer.zoomed ? ' · Drag to pan' : '');
+        const prompt = !this.renderer.showGuide && this.session.journey?.guidePoint ? ' Pause for a paw.' : '';
+        const message = this.hint() + prompt + (this.renderer.zoomed ? ' · Drag to pan' : '');
         const hint = element('controls-hint');
         if (hint.textContent !== message) hint.textContent = message;
     }
@@ -289,6 +277,8 @@ class Game {
     }
 
     private pause(): void {
+        element('show-hint').hidden = !optionalPaw(this.session.chapter);
+        element('show-hint').textContent = this.renderer.showGuide ? 'Hide gold paw' : 'Show gold paw';
         dialog('paused').showModal();
         this.updateView();
     }
@@ -399,6 +389,10 @@ class Game {
         grid.replaceChildren();
         const names = story ? chapters : LEVELS.map(level => level.name.split(': ')[1]);
         const completed = story ? this.completedChapters : this.completedLevels;
+        element('route-progress').textContent = completed.size + ' / ' + names.length + ' complete';
+        grid.classList.toggle('journey', story);
+        grid.scrollTop = 0;
+        let group = grid;
         names.forEach((name, i) => {
             const index = story ? i + LEVELS.length : i;
             const card = document.createElement('button');
@@ -406,24 +400,43 @@ class Game {
             card.className = 'level-card';
             const label = document.createElement('span');
             label.className = 'level-number';
-            label.textContent = (story ? 'Chapter ' : 'Level ') + (i + 1) + (completed.has(i) ? ' ✔ Complete' : '');
-            card.append(label, name);
-            const details = document.createElement('span');
-            details.className = 'level-info';
             if (story) {
-                details.textContent = route[i].lesson;
+                if (i === 0 || passages[i - 1].lesson !== passages[i].lesson) {
+                    const section = document.createElement('section');
+                    section.className = 'lesson';
+                    const heading = document.createElement('h3');
+                    heading.textContent = passages[i].lesson;
+                    group = document.createElement('div');
+                    group.className = 'lesson-fields';
+                    section.append(heading, group);
+                    grid.append(section);
+                }
+                label.textContent = String(i + 1);
+                const done = completed.has(i);
+                card.setAttribute('aria-label', 'Chapter ' + (i + 1) + '. ' + name + (done ? '. Complete' : ''));
+                card.append(label, name);
+                if (done) {
+                    const check = document.createElement('span');
+                    check.className = 'done-mark';
+                    check.textContent = '✓';
+                    card.classList.add('done');
+                    card.append(check);
+                }
             } else {
+                label.textContent = 'Level ' + (i + 1) + (completed.has(i) ? ' ✔ Complete' : '');
+                const details = document.createElement('span');
+                details.className = 'level-info';
                 const level = LEVELS[i];
                 const cliffs = level.setupEnvironment(this.worldWidth, this.worldHeight).cliffs;
                 details.textContent = level.numSheep + ' sheep · ' + level.availableDogs.length +
                     (level.availableDogs.length === 1 ? ' dog' : ' dogs') + (cliffs?.length ? ' · cliffs' : '');
+                card.append(label, name, details);
             }
-            card.append(details);
             card.addEventListener('click', () => {
                 dialog('level-select').close();
                 this.loadLevel(index);
             });
-            grid.appendChild(card);
+            group.appendChild(card);
         });
     }
 
@@ -508,14 +521,14 @@ class Game {
         this.levelComplete = complete;
         this.updateScore(penned, fallen);
         if (!complete) {
-            if (journey && chapter > 0 && !journey.home) this.updateHint();
+            if (journey) this.updateHint();
             return;
         }
         if (journey) {
             this.completedChapters.add(chapter);
             saveProgress('herdle-chapters', this.completedChapters);
             saveProgress('herdle-current', [this.nextChapter()]);
-            this.showStory(route[chapter]);
+            this.showStory(passages[chapter]);
         } else {
             this.completedLevels.add(this.currentLevelIndex);
             saveProgress('herdle-completed', this.completedLevels);
@@ -536,7 +549,7 @@ class Game {
             if (elapsed > 0 && !this.levelComplete) this.update(elapsed / 1000);
             const { dogs, sheep, field, chapter, journey } = this.session;
             this.renderer.draw(dogs, sheep, field.obstacles, field.pen, field.cliffs ?? [], this.sceneTime, chapter,
-                this.levelComplete ? undefined : journey);
+                journey, this.levelComplete);
         }
         requestAnimationFrame((t) => this.loop(t));
     }
