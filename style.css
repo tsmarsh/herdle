@@ -160,8 +160,16 @@ input { display: block; width: 100%; accent-color: var(--green); margin: 6px 0 }
 #story-action { flex: none; font-size: 18px; box-shadow: 0 3px 0 #193a30 }
 #story-action::after { content: ''; width: .45em; height: .45em; border-right: 3px solid; border-top: 3px solid; transform: rotate(45deg) }
 #score-icon { color: #373c3d }
-body:is([data-chapter="0"], [data-chapter="1"], [data-chapter="2"]) .sky {
-    background: linear-gradient(#91bccd, #c3dee6 52%, #f6f2dc);
+body[data-weather="storm"] .sky {
+    background: linear-gradient(#56698e, #819fba 39%, #aec9d5 74%, #d2e6df);
+}
+body[data-weather="rain"] .sky {
+    background: linear-gradient(#758eac, #99bed5 48%, #dbe8de);
+}
+body:is([data-weather="storm"], [data-weather="rain"]) .sky svg { opacity: .23 }
+body[data-weather="clearing"] .sky {
+    background: radial-gradient(ellipse at 82% 24%, #fffad6, transparent 38%),
+        linear-gradient(#9ccce3, #c3e6f1 52%, #fff1ce);
 }
 @media (max-width: 1060px) {
     #level-name { display: none }

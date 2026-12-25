@@ -1,4 +1,6 @@
 import type { Cliff, Obstacle, Pen } from './entities.js';
+import { weatherForChapter } from './story.js';
+import { isRaining, splashes } from './weather.js';
 
 type Brush = CanvasRenderingContext2D;
 type Layer = { depth: number; draw: () => void };
@@ -109,7 +111,7 @@ function pasture(c: Brush, width: number, height: number, random: () => number, 
     }
     box(c, -24, -24, -15, w, h, 15, turf);
     onGround(c, () => {
-        const greens = storm ? ['#67a65f','#6dae62','#76b964','#80c26a','#8bc96a','#98d26c','#a3d975']
+        const greens = storm ? ['#32856d','#3b916f','#409970','#4ca672','#56ad74','#68b679','#7ac27f']
             : ['#93cc51', '#99d152', '#9fd454', '#a4d958', '#a9dc59', '#b0df5c', '#b6e260'];
         for (let x = -24; x < width + 24; x += 36) {
             for (let y = -24; y < height + 24; y += 36) {
@@ -120,7 +122,7 @@ function pasture(c: Brush, width: number, height: number, random: () => number, 
         }
         for (let i = 0; i < 630; i++) {
             const x = random()*width, y = random()*height;
-            c.fillStyle = random() < .5 ? (storm ? '#69a960' : '#89bf46') : (storm ? '#a1d576' : '#c6e96b');
+            c.fillStyle = random() < .5 ? (storm ? '#3b916f' : '#89bf46') : (storm ? '#86cc80' : '#c6e96b');
             c.fillRect(x,y, 5 + random()*10, 4);
             if (random() < .35) c.fillRect(x+7, y+6, 6, 4);
         }
@@ -271,24 +273,29 @@ export class Meadow {
     private pen?: Pen;
     private chapter = -1;
     private ground!: ReturnType<typeof sprite>;
+    private puddles: number[][] = [];
     private scenery: Layer[] = [];
 
-    draw(ctx: Brush, width: number, height: number, pen: Pen, obstacles: Obstacle[], cliffs: Cliff[], actors: Layer[], chapter = -1) {
+    draw(ctx: Brush, width: number, height: number, pen: Pen, obstacles: Obstacle[], cliffs: Cliff[], actors: Layer[], chapter = -1, time = 0) {
+        const weather = weatherForChapter(chapter);
         if (pen !== this.pen || chapter !== this.chapter) {
             this.chapter = chapter;
             this.pen = pen;
             this.scenery = [];
+            this.puddles = weather === 'clear' ? [] : [[307,164,136],[687,758,108],[164,756,80]];
+            if (chapter === 0) this.puddles.push([615,459,129]);
             this.ground = sprite(.94*width + .342*height + 224, depth(width,height)*.72 + 250,
                 -.342*height - 112, -150, c => this.paint(c, ctx, width, height, pen, obstacles, cliffs));
         }
         this.ground(ctx, 0, 0);
+        if (isRaining(weather)) onGround(ctx, () => splashes(ctx, weather, time, width, height, this.puddles));
         const scene = this.scenery.concat(actors);
         scene.sort((a, b) => a.depth - b.depth);
         for (const item of scene) item.draw();
     }
 
     private paint(c: Brush, ctx: Brush, w: number, h: number, pen: Pen, obstacles: Obstacle[], cliffs: Cliff[]) {
-        const chapter = this.chapter, storm = chapter >= 0 && chapter < 3;
+        const chapter = this.chapter, storm = isRaining(weatherForChapter(chapter));
         let seed = 2137 + Math.max(0,chapter)*53;
         const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
         const place = (x: number, y: number, model: ReturnType<typeof sprite>) =>
@@ -370,11 +377,7 @@ export class Meadow {
                 for (let i = 0; i < length; i += 24) c.fillRect(i-length/2, -size/2-4, Math.min(13,length-i), 5);
                 c.restore();
             }
-            if (storm) {
-                puddle(c,307,164,136);
-                puddle(c,687,758,108);
-                puddle(c,164,756,80);
-            }
+            for (const [x, y, size] of this.puddles) puddle(c, x, y, size);
             if (chapter === 0 || chapter === 3) {
                 const log = sprite(250,150,-46,-52,fallenTree);
                 const logs = storm ? [[438,85],[273,813]] : [[410,114]];
@@ -390,7 +393,6 @@ export class Meadow {
                 shadow(c,u+25,v,180,80);
                 place(u,v,sprite(208,176,-104,-118,haystack));
             }
-            if (chapter === 0) puddle(c,615,459,129);
             if (chapter === 5) {
                 shadow(c,590,133,104,76);
                 place(560,125,trees[2]);
