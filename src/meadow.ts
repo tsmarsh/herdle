@@ -45,17 +45,50 @@ function onGround(c: Brush, paint: () => void) {
     c.restore();
 }
 
-// Rasterize once at high resolution. Keep tall objects separate for depth sorting.
-function sprite(w: number, h: number, left: number, top: number, paint: (c: Brush) => void) {
-    const image = document.createElement('canvas');
-    image.width = Math.ceil(w * 1.5);
-    image.height = Math.ceil(h * 1.5);
-    const c = image.getContext('2d')!;
-    c.scale(1.5, 1.5);
-    c.translate(-left, -top);
-    paint(c);
-    return (ctx: Brush, x: number, y: number) =>
-        ctx.drawImage(image, horizontal(x, y) + left, depth(x, y) * .72 + top, image.width / 1.5, image.height / 1.5);
+type Sprite = (ctx: Brush, x: number, y: number) => void;
+
+// Share the allocation budget across the ground and its depth-sorted scenery.
+// A phone drawing the board at half size needn't cache a desktop-sized image.
+class SpriteCache {
+    private images: HTMLCanvasElement[] = [];
+    private full = false;
+    density = 0;
+
+    reset(density: number) {
+        // Release pixel buffers before requesting replacements, even if the
+        // browser hasn't garbage-collected the previous chapter's closures yet.
+        for (const image of this.images) image.width = image.height = 0;
+        this.images = [];
+        this.full = false;
+        this.density = density;
+    }
+
+    sprite = (w: number, h: number, left: number, top: number, paint: (c: Brush) => void): Sprite => {
+        if (!this.full) {
+            const scale = this.density;
+            const image = document.createElement('canvas');
+            image.width = Math.ceil(w * scale);
+            image.height = Math.ceil(h * scale);
+            const c = image.getContext('2d');
+            if (c) {
+                this.images.push(image);
+                c.scale(scale, scale);
+                c.translate(-left, -top);
+                paint(c);
+                return (ctx, x, y) => ctx.drawImage(image, horizontal(x,y) + left,
+                    depth(x,y) * .72 + top, image.width / scale, image.height / scale);
+            }
+            image.width = image.height = 0;
+            this.full = true;
+        }
+        // WebKit can refuse an extra context while the visible one still works.
+        return (ctx, x, y) => {
+            ctx.save();
+            ctx.translate(horizontal(x,y), depth(x,y) * .72);
+            paint(ctx);
+            ctx.restore();
+        };
+    };
 }
 
 function tree(c: Brush, fir: boolean, light: boolean) {
@@ -147,6 +180,18 @@ function fence(c: Brush, w: number, h: number) {
     for (const z of [8, 23]) box(c, -3, -3, z, w + 6, h + 6, 7, rail);
     box(c, -6, -6, 0, 12, 12, 37, bark);
     box(c, -7, -7, 35, 14, 14, 4, rail);
+}
+
+function brokenFence(c: Brush) {
+    for (const start of [-147, 51]) {
+        for (let i = 0; i <= 2; i++) {
+            c.save();
+            const x = start + i*48;
+            c.translate(horizontal(x, 0), depth(x, 0) * .72);
+            fence(c, i < 2 ? 48 : 0, 0);
+            c.restore();
+        }
+    }
 }
 
 function flag(c: Brush) {
@@ -301,32 +346,29 @@ function trough(c: Brush) {
 export class Meadow {
     private pen?: Pen;
     private chapter = -1;
-    private ground!: ReturnType<typeof sprite>;
+    private cache = new SpriteCache();
+    private ground!: Sprite;
     private puddles: number[][] = [];
     private scenery: Layer[] = [];
-    // Each open stretch follows its own guard post as the flock turns.
-    private brokenFence = sprite(321, 155, -159, -96, c => {
-        for (const start of [-147, 51]) {
-            for (let i = 0; i <= 2; i++) {
-                c.save();
-                const x = start + i*48;
-                c.translate(horizontal(x, 0), depth(x, 0) * .72);
-                fence(c, i < 2 ? 48 : 0, 0);
-                c.restore();
-            }
-        }
-    });
+    private brokenFence!: Sprite;
 
     draw(ctx: Brush, width: number, height: number, pen: Pen, obstacles: Obstacle[], actors: Layer[], chapter: number, time = 0, gaps: readonly {x: number; y: number}[] = []) {
         const weather = weatherForChapter(chapter);
-        if (pen !== this.pen || chapter !== this.chapter) {
+        // Round up in quarter steps so small viewport changes reuse the image.
+        const density = Math.max(.75, Math.min(1.5, Math.ceil(ctx.getTransform().a * 4) / 4));
+        if (pen !== this.pen || chapter !== this.chapter || density !== this.cache.density) {
+            this.cache.reset(density);
             this.chapter = chapter;
             this.pen = pen;
-            this.scenery = [];
             this.puddles = weather === 'clear' ? [] : [[307,164,136],[687,758,108],[164,756,80]];
             if (chapter === 0) this.puddles.push([615,459,129]);
-            this.ground = sprite(.94*width + .342*height + 224, depth(width,height)*.72 + 250,
-                -.342*height - 112, -150, c => this.paint(c, ctx, width, height, pen, obstacles));
+            this.ground = this.cache.sprite(.94*width + .342*height + 224, depth(width,height)*.72 + 250,
+                -.342*height - 112, -150, c => {
+                    // An uncached ground is painted again every frame.
+                    this.scenery = [];
+                    this.paint(c, ctx, width, height, pen, obstacles);
+                });
+            this.brokenFence = this.cache.sprite(321, 155, -159, -96, brokenFence);
         }
         this.ground(ctx, 0, 0);
         if (isRaining(weather)) onGround(ctx, () => splashes(ctx, weather, time, width, height, this.puddles));
@@ -339,6 +381,7 @@ export class Meadow {
     }
 
     private paint(c: Brush, ctx: Brush, w: number, h: number, pen: Pen, obstacles: Obstacle[]) {
+        const sprite = this.cache.sprite;
         const chapter = this.chapter, storm = isRaining(weatherForChapter(chapter));
         const level = chapter + 1;
         const lesson = lessons[chapter];
@@ -346,7 +389,7 @@ export class Meadow {
         const farmhouse = level === lessons.length;
         let seed = 2137 + chapter*53;
         const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-        const place = (x: number, y: number, model: ReturnType<typeof sprite>) =>
+        const place = (x: number, y: number, model: Sprite) =>
             this.scenery.push({depth: depth(x, y), draw: () => model(ctx, x, y)});
         pasture(c, w, h, random, storm);
 
@@ -422,7 +465,8 @@ export class Meadow {
                         box(b,14,34,0,13,13,13,apple);
                     }));
                 } else {
-                    place(x, y, sprite(3*r, 3*r, -1.5*r, -2*r, b => boulder(b, r, random() < .4)));
+                    const warm = random() < .4;
+                    place(x, y, sprite(3*r, 3*r, -1.5*r, -2*r, b => boulder(b, r, warm)));
                 }
             }
             for (const [x, y, size] of this.puddles) puddle(c, x, y, size);
