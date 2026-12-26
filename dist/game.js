@@ -293,12 +293,13 @@ class Game {
         this.updateView();
     }
     setupInput() {
-        const enableRain = () => {
+        const enableAudio = () => {
+            this.sound.prime();
             this.audioEnabled = true;
             this.updateRain();
         };
-        window.addEventListener('click', enableRain, { once: true });
-        window.addEventListener('keydown', enableRain, { once: true });
+        window.addEventListener('click', enableAudio, { once: true });
+        window.addEventListener('keydown', enableAudio, { once: true });
         window.addEventListener('keydown', e => {
             if (document.querySelector('dialog[open]') || e.altKey || e.ctrlKey || e.metaKey)
                 return;
@@ -505,16 +506,14 @@ class Game {
     }
     update(dt) {
         const { sheep, chapter } = this.session;
-        const moving = this.activeDogs.filter(dog => dog.destination);
-        const spooked = sheep.map(s => s.state === SheepState.SPOOKED);
+        const previous = sheep.map(s => s.state);
         const score = this.session.step(dt);
-        for (const dog of moving)
-            if (!dog.destination)
-                this.sound.dogDone(dog.id);
         sheep.forEach((s, i) => {
-            if (s.state === SheepState.SPOOKED && !spooked[i])
-                this.sound.scream();
-            else if (s.state === SheepState.FLOCKING && Math.random() < 0.003)
+            if (s.state === previous[i])
+                return;
+            if (s.state === SheepState.PENNED)
+                this.sound.bleat(true);
+            else if (s.state === SheepState.SPOOKED || s.state === SheepState.FLOCKING)
                 this.sound.bleat();
         });
         this.chapterComplete = score.complete;
