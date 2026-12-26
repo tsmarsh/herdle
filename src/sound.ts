@@ -1,40 +1,96 @@
-// Procedural sound effects via Web Audio API
+import { DEFAULT_CONFIG } from './config.js';
 import type { Weather } from './story.js';
 
-interface DogVoice {
-    freq: number;
-    type: OscillatorType;
+// Only the standalone Mac / offline bundle supplies these base64 WAVs.
+declare const EMBEDDED_SOUNDS: Record<string, string> | undefined;
+
+async function wave(file: string): Promise<ArrayBuffer> {
+    if (typeof EMBEDDED_SOUNDS !== 'undefined') {
+        return Uint8Array.from(atob(EMBEDDED_SOUNDS[file]), c => c.charCodeAt(0)).buffer;
+    }
+    const response = await fetch(new URL('../sounds/' + file, import.meta.url));
+    if (!response.ok) throw new Error('Missing animal sound: ' + file);
+    return response.arrayBuffer();
 }
 
-const DOG_VOICES: Record<string, DogVoice> = {
-    ace:  { freq: 320, type: 'square' },
-    shep: { freq: 440, type: 'sawtooth' },
-    duke: { freq: 220, type: 'square' },
-    fido: { freq: 520, type: 'triangle' },
-};
-
 export default class SoundEngine {
-    private ctx: AudioContext | null = null;
-    private master: GainNode | null = null;
+    private ctx?: AudioContext;
+    private master?: GainNode;
+    private readonly samples = new Map<string, Promise<AudioBuffer | undefined>>();
+    private readonly firstBarks = new Map(DEFAULT_CONFIG.dogs.map(({id}) =>
+        [id, wave(id + '-1.wav').catch(() => undefined)]));
+    private readonly lastBark = new Map<string, number>();
+    private barkAfter = 0;
+    private bleatAfter = 0;
+    private lastBleat = 0;
 
     private rainBuffer?: AudioBuffer;
     private rain?: { source: AudioBufferSourceNode; gain: GainNode };
     private rainStop?: number;
 
-    private getCtx(): AudioContext {
-        if (!this.ctx) {
-            this.ctx = new AudioContext();
-            this.master = this.ctx.createGain();
-            this.master.gain.value = 0.4;
-            this.master.connect(this.ctx.destination);
+    private getCtx(): AudioContext | undefined {
+        try {
+            if (!this.ctx) {
+                this.ctx = new AudioContext();
+                this.master = this.ctx.createGain();
+                this.master.gain.value = 0.4;
+                this.master.connect(this.ctx.destination);
+            }
+            if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
+            return this.ctx;
+        } catch {
+            // A browser without audio permission can still play the game.
+            return undefined;
         }
-        if (this.ctx.state === 'suspended') this.ctx.resume();
-        return this.ctx;
     }
 
-    private out(): GainNode {
-        this.getCtx();
-        return this.master!;
+    // Fetch each dog's first answer ahead of time, but only open Web Audio
+    // and decode samples in response to a gesture (including on iOS).
+    prime(): void {
+        const ctx = this.getCtx();
+        if (!ctx || this.samples.size) return;
+        for (const [id, first] of this.firstBarks) {
+            this.decode(ctx, id + '-1', first);
+            this.decode(ctx, id + '-2', wave(id + '-2.wav'));
+        }
+        for (let i = 1; i <= 4; i++) this.decode(ctx, 'sheep-' + i, wave('sheep-' + i + '.wav'));
+        this.firstBarks.clear();
+    }
+
+    private decode(ctx: AudioContext, name: string, bytes: Promise<ArrayBuffer | undefined>): void {
+        this.samples.set(name, bytes.then(data => data && ctx.decodeAudioData(data)).catch(() => undefined));
+    }
+
+    private async play(ctx: AudioContext, name: string, volume: number): Promise<void> {
+        const when = ctx.currentTime;
+        const buffer = await this.samples.get(name);
+        // A late response must not queue up a chorus after a slow download.
+        if (!buffer || ctx.currentTime - when > .45 || document.hidden || document.querySelector('dialog[open]')) return;
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        const gain = ctx.createGain();
+        gain.gain.value = volume;
+        source.connect(gain).connect(this.master!);
+        source.start();
+    }
+
+    dogAck(dogId: string): void {
+        this.prime();
+        const ctx = this.ctx;
+        // A group order gets one reply, even if the whole pack is selected.
+        if (!ctx || ctx.currentTime < this.barkAfter) return;
+        this.barkAfter = ctx.currentTime + .4;
+        const variant = this.lastBark.get(dogId) === 1 ? 2 : 1;
+        this.lastBark.set(dogId, variant);
+        void this.play(ctx, dogId + '-' + variant, .8).catch(() => {});
+    }
+
+    bleat(penned = false): void {
+        const ctx = this.ctx;
+        if (!ctx || ctx.currentTime < this.bleatAfter) return;
+        this.bleatAfter = ctx.currentTime + 2;
+        this.lastBleat = this.lastBleat % 4 + 1;
+        void this.play(ctx, 'sheep-' + this.lastBleat, penned ? .42 : .55).catch(() => {});
     }
 
     // Low-pass noise under short, scattered bursts of patter on the grass.
@@ -57,7 +113,8 @@ export default class SoundEngine {
     setWeather(weather: Weather): void {
         const volume = weather === 'storm' ? .06 : weather === 'rain' ? .032 : 0;
         if (!volume && !this.rain) return;
-        const ctx = volume ? this.getCtx() : this.ctx!;
+        const ctx = volume ? this.getCtx() : this.ctx;
+        if (!ctx) return;
         if (!this.rain) {
             const source = ctx.createBufferSource();
             this.rainBuffer ??= this.makeRain(ctx);
@@ -80,89 +137,5 @@ export default class SoundEngine {
                 this.rain = undefined;
             }, 360);
         }
-    }
-
-    // ── Dog barks ──
-
-    /** Short bark when dog receives a destination */
-    dogAck(dogId: string): void {
-        const voice = DOG_VOICES[dogId] ?? DOG_VOICES.ace;
-        this.barkOnce(voice.freq, voice.type, 0);
-    }
-
-    /** Happy double-bark when dog arrives */
-    dogDone(dogId: string): void {
-        const voice = DOG_VOICES[dogId] ?? DOG_VOICES.ace;
-        const pitch = voice.freq * 1.15; // slightly higher = happy
-        this.barkOnce(pitch, voice.type, 0);
-        this.barkOnce(pitch * 1.05, voice.type, 0.12);
-    }
-
-    private barkOnce(freq: number, type: OscillatorType, delay: number): void {
-        const ctx = this.getCtx();
-        const now = ctx.currentTime + delay;
-
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, now);
-        osc.frequency.exponentialRampToValueAtTime(freq * 0.45, now + 0.09);
-
-        gain.gain.setValueAtTime(0.25, now);
-        gain.gain.setValueAtTime(0.25, now + 0.03);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-
-        osc.connect(gain);
-        gain.connect(this.out());
-        osc.start(now);
-        osc.stop(now + 0.12);
-    }
-
-    // ── Sheep sounds ──
-
-    /** Gentle bleat for moving sheep */
-    bleat(): void {
-        this.sheepSound(350 + Math.random() * 100, 8, 40, 0.08, 0.25);
-    }
-
-    /** Panicked scream for spooked sheep */
-    scream(): void {
-        this.sheepSound(550 + Math.random() * 150, 14, 90, 0.15, 0.35);
-    }
-
-    private sheepSound(freq: number, vibratoRate: number, vibratoDepth: number, volume: number, duration: number): void {
-        const ctx = this.getCtx();
-        const now = ctx.currentTime;
-
-        const osc = ctx.createOscillator();
-        const lfo = ctx.createOscillator();
-        const lfoGain = ctx.createGain();
-        const env = ctx.createGain();
-
-        // Main voice
-        osc.type = 'triangle';
-        osc.frequency.value = freq;
-
-        // Vibrato
-        lfo.type = 'sine';
-        lfo.frequency.value = vibratoRate;
-        lfoGain.gain.value = vibratoDepth;
-        lfo.connect(lfoGain);
-        lfoGain.connect(osc.frequency);
-
-        // Envelope
-        env.gain.setValueAtTime(0, now);
-        env.gain.linearRampToValueAtTime(volume, now + 0.02);
-        env.gain.setValueAtTime(volume, now + duration * 0.6);
-        env.gain.linearRampToValueAtTime(0, now + duration);
-
-        osc.connect(env);
-        env.connect(this.out());
-
-        osc.start(now);
-        lfo.start(now);
-        osc.stop(now + duration + 0.02);
-        lfo.stop(now + duration + 0.02);
     }
 }

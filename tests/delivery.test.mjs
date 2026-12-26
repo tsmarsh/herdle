@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 test('a change to a nested import refreshes the entire browser game together', t => {
     const root = mkdtempSync(join(tmpdir(), 'herdle-website-'));
     t.after(() => rmSync(root, { recursive: true, force: true }));
-    for (const file of ['index.html', 'style.css', 'fonts', 'dist']) {
+    for (const file of ['index.html', 'style.css', 'fonts', 'dist', 'sounds']) {
         cpSync(new URL('../' + file, import.meta.url), join(root, file), { recursive: true });
     }
     const build = fileURLToPath(new URL('../scripts/build-www.mjs', import.meta.url));
@@ -20,7 +20,7 @@ test('a change to a nested import refreshes the entire browser game together', t
         assert.ok(page.includes(`href="${prefix}/style.css"`));
         assert.ok(page.includes(`href="${prefix}/fonts/fredoka.woff2"`));
         assert.ok(page.includes('href="#sheep"'));
-        for (const path of ['dist/game.js', 'dist/renderer.js', 'dist/animals.js', 'style.css', 'fonts/fredoka.woff2']) {
+        for (const path of ['dist/game.js', 'dist/renderer.js', 'dist/animals.js', 'style.css', 'fonts/fredoka.woff2', 'sounds/ace-1.wav', 'sounds/sheep-4.wav']) {
             assert.deepEqual(readFileSync(join(root, 'www', prefix, path)), readFileSync(join(root, path)));
         }
         return prefix;
@@ -28,5 +28,8 @@ test('a change to a nested import refreshes the entire browser game together', t
     const before = publish();
     assert.equal(publish(), before);
     appendFileSync(join(root, 'dist/animals.js'), '\n// New animal art\n');
-    assert.notEqual(publish(), before);
+    const refreshed = publish();
+    assert.notEqual(refreshed, before);
+    appendFileSync(join(root, 'sounds/ace-1.wav'), Buffer.from([0]));
+    assert.notEqual(publish(), refreshed);
 });

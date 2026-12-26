@@ -1,17 +1,23 @@
 // WKWebView and browsers opening a file directly cannot reliably import local
 // ES modules. Bundle only the offline edition, keeping the website unchanged.
 import { build } from 'esbuild';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const output = process.argv[2];
 if (!output) throw new Error('Usage: node macOS/bundle.mjs path/to/Herdle.html');
 
+const sounds = {};
+for (const file of await readdir(root + 'sounds')) {
+    if (file.endsWith('.wav')) sounds[file] = await readFile(root + 'sounds/' + file, 'base64');
+}
+
 async function inline(entry) {
     const { outputFiles } = await build({
         absWorkingDir: root, entryPoints: [entry], write: false, bundle: true,
         platform: 'browser', format: 'iife', target: 'safari16',
-        loader: { '.woff2': 'dataurl' }
+        loader: { '.woff2': 'dataurl' },
+        define: { EMBEDDED_SOUNDS: JSON.stringify(sounds), 'import.meta.url': '""' }
     });
     if (outputFiles.length !== 1) throw new Error('Expected one file for ' + entry);
     return outputFiles[0].text;

@@ -4,7 +4,7 @@ import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFi
 // A cached renderer and a fresh game can disagree about how to draw the board.
 // Give the whole module graph a shared path so relative imports, the stylesheet
 // and its font always come from the same build as the entry point.
-const assets = ['dist', 'fonts', 'style.css'];
+const assets = ['dist', 'fonts', 'sounds', 'style.css'];
 const hash = createHash('sha256');
 function include(path) {
     if (statSync(path).isDirectory()) {
