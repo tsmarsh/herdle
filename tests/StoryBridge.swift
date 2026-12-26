@@ -90,37 +90,40 @@ struct StoryBridge {
     }
 
     @MainActor static func checkFarmCues(_ game: Simulation) throws {
-        var cues = FarmCues()
         _ = try game.load(4)
-        guard try cues.clip(for: game.step(0)) == nil else { throw Failure("The field opened with a bark.") }
+        guard try game.step(0).voice == nil else { throw Failure("The field opened with a bark.") }
         try game.move(x: 935, y: 450)
-        let sent = try game.step(0)
-        guard cues.clip(for: sent) == "ace-1", cues.clip(for: sent) == nil else {
+        guard try game.step(0).voice == "ace-ack", try game.step(0).voice == nil else {
             throw Failure("Ace must answer exactly once per order.")
         }
-        var clips: [String] = []
+        var calls: [String] = []
         for _ in 0..<140 {
             let frame = try game.step(0.05)
-            if let clip = cues.clip(for: frame) { clips.append(clip) }
+            if let voice = frame.voice { calls.append(voice) }
             if frame.complete { break }
         }
-        guard clips == ["sheep-1", "sheep-2"] else {
-            throw Failure("Expected a reaction and a different bleat at the pen, heard \(clips).")
+        guard calls == ["lamb-alert", "lamb-safe"] else {
+            throw Failure("Expected the same lamb to react and settle, heard \(calls).")
         }
-        cues.reset()
-        _ = try game.load(8)
-        _ = try cues.clip(for: game.step(0))
-        try game.toggle("shep")
-        guard try cues.clip(for: game.step(0)) == nil else { throw Failure("Selecting a dog should be quiet.") }
-        try game.move(x: 600, y: 500)
-        let pack = try cues.clip(for: game.step(0))
-        try game.move(x: 700, y: 400)
-        guard pack == "shep-1", try cues.clip(for: game.step(0)) == nil else {
-            throw Failure("Rapid team orders should get a single bark.")
+
+        _ = try game.load(0)
+        try game.move(x: 750, y: 500)
+        guard try game.step(0).voice == "ace-ack" else { throw Failure("Ace did not acknowledge the order.") }
+        for _ in 0..<12 { _ = try game.step(0.05) }
+        try game.move(x: 920, y: 300)
+        guard try game.step(0).voice == "ace-redirect" else {
+            throw Failure("Ace should react differently to a mid-run change of direction.")
         }
-        for _ in 0..<10 { _ = try cues.clip(for: game.step(0.05)) }
-        try game.move(x: 500, y: 500)
-        guard try cues.clip(for: game.step(0)) == "ace-2" else { throw Failure("Expected Ace's other bark.") }
+        for _ in 0..<140 {
+            let frame = try game.step(0.05)
+            if frame.complete {
+                guard frame.voice == "shep-reunion", try game.step(0).voice == nil else {
+                    throw Failure("Expected one happy reply from Shep at the reunion.")
+                }
+                return
+            }
+        }
+        throw Failure("Ace did not reach Shep.")
     }
 
     static func checkPersonalBest(_ winningRun: Scorecard) throws {

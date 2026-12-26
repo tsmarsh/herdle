@@ -138,7 +138,7 @@ private final class GameSession {
     func load(_ index: Int) {
         guard let engine, chapters.indices.contains(index) else { return }
         do {
-            sounds.reset()
+            sounds.stop()
             let field = try engine.load(index)
             chapter = field.chapter
             opening = chapter == 0
@@ -206,7 +206,7 @@ private final class GameSession {
     }
 
     private func render(_ frame: Frame) {
-        sounds.update(frame, audible: running)
+        if running, let voice = frame.voice { sounds.play(voice) }
         pasture.update(frame, time: elapsed, showPaw: showPaw)
         // Avoid invalidating SwiftUI for animal motion alone.
         let names = frame.dogs.filter { $0.state != "lost" }.map(\.id)
