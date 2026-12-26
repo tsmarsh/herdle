@@ -67,7 +67,10 @@ private final class GameSession {
     let table = Entity()
     let pasture = Pasture()
     @ObservationIgnored var subscription: EventSubscription?
-    @ObservationIgnored var active = false
+    @ObservationIgnored var active = false {
+        didSet { if !active { sounds.stop() } }
+    }
+    @ObservationIgnored private let sounds = FarmSounds()
     @ObservationIgnored var reduceMotion = false
     @ObservationIgnored private var engine: Simulation?
     @ObservationIgnored private var elapsed = 0.0
@@ -94,8 +97,12 @@ private final class GameSession {
     private(set) var hint = ""
     private(set) var complete = false
     private(set) var failure: String?
-    var paused = false
-    var choosing = false
+    var paused = false {
+        didSet { if paused { sounds.stop() } }
+    }
+    var choosing = false {
+        didSet { if choosing { sounds.stop() } }
+    }
 
     func choose() {
         page = chapter / 4
@@ -131,6 +138,7 @@ private final class GameSession {
     func load(_ index: Int) {
         guard let engine, chapters.indices.contains(index) else { return }
         do {
+            sounds.reset()
             let field = try engine.load(index)
             chapter = field.chapter
             opening = chapter == 0
@@ -198,6 +206,7 @@ private final class GameSession {
     }
 
     private func render(_ frame: Frame) {
+        sounds.update(frame, audible: running)
         pasture.update(frame, time: elapsed, showPaw: showPaw)
         // Avoid invalidating SwiftUI for animal motion alone.
         let names = frame.dogs.filter { $0.state != "lost" }.map(\.id)

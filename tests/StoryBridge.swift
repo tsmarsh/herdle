@@ -76,6 +76,7 @@ struct StoryBridge {
             throw Failure("Missing two-dog scorecard for The Open Gate.")
         }
         try checkPersonalBest(card)
+        try checkFarmCues(game)
 
         let ford = try game.load(21)
         guard !ford.water.isEmpty else { throw Failure("Missing floodwater.") }
@@ -85,7 +86,41 @@ struct StoryBridge {
         guard finale.clicks == 0, finale.elapsedTicks == 0, finale.dogsUsed == 0, finale.scorecard == nil else {
             throw Failure("The last chapter inherited the previous run.")
         }
-        print("JavaScriptCore decoded all 23 chapters, lost dogs, guards, strays, floodwater, clicks, time and chapter scorecards.")
+        print("JavaScriptCore decoded all 23 chapters, lost dogs, guards, strays, floodwater, clicks, time, chapter scorecards and animal cues.")
+    }
+
+    @MainActor static func checkFarmCues(_ game: Simulation) throws {
+        var cues = FarmCues()
+        _ = try game.load(4)
+        guard try cues.clip(for: game.step(0)) == nil else { throw Failure("The field opened with a bark.") }
+        try game.move(x: 935, y: 450)
+        let sent = try game.step(0)
+        guard cues.clip(for: sent) == "ace-1", cues.clip(for: sent) == nil else {
+            throw Failure("Ace must answer exactly once per order.")
+        }
+        var clips: [String] = []
+        for _ in 0..<140 {
+            let frame = try game.step(0.05)
+            if let clip = cues.clip(for: frame) { clips.append(clip) }
+            if frame.complete { break }
+        }
+        guard clips == ["sheep-1", "sheep-2"] else {
+            throw Failure("Expected a reaction and a different bleat at the pen, heard \(clips).")
+        }
+        cues.reset()
+        _ = try game.load(8)
+        _ = try cues.clip(for: game.step(0))
+        try game.toggle("shep")
+        guard try cues.clip(for: game.step(0)) == nil else { throw Failure("Selecting a dog should be quiet.") }
+        try game.move(x: 600, y: 500)
+        let pack = try cues.clip(for: game.step(0))
+        try game.move(x: 700, y: 400)
+        guard pack == "shep-1", try cues.clip(for: game.step(0)) == nil else {
+            throw Failure("Rapid team orders should get a single bark.")
+        }
+        for _ in 0..<10 { _ = try cues.clip(for: game.step(0.05)) }
+        try game.move(x: 500, y: 500)
+        guard try cues.clip(for: game.step(0)) == "ace-2" else { throw Failure("Expected Ace's other bark.") }
     }
 
     static func checkPersonalBest(_ winningRun: Scorecard) throws {

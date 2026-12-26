@@ -55,6 +55,54 @@ struct Frame: Codable, Equatable {
     let regrouping: Bool
 }
 
+// Detect transitions once, even when controls ask for another copy of the
+// same frame. Cooldowns use active game time, just like the stopwatch.
+struct FarmCues {
+    private var previous: Frame?
+    private var nextBark = 0, lastBleat = -180
+    private var lastDog = ""
+    private var variants = [String: Int]()
+
+    mutating func reset() {
+        previous = nil
+        nextBark = 0
+        lastBleat = -180
+    }
+
+    mutating func clip(for frame: Frame) -> String? {
+        defer { previous = frame }
+        guard let previous, frame.clicks > 0 else { return nil }
+        let now = frame.elapsedTicks
+        if frame.clicks > previous.clicks, now >= nextBark {
+            let sent = frame.dogs.filter { $0.selected && $0.state == "dog" && $0.destination != nil }
+            if !sent.isEmpty {
+                // One voice per order. Rotate through a group on repeated sends.
+                let index = sent.firstIndex { $0.id == lastDog } ?? -1
+                lastDog = sent[(index + 1) % sent.count].id
+                nextBark = now + 24
+                return variant(lastDog, count: 2)
+            }
+        }
+        guard now >= nextBark else { return nil }
+        let penned = frame.sheep.contains { $0.state == "penned" } && frame.penned > previous.penned
+        let reacting = zip(previous.sheep, frame.sheep).contains { before, after in
+            (before.state == "grazing" && after.state == "flocking") ||
+            (before.state != "spooked" && after.state == "spooked")
+        }
+        // Allow three seconds between reactions. At the pen, just wait
+        // for the previous bleat to finish (the longest is under 1.5s).
+        guard (penned && now - lastBleat >= 90) || (reacting && now - lastBleat >= 180) else { return nil }
+        lastBleat = now
+        return variant("sheep", count: 4)
+    }
+
+    private mutating func variant(_ name: String, count: Int) -> String {
+        let index = variants[name, default: 0] % count + 1
+        variants[name] = index
+        return "\(name)-\(index)"
+    }
+}
+
 // The game engine scores one whole run. Preserve that run's stats together.
 struct Scorecard: Codable, Equatable {
     let sheep, elapsedTicks, clicks, dogsUsed: Int

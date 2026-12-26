@@ -38,7 +38,7 @@
         };
         A10000000000000000000003 = {
             isa = PBXGroup;
-            children = ( A10000000000000000000005, A10000000000000000000020, A10000000000000000000016, A10000000000000000000017, A10000000000000000000004, );
+            children = ( A10000000000000000000005, A10000000000000000000020, A10000000000000000000016, A10000000000000000000017, A10000000000000000000021, A10000000000000000000004, );
             sourceTree = "<group>";
         };
         A10000000000000000000004 /* Products */ = {
@@ -62,7 +62,7 @@
         };
         A10000000000000000000007 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
         A10000000000000000000008 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-        A10000000000000000000009 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ( A10000000000000000000019, ); runOnlyForDeploymentPostprocessing = 0; };
+        A10000000000000000000009 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ( A10000000000000000000019, A10000000000000000000022, ); runOnlyForDeploymentPostprocessing = 0; };
         A10000000000000000000010 = { isa = XCConfigurationList; buildConfigurations = ( A10000000000000000000012, A10000000000000000000013, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
         A10000000000000000000011 = { isa = XCConfigurationList; buildConfigurations = ( A10000000000000000000014, A10000000000000000000015, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
         A10000000000000000000012 = {
@@ -110,6 +110,8 @@
         };
         A10000000000000000000019 /* Simulation.js in Resources */ = { isa = PBXBuildFile; fileRef = A10000000000000000000017; };
         A10000000000000000000020 = { isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Herdle.xcconfig; sourceTree = "<group>"; };
+        A10000000000000000000021 /* sounds */ = { isa = PBXFileReference; lastKnownFileType = folder; path = "../sounds"; sourceTree = "<group>"; };
+        A10000000000000000000022 /* sounds in Resources */ = { isa = PBXBuildFile; fileRef = A10000000000000000000021; };
     };
     rootObject = A10000000000000000000001;
 }
