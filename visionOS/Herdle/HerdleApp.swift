@@ -439,7 +439,7 @@ private struct ControlPanel: View {
 private extension Scorecard {
     var clickText: String { clicks == 1 ? "1 click" : "\(clicks) clicks" }
     var dogText: String { dogsUsed == 1 ? "1 dog" : "\(dogsUsed) dogs" }
-    var spoken: String { "\(sheep) out of 3 sheep. \(time.spoken), \(clickText), \(dogText)." }
+    var spoken: String { "\(sheep) out of 3 golden sheep. \(time.spoken), \(clickText), \(dogText)." }
     var goals: String {
         let team = parDogs == 1 ? "1 dog" : "\(parDogs) dogs"
         return "Time goal ≤ \(parSeconds)s     •     Team goal ≤ \(parClicks) clicks and \(team)"
@@ -465,11 +465,11 @@ private struct ChapterResult: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(card.spoken)
-        .accessibilityHint("One sheep for finishing, one for the time goal and one for meeting both team targets. " + card.goals)
+        .accessibilityHint("One golden sheep for finishing, one for the time goal and one for meeting both team targets. " + card.goals)
     }
 }
 
-// A tiny square-edged fleece and charcoal face, like the sheep in the pasture.
+// The pasture sheep keep their white fleeces. Only a scorecard earns gold.
 private struct SheepGrade: View {
     let count: Int
     let size: CGFloat
@@ -477,23 +477,40 @@ private struct SheepGrade: View {
     var body: some View {
         HStack(spacing: size / 8) {
             ForEach(0..<3, id: \.self) { slot in
+                let earned = slot < count
                 Canvas { context, _ in
-                    context.scaleBy(x: size / 16, y: size / 16)
+                    context.scaleBy(x: size / 20, y: size / 20)
                     func block(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ color: Color) {
                         context.fill(Path(CGRect(x: x, y: y, width: w, height: h)), with: .color(color))
                     }
-                    let charcoal = Color(red: 0.16, green: 0.22, blue: 0.21)
-                    block(3, 2, 10, 12, charcoal)
-                    block(1, 4, 14, 7, charcoal)
-                    block(4, 1, 8, 8, .white)
-                    block(2, 3, 12, 5, .white)
-                    block(4, 7, 8, 8, charcoal)
-                    block(6, 9, 1.5, 2, .white)
-                    block(9, 9, 1.5, 2, .white)
-                    block(7, 12, 2, 1, .pink)
+                    let rim = Color(red: 167/255, green: 99/255, blue: 13/255)
+                    let amber = Color(red: 236/255, green: 163/255, blue: 27/255)
+                    let gold = Color(red: 1, green: 207/255, blue: 56/255)
+                    let glint = Color(red: 1, green: 242/255, blue: 162/255)
+                    let charcoal = Color(red: 56/255, green: 70/255, blue: 67/255)
+                    let peach = Color(red: 1, green: 0.68, blue: 0.61)
+                    block(5, 1, 10, 9, rim)
+                    block(3, 3, 14, 7, rim)
+                    block(1, 6, 18, 5, rim)
+                    block(2, 7, 16, 3, amber)
+                    block(4, 4, 12, 6, amber)
+                    block(4, 4, 12, 4, gold)
+                    block(6, 2, 8, 7, gold)
+                    block(6, 2, 6, 1, glint)
+                    block(4, 4, 3, 2, glint)
+                    block(0, 9, 20, 5, charcoal)
+                    block(1, 10, 3, 2, peach)
+                    block(16, 10, 3, 2, peach)
+                    block(4, 8, 3, 8, charcoal)
+                    block(13, 8, 3, 8, charcoal)
+                    block(6, 10, 8, 9, charcoal)
+                    block(6, 11, 2, 3, .white)
+                    block(12, 11, 2, 3, .white)
+                    block(9, 15, 2, 1, peach)
                 }
                 .frame(width: size, height: size)
-                .opacity(slot < count ? 1 : 0.3)
+                .saturation(earned ? 1 : 0)
+                .opacity(earned ? 1 : 0.3)
             }
         }
     }
