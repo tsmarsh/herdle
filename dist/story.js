@@ -223,8 +223,12 @@ export class Journey {
         this.notice = '';
         if (this.lostDogs.length > 1) {
             const friend = this.lostDogs.find(d => d.pos.dist(point) < 70);
-            if (friend)
-                point = at(friend.pos.x - 68, friend.pos.y);
+            if (friend) {
+                // A rescuer must come to a full stop beside each waiting dog.
+                // Along the left fence only the right-hand spot is reachable.
+                const offset = friend.pos.x - 68 < dog.radius ? 68 : -68;
+                point = at(friend.pos.x + offset, friend.pos.y);
+            }
         }
         if (dog.destination && dog.destination.dist(point) > 22)
             dog.destination = null;
@@ -286,7 +290,9 @@ export class Journey {
             if (this.guards.every(Boolean))
                 this.firstWatchCovered = true;
             const pastRocks = this.sheep.every(s => obstacles.every(rock => s.pos.y > rock.pos.y + rock.radius || s.pos.x > rock.pos.x + rock.radius));
-            if (this.firstWatchCovered && pastRocks)
+            // Scenery beyond the pen must never let a team finish early on
+            // the first watch. Every flock that is home has cleared the bend.
+            if (this.firstWatchCovered && (pastRocks || home))
                 this.changedWatch = true;
         }
         if (!home)

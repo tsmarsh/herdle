@@ -193,3 +193,37 @@ test('playtest checks goals and blocked starts while allowing a continuous hedge
     reunion.pieces.find(p => p.kind === 'friend').y = 450;
     assert.match(issues(reunion).join(' '), /farther/);
 });
+
+test('both rescuers can reach lost dogs waiting along the left fence', () => {
+    const level = levelFromChapter(8);
+    for (const dog of level.pieces) dog.x = dog.kind === 'friend' ? 40 : 800;
+    assert.deepEqual(issues(level), []);
+    const game = createLevelSession(level);
+    const result = drive(game, [['ace', [[40, 215]]], ['shep', [[40, 685]]]]);
+    assert.equal(result.complete, true);
+    assert.equal(result.penned, 2);
+});
+
+test('a tree beyond the pen cannot bypass either watch on a custom field', () => {
+    const level = blankLevel();
+    level.pieces.push(
+        { kind: 'dog', dog: 'shep', x: 190, y: 230 },
+        { kind: 'dog', dog: 'duke', x: 170, y: 835 },
+        { kind: 'watch', x: 420, y: 210 },
+        { kind: 'watch', x: 370, y: 780 },
+        { kind: 'nextWatch', x: 170, y: 680 },
+        { kind: 'nextWatch', x: 370, y: 780 },
+        { kind: 'tree', x: 1130, y: 800, radius: 50 }
+    );
+    assert.deepEqual(issues(level), []);
+    const game = createLevelSession(level);
+    const home = drive(game, [['ace', [[940, 450]]]]);
+    assert.equal(home.penned, 1);
+    assert.equal(home.complete, false);
+    assert.equal(game.journey.gaps[0].x, 420);
+    assert.equal(drive(game, [['shep', [[420, 210]]]]).complete, false);
+    assert.equal(game.journey.gaps[0].x, 420, 'one guard is still missing');
+    assert.equal(drive(game, [['duke', [[370, 780]]]]).complete, false);
+    assert.equal(game.journey.gaps[0].x, 170);
+    assert.equal(drive(game, [['shep', [[170, 680]]]]).complete, true);
+});
