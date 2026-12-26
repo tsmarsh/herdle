@@ -49,6 +49,8 @@ test('pinches command only selected dogs and a repeated target cancels the order
     assert.equal(fresh.dogs[0].selected, true);
     assert.equal(fresh.clicks, 0);
     assert.equal(fresh.elapsedTicks, 0);
+    assert.equal(fresh.dogsUsed, 0);
+    assert.equal(fresh.scorecard, null);
 });
 
 function advance(frame, seconds) {
@@ -97,11 +99,17 @@ test('pinching each heart with a different dog reunites the whole pack', () => {
     const first = advance(frame, 6);
     assert.equal(first.dogs.find(d => d.id === duke.id).matchedBy, 'ace');
     assert.equal(first.penned, 1);
+    assert.equal(first.dogsUsed, 1);
+    assert.equal(first.scorecard, null);
     api.toggle('ace');
     api.toggle('shep');
     api.move(fido.x, fido.y);
     const reunion = advance(frame, 6);
     assert.equal(reunion.complete, true);
+    assert.deepEqual(reunion.scorecard, {
+        sheep: 3, clicks: 2, dogsUsed: 2, elapsedTicks: reunion.elapsedTicks,
+        parSeconds: 15, parClicks: 3, parDogs: 2
+    });
     assert.ok(reunion.dogs.every(d => d.state === 'dog'));
 });
 

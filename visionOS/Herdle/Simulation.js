@@ -856,6 +856,63 @@ var Herdle = (() => {
     }
   };
 
+  // dist/score.js
+  var targets = [
+    [8, 2, 1],
+    // Caught in the Storm
+    [14, 4, 1],
+    // A Flash of Ginger
+    [14, 4, 1],
+    // The Long Hedge
+    [17, 5, 1],
+    // The Old Orchard
+    [10, 3, 1],
+    // By the Brook
+    [14, 5, 1],
+    // Across the Lane
+    [24, 8, 1],
+    // The Stone Wall
+    [35, 14, 1],
+    // The Switchback
+    [15, 3, 2],
+    // Two Distant Barks
+    [22, 8, 2],
+    // Clover Field
+    [15, 5, 2],
+    // The Open Gate
+    [30, 10, 2],
+    // The Shortcut
+    [24, 8, 1],
+    // Wait for Me
+    [30, 9, 1],
+    // Woolly Parade
+    [14, 4, 1],
+    // Soft Paws
+    [35, 9, 1],
+    // The Shy Lamb
+    [16, 5, 1],
+    // The Rising Brook
+    [28, 8, 1],
+    // The Flood Meadow
+    [22, 6, 3],
+    // Two Gaps
+    [65, 17, 4],
+    // Changing Watch
+    [35, 9, 1],
+    // The Quiet Fold
+    [30, 9, 2],
+    // The Broken Ford
+    [75, 18, 4]
+    // The Last Pasture
+  ];
+  function scoreChapter(chapter, { elapsedTicks, clicks, dogsUsed }) {
+    const [parSeconds, parClicks, parDogs] = targets[chapter];
+    const quick = elapsedTicks <= parSeconds * 60;
+    const efficient = clicks <= parClicks && dogsUsed <= parDogs;
+    const sheep = 1 + Number(quick) + Number(efficient);
+    return { sheep, elapsedTicks, clicks, dogsUsed, parSeconds, parClicks, parDogs };
+  }
+
   // dist/session.js
   var width2 = 1200;
   var height2 = 900;
@@ -882,6 +939,7 @@ var Herdle = (() => {
     const journey = new Journey(lesson, dogs, sheep, field);
     let remainder = 0, complete = false;
     let clicks = 0, elapsedTicks = 0;
+    const commanded = /* @__PURE__ */ new Set();
     function move3(x, y) {
       if (complete || !(x >= 0 && x <= width2 && y >= 0 && y <= height2))
         return [];
@@ -892,6 +950,7 @@ var Herdle = (() => {
         if (!dog.selected || journey.lostDogs.includes(dog))
           continue;
         journey.order(dog, point);
+        commanded.add(dog);
         ordered = true;
         if (dog.destination)
           sent.push(dog);
@@ -921,7 +980,9 @@ var Herdle = (() => {
         if (s.state === SheepState.PENNED)
           penned++;
       }
-      return { penned, complete, clicks, elapsedTicks };
+      const dogsUsed = commanded.size;
+      const scorecard = complete ? scoreChapter(chapter, { elapsedTicks, clicks, dogsUsed }) : null;
+      return { penned, complete, clicks, elapsedTicks, dogsUsed, scorecard };
     }
     return { field, chapter, journey, dogs, sheep, move: move3, step: step2 };
   }

@@ -56,6 +56,8 @@ test('one click directs the whole team, including redirects and cancellations', 
     const ready = wait(game, 1);
     assert.equal(ready.clicks, 0);
     assert.equal(ready.elapsedTicks, 0);
+    assert.equal(ready.dogsUsed, 0);
+    assert.equal(ready.scorecard, null);
 
     ace.selected = shep.selected = true;
     assert.deepEqual(game.move(500, 450), [ace, shep]);
@@ -64,6 +66,7 @@ test('one click directs the whole team, including redirects and cancellations', 
     assert.equal(game.step(0).clicks, 2);
     assert.deepEqual(game.move(300, 330), []);
     assert.equal(game.step(0).clicks, 3);
+    assert.equal(game.step(0).dogsUsed, 2, "count each working dog only once");
     assert.equal(wait(game, 1).elapsedTicks, 60, 'the clock keeps running while the dogs wait');
 });
 

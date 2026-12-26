@@ -1,5 +1,6 @@
 import { DEFAULT_CONFIG } from './config.js';
 import { Dog, Sheep, SheepState } from './entities.js';
+import { scoreChapter } from './score.js';
 import { chapters, Journey, lessons, storyField } from './story.js';
 import Vector from './vector.js';
 const width = 1200, height = 900;
@@ -30,6 +31,7 @@ export function createSession(chapter, config = DEFAULT_CONFIG) {
     const journey = new Journey(lesson, dogs, sheep, field);
     let remainder = 0, complete = false;
     let clicks = 0, elapsedTicks = 0;
+    const commanded = new Set();
     function move(x, y) {
         if (complete || !(x >= 0 && x <= width && y >= 0 && y <= height))
             return [];
@@ -40,6 +42,7 @@ export function createSession(chapter, config = DEFAULT_CONFIG) {
             if (!dog.selected || journey.lostDogs.includes(dog))
                 continue;
             journey.order(dog, point);
+            commanded.add(dog);
             ordered = true;
             if (dog.destination)
                 sent.push(dog);
@@ -71,7 +74,9 @@ export function createSession(chapter, config = DEFAULT_CONFIG) {
             if (s.state === SheepState.PENNED)
                 penned++;
         }
-        return { penned, complete, clicks, elapsedTicks };
+        const dogsUsed = commanded.size;
+        const scorecard = complete ? scoreChapter(chapter, { elapsedTicks, clicks, dogsUsed }) : null;
+        return { penned, complete, clicks, elapsedTicks, dogsUsed, scorecard };
     }
     return { field, chapter, journey, dogs, sheep, move, step };
 }
