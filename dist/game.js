@@ -3,17 +3,42 @@ import { chapters, weatherForChapter } from './story.js';
 import { passages } from './passages.js';
 import { createSession } from './session.js';
 import Renderer from './renderer.js';
-import { progressKey, restoreJourney } from './progress.js';
+import { encodeJourney, progressKey, restoreJourney } from './progress.js';
+import { betterScore } from './score.js';
 import Vector from './vector.js';
 import { loadConfig, saveConfig, DEFAULT_CONFIG } from './config.js';
 import SoundEngine from './sound.js';
 const element = (id) => document.getElementById(id);
 const dialog = (id) => element(id);
+function clock(seconds) {
+    return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
 function stopwatch(ticks, complete) {
-    const seconds = Math.floor(ticks / 60);
     const fraction = complete ? String(Math.round(ticks % 60 * 100 / 60)).padStart(2, '0')
         : Math.floor(ticks % 60 / 6);
-    return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + '.' + fraction;
+    return clock(Math.floor(ticks / 60)) + '.' + fraction;
+}
+function rating(sheep) {
+    const icons = document.createElement('span');
+    icons.className = 'sheep-rating';
+    icons.setAttribute('role', 'img');
+    icons.setAttribute('aria-label', sheep + ' out of 3 sheep');
+    for (let i = 0; i < 3; i++) {
+        icons.insertAdjacentHTML('beforeend', '<svg aria-hidden="true"><use href="#sheep"/></svg>');
+        if (i < sheep)
+            icons.lastElementChild.classList.add('earned');
+    }
+    return icons;
+}
+function showScorecard(score) {
+    element('result-rating').replaceChildren(rating(score.sheep));
+    element('result-time').textContent = stopwatch(score.elapsedTicks, true);
+    element('result-clicks').textContent = String(score.clicks);
+    element('result-dogs').textContent = String(score.dogsUsed);
+    element('goal-time').textContent = clock(score.parSeconds);
+    element('goal-clicks').textContent = String(score.parClicks);
+    element('goal-dogs').textContent = String(score.parDogs);
+    element('story-result').hidden = false;
 }
 const opening = {
     title: 'The Way Home', action: 'Find Shep',
@@ -37,6 +62,7 @@ class Game {
     chapterTitle = '';
     config = loadConfig();
     completedChapters;
+    best;
     sound = new SoundEngine();
     audioEnabled = false;
     coarsePointer = matchMedia('(pointer: coarse)');
@@ -83,8 +109,9 @@ class Game {
         });
         window.addEventListener('focus', () => this.updateRain());
         window.addEventListener('blur', () => this.updateRain());
-        const { current, finished } = restoreJourney(key => localStorage.getItem(key));
+        const { current, finished, best } = restoreJourney(key => localStorage.getItem(key));
         this.completedChapters = finished;
+        this.best = best;
         this.loadChapter(current);
         document.fonts.ready.then(() => this.resize());
         requestAnimationFrame((t) => this.loop(t));
@@ -94,7 +121,7 @@ class Game {
     }
     saveJourney(current) {
         try {
-            localStorage.setItem(progressKey, JSON.stringify({ current, chapters: [...this.completedChapters] }));
+            localStorage.setItem(progressKey, encodeJourney(current, this.completedChapters, this.best));
         }
         catch {
             element('save-warning').textContent = 'Progress could not be saved on this device.';
@@ -128,7 +155,6 @@ class Game {
         this.updateHUD();
         this.updateScore(this.session.step(0));
         element('story-result').hidden = true;
-        element('story-result').textContent = '';
         if (chapter === 0)
             this.showStory(opening);
         else
@@ -139,6 +165,7 @@ class Game {
         element('story-title').textContent = beat.title;
         element('story-passage').textContent = beat.passage;
         element('story-action').textContent = beat.action;
+        element('story-action').setAttribute('aria-describedby', this.chapterComplete ? 'story-passage story-result' : 'story-passage');
         element('story-card').hidden = false;
         element('hud').hidden = element('controls-hint').hidden = true;
         this.updateView();
@@ -185,10 +212,6 @@ class Game {
             element('clicks').textContent = String(clicks);
         if (element('stopwatch').textContent !== time)
             element('stopwatch').textContent = time;
-        if (complete) {
-            element('story-result').textContent = clicks + (clicks === 1 ? ' click' : ' clicks') + ' · ' + time;
-            element('story-result').hidden = false;
-        }
     }
     updateHUD() {
         for (const dog of this.activeDogs) {
@@ -395,15 +418,31 @@ class Game {
             }
             label.textContent = String(i + 1);
             const done = this.completedChapters.has(i);
-            card.setAttribute('aria-label', 'Chapter ' + (i + 1) + '. ' + name + (done ? '. Complete' : ''));
-            card.append(label, name);
-            if (done) {
+            let description = 'Chapter ' + (i + 1) + '. ' + name + (done ? '. Complete' : '');
+            const best = this.best.get(i);
+            if (done)
+                card.classList.add('done');
+            card.append(label);
+            if (best) {
+                const details = document.createElement('span');
+                details.className = 'best-score';
+                const stats = document.createElement('small');
+                stats.textContent = 'Best ' + stopwatch(best.elapsedTicks, true) +
+                    ' · ' + best.clicks + (best.clicks === 1 ? ' click' : ' clicks') +
+                    ' · ' + best.dogsUsed + (best.dogsUsed === 1 ? ' dog' : ' dogs');
+                details.append(name, rating(best.sheep), stats);
+                card.append(details);
+                description += '. ' + best.sheep + ' out of 3 sheep. ' + stats.textContent;
+            }
+            else
+                card.append(name);
+            if (done && !best) {
                 const check = document.createElement('span');
                 check.className = 'done-mark';
                 check.textContent = '✓';
-                card.classList.add('done');
                 card.append(check);
             }
+            card.setAttribute('aria-label', description);
             card.addEventListener('click', () => {
                 dialog('level-select').close();
                 this.loadChapter(i);
@@ -480,8 +519,11 @@ class Game {
         });
         this.chapterComplete = score.complete;
         this.updateScore(score);
-        if (!score.complete)
+        if (!score.scorecard)
             return this.updateHint();
+        showScorecard(score.scorecard);
+        if (betterScore(score.scorecard, this.best.get(chapter)))
+            this.best.set(chapter, score.scorecard);
         this.completedChapters.add(chapter);
         this.saveJourney(this.nextChapter());
         this.showStory(passages[chapter]);

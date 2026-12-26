@@ -81,9 +81,22 @@
                 <div aria-live="polite" aria-atomic="true">
                     <h2 id="story-title"></h2>
                     <p id="story-passage"></p>
-                    <p id="story-result" hidden></p>
+                    <table id="story-result" hidden>
+                        <caption class="sr-only">One sheep for finishing, one for the time target and one for meeting both click and dog targets.</caption>
+                        <thead><tr><th scope="col">Rating</th><th scope="col">Time</th><th scope="col">Clicks</th><th scope="col">Dogs</th></tr></thead>
+                        <tbody>
+                            <tr>
+                                <th scope="row" id="result-rating"></th>
+                                <td id="result-time"></td><td id="result-clicks"></td><td id="result-dogs"></td>
+                            </tr>
+                            <tr class="targets">
+                                <th scope="row">Target</th>
+                                <td id="goal-time"></td><td id="goal-clicks"></td><td id="goal-dogs"></td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
-                <button id="story-action" aria-describedby="story-passage story-result"></button>
+                <button id="story-action" aria-describedby="story-passage"></button>
             </section>
             <div id="hud" role="group" aria-label="Select dogs"></div>
             <p id="controls-hint" role="status">Click the field to move Ace</p>

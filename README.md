@@ -16,6 +16,8 @@ Serve the project directory over HTTP, for example with `npx serve .`, and open 
 
 Your first dog order starts the stopwatch. Each order counts as one click, even when you send several dogs together. Redirecting or cancelling counts too. Selecting dogs and moving the camera are free. The clock pauses with the game and stops when you finish the field. Restarting or opening another field resets both counters.
 
+Each field awards up to **three sheep**. Earn one for finishing, one for meeting the time target and one for staying within both the click and dog targets. A dog counts once when you give it an order, however many times you send it. The chapter menu keeps your best run on this device. Ties go to the fastest run, then to fewer clicks and finally fewer dogs. Earlier completions keep their checkmark until you replay them for a score.
+
 ## The Way Home
 
 The first 20 fields come in pairs. Try a new skill in the first field, then use it in a trickier situation in the next. Pick any field from the chapter menu. If you played the shorter story, your checkmarks follow the skills you learned.

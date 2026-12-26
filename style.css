@@ -133,6 +133,11 @@ h3 { margin: 20px 0 8px; font-weight: 600 }
     font-variant-numeric: tabular-nums;
 }
 .lesson .done .level-number { background: var(--green); color: white }
+.best-score { flex: 1; display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center }
+.best-score small { grid-column: 1 / -1; color: var(--green); font-weight: 500; font-size: 14px }
+.sheep-rating { display: inline-flex; gap: .16em; vertical-align: middle }
+.sheep-rating svg { width: 1.1em; height: 1em }
+.sheep-rating svg:not(.earned) { opacity: .25; filter: grayscale(1) }
 .done-mark { margin-left: auto; color: var(--green) }
 .lesson-fields .level-card:only-child, .lesson-fields .level-card:nth-child(3) { grid-column: 1 / -1 }
 .dog-configs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
@@ -171,6 +176,7 @@ input { display: block; width: 100%; accent-color: var(--green); margin: 6px 0 }
     .dog-configs { grid-template-columns: 1fr }
     dialog { padding: 18px }
     .lesson .level-card { padding: 9px 7px; font-size: 15px; gap: 6px }
+    .lesson-fields:has(.best-score) { grid-template-columns: minmax(0, 1fr) }
     .lesson .level-number { width: 22px; height: 22px; font-size: 13px }
     .lesson .done { position: relative }
     .lesson .done-mark { position: absolute; left: 20px; top: calc(50% + 3px); background: var(--cream); border-radius: 50%; font-size: 11px; width: 13px; text-align: center }
@@ -203,12 +209,19 @@ input { display: block; width: 100%; accent-color: var(--green); margin: 6px 0 }
 #resume:hover, #story-action:hover { background: #204b3a }
 #story-card {
     display: flex; align-items: center; gap: 24px;
-    width: min(100%, 650px); padding: 17px 21px;
+    width: min(100%, 700px); padding: 17px 21px;
     border-radius: 24px; background: var(--cream); box-shadow: var(--shadow);
 }
 #story-title { margin: 0 0 3px; letter-spacing: -.025em; line-height: 1.15; font-size: 26px }
 #story-passage { font-size: 17px; line-height: 1.3; font-weight: 450 }
-#story-result { margin-top: 8px; font-weight: 650; color: var(--green) }
+#story-result {
+    width: 100%; margin-top: 12px; padding-top: 8px; border-top: 1px solid #d8dbbf;
+    text-align: center; font-size: 20px; font-weight: 650; border-spacing: 0;
+}
+#story-result :is(th, td) { padding: 0 3px }
+#story-result :is(thead, .targets) { font-size: 14px; font-weight: 500; color: var(--green) }
+#story-result th { font-weight: 550 }
+#story-result .sheep-rating { font-size: 26px }
 #story-action { flex: none; font-size: 18px; box-shadow: 0 3px 0 #193a30 }
 #story-action::after { content: ''; width: .45em; height: .45em; border-right: 3px solid; border-top: 3px solid; transform: rotate(45deg) }
 #score-icon { color: #373c3d }
@@ -234,6 +247,8 @@ body[data-weather="clearing"] .sky {
     #story-card { gap: 14px; padding: 14px 16px }
     #story-title { font-size: 22px }
     #story-passage, #story-action { font-size: 16px }
+    #story-result { font-size: 18px }
+    #story-result .sheep-rating { font-size: 21px }
 }
 @media (min-width: 540px) and (max-width: 690px) {
     h1 { font-size: 0 }
@@ -253,14 +268,20 @@ body[data-weather="clearing"] .sky {
 }
 @media (max-width: 520px) {
     #story-card { flex-direction: column; text-align: center; gap: 12px; max-width: 375px }
+    #story-card > div { width: 100% }
     #story-action { min-height: 43px }
 }
 @media (max-height: 540px) and (min-width: 540px) {
     footer { width: clamp(192px, 29%, 260px); right: auto }
+    footer:has(#story-card:not([hidden]) #story-result:not([hidden])) { width: clamp(242px, 40%, 300px) }
     #hud { flex-wrap: wrap; justify-content: start }
     .dog { font-size: 15px; gap: 5px; padding: 3px 5px }
     .dog svg { width: 19px; height: 19px }
     #story-card { flex-direction: column; align-items: start; gap: 9px; width: 100%; padding: 12px; border-radius: 18px }
+    #story-card > div { width: 100% }
+    #story-result { font-size: 16px; margin-top: 7px; padding-top: 5px }
+    #story-result .sheep-rating { font-size: 16px }
+    #story-result :is(thead, .targets) { font-size: 13px }
     #story-passage { font-size: 14px }
     #story-title { font-size: 18px }
     #story-action { min-height: 34px; padding: 4px 12px; font-size: 15px }
