@@ -9,13 +9,14 @@ async function wave(file: string): Promise<ArrayBuffer> {
         return Uint8Array.from(atob(EMBEDDED_SOUNDS[file]), c => c.charCodeAt(0)).buffer;
     }
     const response = await fetch(new URL('../sounds/' + file, import.meta.url));
-    if (!response.ok) throw new Error('Missing animal sound: ' + file);
+    if (!response.ok) throw new Error('Missing sound: ' + file);
     return response.arrayBuffer();
 }
 
-// A bark and a bleat can overlap. A new expression in either family
-// replaces its own previous call, even when a download finishes late.
-interface VoiceChannel {
+// Barks, bleats and plops can overlap. A new cue only replaces the
+// previous one on the same channel, even if downloads finish out of order.
+interface Channel {
+    gain: number;
     request: number;
     fade?: () => void;
 }
@@ -26,8 +27,9 @@ export default class SoundEngine {
     private readonly samples = new Map<string, Promise<AudioBuffer | undefined>>();
     private readonly firstBarks = new Map(voiceClips.filter(name => name.endsWith('-ack'))
         .map(name => [name, wave(name + '.wav').catch(() => undefined)]));
-    private readonly pack: VoiceChannel = { request: 0 };
-    private readonly flock: VoiceChannel = { request: 0 };
+    private readonly pack: Channel = { gain: .8, request: 0 };
+    private readonly flock: Channel = { gain: .55, request: 0 };
+    private readonly impact: Channel = { gain: .65, request: 0 };
 
     private rainBuffer?: AudioBuffer;
     private rain?: { source: AudioBufferSourceNode; gain: GainNode };
@@ -54,15 +56,15 @@ export default class SoundEngine {
     prime(): void {
         const ctx = this.getCtx();
         if (!ctx || this.samples.size) return;
-        for (const name of voiceClips) {
+        for (const name of ['plop', ...voiceClips]) {
             const bytes = this.firstBarks.get(name) ?? wave(name + '.wav');
             this.samples.set(name, bytes.then(data => data && ctx.decodeAudioData(data)).catch(() => undefined));
         }
         this.firstBarks.clear();
     }
 
-    stopVoices(): void {
-        for (const channel of [this.pack, this.flock]) {
+    stopCues(): void {
+        for (const channel of [this.pack, this.flock, this.impact]) {
             channel.request++;
             channel.fade?.();
             channel.fade = undefined;
@@ -70,22 +72,32 @@ export default class SoundEngine {
     }
 
     voice(name: string | null): void {
-        if (!name || document.hidden || !document.hasFocus() || document.querySelector('dialog[open]')) return;
-        this.prime();
-        if (!this.ctx) return;
+        if (!name) return;
         const sheep = name.startsWith('ewe-') || name.startsWith('lamb-');
-        void this.play(this.ctx, name, sheep ? this.flock : this.pack).catch(() => {});
+        this.cue(name, sheep ? this.flock : this.pack);
     }
 
-    private async play(ctx: AudioContext, name: string, channel: VoiceChannel): Promise<void> {
+    plop(): void {
+        this.cue('plop', this.impact);
+    }
+
+    private cue(name: string, channel: Channel): void {
+        if (document.hidden || !document.hasFocus() || document.querySelector('dialog[open]')) return;
+        this.prime();
+        if (this.ctx) void this.play(this.ctx, name, channel).catch(() => {});
+    }
+
+    private async play(ctx: AudioContext, name: string, channel: Channel): Promise<void> {
         const requested = ++channel.request;
         const when = ctx.currentTime;
         const buffer = await this.samples.get(name);
-        if (!buffer || requested !== channel.request || ctx.currentTime - when > .45) return;
+        // A late plop would sound like a second landing on the rebound.
+        const deadline = channel === this.impact ? .08 : .45;
+        if (!buffer || requested !== channel.request || ctx.currentTime - when > deadline) return;
         const source = ctx.createBufferSource();
         source.buffer = buffer;
         const gain = ctx.createGain();
-        gain.gain.value = channel === this.pack ? .8 : .55;
+        gain.gain.value = channel.gain;
         source.connect(gain).connect(this.master!);
         channel.fade?.();
         source.start();

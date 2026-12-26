@@ -7,9 +7,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setImmediate } from 'node:timers/promises';
 import SoundEngine from '../dist/sound.js';
-import { voiceClips as calls } from '../dist/voices.js';
+import { voiceClips } from '../dist/voices.js';
 
-test('the offline game carries the same distinct voices as the pasture on the web', t => {
+const calls = [...voiceClips, 'plop'];
+
+test('the offline game carries the same voices and plop as the pasture on the web', t => {
     const dir = mkdtempSync(join(tmpdir(), 'herdle-offline-'));
     t.after(() => rmSync(dir, {recursive: true, force: true}));
     const bundle = fileURLToPath(new URL('../macOS/bundle.mjs', import.meta.url));
@@ -77,7 +79,7 @@ test('a new expression interrupts its own family, leaving the other voice alone'
     await setImmediate();
     assert.deepEqual(played, ['ace-redirect', 'lamb-alarm', 'lamb-safe']);
     assert.deepEqual(stopped, ['lamb-alarm']);
-    engine.stopVoices();
+    engine.stopCues();
     assert.deepEqual(stopped, ['lamb-alarm', 'ace-redirect', 'lamb-safe']);
 });
 
@@ -96,7 +98,7 @@ test('pausing or changing chapter discards pending calls and allows fresh ones',
     const {engine, played, release} = pasture(t, {delayed: 'ewe-alert'});
     engine.voice('ewe-alert');
     await setImmediate();
-    engine.stopVoices();
+    engine.stopCues();
     release();
     await setImmediate();
     engine.voice('shep-reunion');
@@ -118,4 +120,31 @@ test('unavailable, hidden and stale voices stay silent without blocking playback
     engine.voice('ewe-safe');
     await setImmediate();
     assert.deepEqual(played, ['ewe-safe']);
+});
+
+test('a landing can be heard over a bark and a startled bleat without cutting either short', async t => {
+    const {engine, played, stopped} = pasture(t);
+    engine.voice('shep-ack');
+    await setImmediate();
+    engine.voice('lamb-alarm');
+    await setImmediate();
+    engine.plop();
+    await setImmediate();
+    assert.deepEqual(played, ['shep-ack', 'lamb-alarm', 'plop']);
+    assert.deepEqual(stopped, []);
+    engine.stopCues();
+    assert.deepEqual(stopped, played);
+});
+
+test('a slow landing sample stays silent on the rebound, then plays on the next landing', async t => {
+    const {engine, audio, played, release} = pasture(t, {delayed: 'plop'});
+    engine.plop();
+    await setImmediate();
+    audio.currentTime += .24;
+    release();
+    await setImmediate();
+    assert.deepEqual(played, []);
+    engine.plop();
+    await setImmediate();
+    assert.deepEqual(played, ['plop']);
 });

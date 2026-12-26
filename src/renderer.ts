@@ -57,7 +57,7 @@ export class Camera {
 
 export default class Renderer extends Camera {
     showGuide = true;
-    readonly droppings: { pos: Vector; at: number }[] = [];
+    readonly droppings: { pos: Vector; at: number; landed?: boolean }[] = [];
     private ctx: CanvasRenderingContext2D;
     private meadow = new Meadow();
     private ratio = 1;
@@ -187,7 +187,7 @@ export default class Renderer extends Camera {
         ctx.restore();
     }
 
-    draw(dogs: Dog[], sheep: Sheep[], obstacles: Obstacle[], pen: Pen, time: number, chapter: number, journey: Journey, celebration?: Celebration): void {
+    draw(dogs: Dog[], sheep: Sheep[], obstacles: Obstacle[], pen: Pen, time: number, chapter: number, journey: Journey, celebration?: Celebration): boolean {
         const ctx = this.ctx;
         ctx.resetTransform();
         ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -210,12 +210,20 @@ export default class Renderer extends Camera {
                 ctx.restore();
             }
         }));
+        // Use the same clock as the animation. Two landings on one frame
+        // share a single cue, and a bounce never triggers a second one.
+        let plop = false;
         for (let i = this.droppings.length - 1; i >= 0; i--) {
-            const { pos, at } = this.droppings[i];
+            const pile = this.droppings[i];
+            const { pos, at } = pile;
             const pose = droppingPose(time - at, this.reducedMotion.matches);
             if (!pose) {
                 this.droppings.splice(i, 1);
                 continue;
+            }
+            if (pose.landed && !pile.landed) {
+                pile.landed = true;
+                plop = true;
             }
             actors.push({ depth: depth(pos), draw: () => {
                 const p = project(pos);
@@ -270,5 +278,6 @@ export default class Renderer extends Camera {
             });
         }
         if (this.aim) this.ring(project(this.aim), 20, '#fff');
+        return plop;
     }
 }

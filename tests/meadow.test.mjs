@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Meadow } from '../dist/meadow.js';
 import { storyField } from '../dist/story.js';
+import Renderer from '../dist/renderer.js';
+import Vector from '../dist/vector.js';
 
 // Record paint operations reaching the screen when a browser limits how
 // many backing stores it can create. The visible canvas is already open.
@@ -25,7 +27,7 @@ function pasture(t, limit = Infinity) {
     });
     const meadow = new Meadow();
     const fields = [storyField(5), storyField(6)];
-    let scale, grass, details, cached;
+    let scale = 1, grass, details, cached;
     const screen = {
         ...brush,
         getTransform: () => ({ a: scale }),
@@ -42,7 +44,7 @@ function pasture(t, limit = Infinity) {
         meadow.draw(screen, 1200, 900, pen, obstacles, [], chapter);
         return { grass, details, cached };
     }
-    return { draw, surfaces };
+    return { draw, surfaces, screen };
 }
 
 test('the pasture still paints each frame when even the first sprite is refused', t => {
@@ -75,4 +77,34 @@ test('a phone reuses its smaller ground until zoom or a chapter change releases 
     assert.ok(zoomed[0].width > width);
     draw(1.25, 6);
     assert.ok(zoomed.every(image => image.width * image.height === 0));
+});
+
+test('only the first impact frame signals a plop, even with overlapping falls', t => {
+    const motion = {matches: false};
+    globalThis.window = {matchMedia: () => motion};
+    t.after(() => { delete globalThis.window; });
+    const {screen} = pasture(t);
+    const canvas = {width: 1200, height: 900, getContext: () => screen};
+    Object.assign(screen, {canvas, resetTransform() {}, clearRect() {}, ellipse() {}});
+    const renderer = new Renderer(canvas, 1200, 900);
+    const {pen} = storyField(5);
+    const frame = time => renderer.draw([], [], [], pen, time, 5, {gaps: [], lostDogs: []});
+    const drop = at => renderer.droppings.push({pos: new Vector(300, 400), at});
+
+    assert.equal(frame(0), false);
+    drop(100);
+    drop(100);
+    drop(150);
+    assert.equal(frame(339), false);
+    assert.equal(frame(340), true, 'simultaneous landings share a cue');
+    assert.equal(frame(340), false, 'a repeated frame is silent');
+    assert.equal(frame(400), true, 'another landing between frames is still heard');
+    assert.equal(frame(580), false, 'the second touchdown is silent');
+    motion.matches = true;
+    drop(600);
+    assert.equal(frame(600), true, 'a still pile lands immediately');
+    motion.matches = false;
+    assert.equal(frame(840), false, 'changing motion preference never replays the cue');
+    drop(900);
+    assert.equal(frame(5000), false, 'an expired pile cannot plop');
 });

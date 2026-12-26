@@ -213,12 +213,20 @@ export default class Renderer extends Camera {
                 ctx.restore();
             }
         }));
+        // Use the same clock as the animation. Two landings on one frame
+        // share a single cue, and a bounce never triggers a second one.
+        let plop = false;
         for (let i = this.droppings.length - 1; i >= 0; i--) {
-            const { pos, at } = this.droppings[i];
+            const pile = this.droppings[i];
+            const { pos, at } = pile;
             const pose = droppingPose(time - at, this.reducedMotion.matches);
             if (!pose) {
                 this.droppings.splice(i, 1);
                 continue;
+            }
+            if (pose.landed && !pile.landed) {
+                pile.landed = true;
+                plop = true;
             }
             actors.push({ depth: depth(pos), draw: () => {
                     const p = project(pos);
@@ -281,5 +289,6 @@ export default class Renderer extends Camera {
         }
         if (this.aim)
             this.ring(project(this.aim), 20, '#fff');
+        return plop;
     }
 }

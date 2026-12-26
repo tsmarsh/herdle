@@ -130,7 +130,7 @@ class Game {
         }
     }
     loadChapter(index) {
-        this.sound.stopVoices();
+        this.sound.stopCues();
         this.session = createSession(index, this.config);
         const { chapter, journey, dogs } = this.session;
         this.activeDogs = dogs.filter(dog => !journey.lostDogs.includes(dog));
@@ -189,7 +189,7 @@ class Game {
     updateAudio() {
         const muted = document.hidden || !document.hasFocus() || document.querySelector('dialog[open]');
         if (muted)
-            this.sound.stopVoices();
+            this.sound.stopCues();
         if (this.audioEnabled)
             this.sound.setWeather(muted ? 'clear' : weatherForChapter(this.session.chapter));
     }
@@ -539,7 +539,9 @@ class Game {
             if (elapsed > 0 && !this.chapterComplete)
                 this.update(elapsed / 1000);
             const { dogs, sheep, field, chapter, journey } = this.session;
-            this.renderer.draw(dogs, sheep, field.obstacles, field.pen, this.sceneTime, chapter, journey, this.celebration);
+            const plop = this.renderer.draw(dogs, sheep, field.obstacles, field.pen, this.sceneTime, chapter, journey, this.celebration);
+            if (plop)
+                this.sound.plop();
         }
         requestAnimationFrame((t) => this.loop(t));
     }

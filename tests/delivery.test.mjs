@@ -20,7 +20,7 @@ test('a change to a nested import refreshes the entire browser game together', t
         assert.ok(page.includes(`href="${prefix}/style.css"`));
         assert.ok(page.includes(`href="${prefix}/fonts/fredoka.woff2"`));
         assert.ok(page.includes('href="#sheep"'));
-        for (const path of ['dist/game.js', 'dist/renderer.js', 'dist/animals.js', 'style.css', 'fonts/fredoka.woff2', 'sounds/ace-ack.wav', 'sounds/lamb-safe.wav']) {
+        for (const path of ['dist/game.js', 'dist/renderer.js', 'dist/animals.js', 'style.css', 'fonts/fredoka.woff2', 'sounds/ace-ack.wav', 'sounds/lamb-safe.wav', 'sounds/plop.wav']) {
             assert.deepEqual(readFileSync(join(root, 'www', prefix, path)), readFileSync(join(root, path)));
         }
         return prefix;

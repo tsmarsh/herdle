@@ -5,7 +5,7 @@ async function wave(file) {
     }
     const response = await fetch(new URL('../sounds/' + file, import.meta.url));
     if (!response.ok)
-        throw new Error('Missing animal sound: ' + file);
+        throw new Error('Missing sound: ' + file);
     return response.arrayBuffer();
 }
 export default class SoundEngine {
@@ -14,8 +14,9 @@ export default class SoundEngine {
     samples = new Map();
     firstBarks = new Map(voiceClips.filter(name => name.endsWith('-ack'))
         .map(name => [name, wave(name + '.wav').catch(() => undefined)]));
-    pack = { request: 0 };
-    flock = { request: 0 };
+    pack = { gain: .8, request: 0 };
+    flock = { gain: .55, request: 0 };
+    impact = { gain: .65, request: 0 };
     rainBuffer;
     rain;
     rainStop;
@@ -42,38 +43,47 @@ export default class SoundEngine {
         const ctx = this.getCtx();
         if (!ctx || this.samples.size)
             return;
-        for (const name of voiceClips) {
+        for (const name of ['plop', ...voiceClips]) {
             const bytes = this.firstBarks.get(name) ?? wave(name + '.wav');
             this.samples.set(name, bytes.then(data => data && ctx.decodeAudioData(data)).catch(() => undefined));
         }
         this.firstBarks.clear();
     }
-    stopVoices() {
-        for (const channel of [this.pack, this.flock]) {
+    stopCues() {
+        for (const channel of [this.pack, this.flock, this.impact]) {
             channel.request++;
             channel.fade?.();
             channel.fade = undefined;
         }
     }
     voice(name) {
-        if (!name || document.hidden || !document.hasFocus() || document.querySelector('dialog[open]'))
-            return;
-        this.prime();
-        if (!this.ctx)
+        if (!name)
             return;
         const sheep = name.startsWith('ewe-') || name.startsWith('lamb-');
-        void this.play(this.ctx, name, sheep ? this.flock : this.pack).catch(() => { });
+        this.cue(name, sheep ? this.flock : this.pack);
+    }
+    plop() {
+        this.cue('plop', this.impact);
+    }
+    cue(name, channel) {
+        if (document.hidden || !document.hasFocus() || document.querySelector('dialog[open]'))
+            return;
+        this.prime();
+        if (this.ctx)
+            void this.play(this.ctx, name, channel).catch(() => { });
     }
     async play(ctx, name, channel) {
         const requested = ++channel.request;
         const when = ctx.currentTime;
         const buffer = await this.samples.get(name);
-        if (!buffer || requested !== channel.request || ctx.currentTime - when > .45)
+        // A late plop would sound like a second landing on the rebound.
+        const deadline = channel === this.impact ? .08 : .45;
+        if (!buffer || requested !== channel.request || ctx.currentTime - when > deadline)
             return;
         const source = ctx.createBufferSource();
         source.buffer = buffer;
         const gain = ctx.createGain();
-        gain.gain.value = channel === this.pack ? .8 : .55;
+        gain.gain.value = channel.gain;
         source.connect(gain).connect(this.master);
         channel.fade?.();
         source.start();

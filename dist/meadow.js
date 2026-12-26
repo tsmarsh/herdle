@@ -35,10 +35,11 @@ export function droppingPose(age, reducedMotion) {
     if (age >= 4000)
         return null;
     const t = reducedMotion ? 1000 : age;
-    const bounce = Math.min(1, Math.max(0, (t - 240) / 240));
-    const lift = t < 240 ? 16 * (1 - (t / 240) ** 2) : 18 * bounce * (1 - bounce);
-    const puff = Math.min(1, Math.max(0, (t - 240) / 500));
-    return { lift, puff, opacity: Math.min(1, (4000 - t) / 450) };
+    const fall = 240;
+    const bounce = Math.min(1, Math.max(0, (t - fall) / 240));
+    const lift = t < fall ? 16 * (1 - (t / fall) ** 2) : 18 * bounce * (1 - bounce);
+    const puff = Math.min(1, Math.max(0, (t - fall) / 500));
+    return { landed: t >= fall, lift, puff, opacity: Math.min(1, (4000 - t) / 450) };
 }
 export function drawDropping(c, pose) {
     c.globalAlpha *= pose.opacity;
