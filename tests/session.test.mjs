@@ -44,6 +44,50 @@ function send(game, point) {
     return wait(game, 8);
 }
 
+test('one click directs the whole team, including redirects and cancellations', () => {
+    const game = lesson(9);
+    const [ace, shep, lost] = game.dogs;
+    game.move(-1, 450);
+    game.move(500, NaN);
+    ace.selected = false;
+    game.move(500, 450);
+    lost.selected = true;
+    game.move(500, 450);
+    const ready = wait(game, 1);
+    assert.equal(ready.clicks, 0);
+    assert.equal(ready.elapsedTicks, 0);
+
+    ace.selected = shep.selected = true;
+    assert.deepEqual(game.move(500, 450), [ace, shep]);
+    assert.equal(game.step(0).clicks, 1);
+    game.move(300, 330);
+    assert.equal(game.step(0).clicks, 2);
+    assert.deepEqual(game.move(300, 330), []);
+    assert.equal(game.step(0).clicks, 3);
+    assert.equal(wait(game, 1).elapsedTicks, 60, 'the clock keeps running while the dogs wait');
+});
+
+test('the stopwatch counts only active simulation ticks through the reunion', () => {
+    const game = lesson(1);
+    const friend = game.journey.lostDogs[0].pos;
+    wait(game, 2);
+    game.move(friend.x, friend.y);
+    assert.equal(game.step(0).elapsedTicks, 0);
+    assert.equal(game.step(1 / 120).elapsedTicks, 0);
+    assert.equal(game.step(1 / 120).elapsedTicks, 1);
+    assert.equal(game.step(0).elapsedTicks, 1);
+    let ticks = 1;
+    let finish;
+    do {
+        finish = game.step(1 / 60);
+        ticks++;
+    } while (!finish.complete && ticks < 600);
+    assert.equal(finish.complete, true);
+    assert.equal(finish.elapsedTicks, ticks);
+    game.move(100, 100);
+    assert.deepEqual(wait(game, 1), finish, 'orders and time after the win leave the result intact');
+});
+
 test('the orchard blocks a straight run, but the two turns lead Ace to Shep', () => {
     const game = lesson(4);
     const shep = game.journey.lostDogs[0];
@@ -161,7 +205,8 @@ test('the open gate needs a second dog even if one dog pens the sheep and then s
     const [gap] = game.journey.gaps;
     position(game, 'shep', {x:265, y:490});
     const home = position(game, 'shep', {x:750, y:490});
-    assert.deepEqual(home, {penned:1, complete:false});
+    assert.equal(home.penned, 1);
+    assert.equal(home.complete, false);
     assert.equal(game.journey.guards[0], undefined);
     assert.equal(position(game, 'shep', gap).complete, false);
     assert.equal(game.journey.guards[0].id, 'shep');

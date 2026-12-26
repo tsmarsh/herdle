@@ -34,6 +34,8 @@ test('pinches command only selected dogs and a repeated target cancels the order
     const start = frame();
     assert.deepEqual(start.dogs.map(d => d.destination), [null, {x:470, y:540}]);
     const after = frame(1 / 30);
+    assert.equal(after.clicks, 1);
+    assert.equal(after.elapsedTicks, 2);
     assert.ok(after.dogs[1].x > start.dogs[1].x);
     assert.equal(after.dogs[0].x, start.dogs[0].x);
     api.toggle('ace');
@@ -43,7 +45,10 @@ test('pinches command only selected dogs and a repeated target cancels the order
     api.move(360, 425);
     assert.ok(frame().dogs.every(d => !d.destination));
     api.load(0);
-    assert.equal(frame().dogs[0].selected, true);
+    const fresh = frame();
+    assert.equal(fresh.dogs[0].selected, true);
+    assert.equal(fresh.clicks, 0);
+    assert.equal(fresh.elapsedTicks, 0);
 });
 
 function advance(frame, seconds) {

@@ -29,18 +29,24 @@ export function createSession(chapter, config = DEFAULT_CONFIG) {
     });
     const journey = new Journey(lesson, dogs, sheep, field);
     let remainder = 0, complete = false;
+    let clicks = 0, elapsedTicks = 0;
     function move(x, y) {
         if (complete || !(x >= 0 && x <= width && y >= 0 && y <= height))
             return [];
         const point = new Vector(x, y);
         const sent = [];
+        let ordered = false;
         for (const dog of dogs) {
             if (!dog.selected || journey.lostDogs.includes(dog))
                 continue;
             journey.order(dog, point);
+            ordered = true;
             if (dog.destination)
                 sent.push(dog);
         }
+        // One field command can direct the whole pack or cancel a previous order.
+        if (ordered)
+            clicks++;
         return sent;
     }
     function step(seconds) {
@@ -50,6 +56,8 @@ export function createSession(chapter, config = DEFAULT_CONFIG) {
         remainder += Math.min(seconds, .05);
         while (!complete && remainder >= tick) {
             remainder -= tick;
+            if (clicks > 0)
+                elapsedTicks++;
             for (const dog of dogs) {
                 const previous = dog.pos;
                 dog.updateDog(tick, field.obstacles, width, height);
@@ -63,7 +71,7 @@ export function createSession(chapter, config = DEFAULT_CONFIG) {
             if (s.state === SheepState.PENNED)
                 penned++;
         }
-        return { penned, complete };
+        return { penned, complete, clicks, elapsedTicks };
     }
     return { field, chapter, journey, dogs, sheep, move, step };
 }

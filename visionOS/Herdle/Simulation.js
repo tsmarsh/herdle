@@ -881,18 +881,23 @@ var Herdle = (() => {
     });
     const journey = new Journey(lesson, dogs, sheep, field);
     let remainder = 0, complete = false;
+    let clicks = 0, elapsedTicks = 0;
     function move3(x, y) {
       if (complete || !(x >= 0 && x <= width2 && y >= 0 && y <= height2))
         return [];
       const point = new Vector(x, y);
       const sent = [];
+      let ordered = false;
       for (const dog of dogs) {
         if (!dog.selected || journey.lostDogs.includes(dog))
           continue;
         journey.order(dog, point);
+        ordered = true;
         if (dog.destination)
           sent.push(dog);
       }
+      if (ordered)
+        clicks++;
       return sent;
     }
     function step2(seconds) {
@@ -901,6 +906,8 @@ var Herdle = (() => {
       remainder += Math.min(seconds, 0.05);
       while (!complete && remainder >= tick) {
         remainder -= tick;
+        if (clicks > 0)
+          elapsedTicks++;
         for (const dog of dogs) {
           const previous = dog.pos;
           dog.updateDog(tick, field.obstacles, width2, height2);
@@ -914,7 +921,7 @@ var Herdle = (() => {
         if (s.state === SheepState.PENNED)
           penned++;
       }
-      return { penned, complete };
+      return { penned, complete, clicks, elapsedTicks };
     }
     return { field, chapter, journey, dogs, sheep, move: move3, step: step2 };
   }
