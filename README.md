@@ -14,6 +14,8 @@ Serve the project directory over HTTP, for example with `npx serve .`, and open 
 - Use the chapter menu to revisit any field in **The Way Home**. The game saves completed chapters and where to resume on this device.
 - Press **P** to pause, resume with the button or restart the field. Open settings with **Escape** or the gear button to adjust dog personalities and sheep behavior.
 
+Your first dog order starts the stopwatch. Each order counts as one click, even when you send several dogs together. Redirecting or cancelling counts too. Selecting dogs and moving the camera are free. The clock pauses with the game and stops when you finish the field. Restarting or opening another field resets both counters.
+
 ## The Way Home
 
 The first 20 fields come in pairs. Try a new skill in the first field, then use it in a trickier situation in the next. Pick any field from the chapter menu. If you played the shorter story, your checkmarks follow the skills you learned.

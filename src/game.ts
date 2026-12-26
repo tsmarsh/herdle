@@ -12,6 +12,13 @@ import SoundEngine from './sound.js';
 const element = (id: string) => document.getElementById(id)!;
 const dialog = (id: string) => element(id) as HTMLDialogElement;
 
+function stopwatch(ticks: number, complete: boolean): string {
+    const seconds = Math.floor(ticks / 60);
+    const fraction = complete ? String(Math.round(ticks % 60 * 100 / 60)).padStart(2, '0')
+        : Math.floor(ticks % 60 / 6);
+    return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + '.' + fraction;
+}
+
 const opening = {
     title: 'The Way Home', action: 'Find Shep',
     passage: 'Thunder rattles the barn. The storm has scattered the four sheepdogs across the farm. Through the rain, Ace hears a woof from the haystack.'
@@ -124,7 +131,9 @@ class Game {
         }));
         this.canvas.setAttribute('aria-label', this.chapterTitle + ' pasture');
         this.updateHUD();
-        this.updateScore(0);
+        this.updateScore(this.session.step(0));
+        element('story-result').hidden = true;
+        element('story-result').textContent = '';
         if (chapter === 0) this.showStory(opening);
         else this.enterField();
         this.saveJourney(chapter);
@@ -165,7 +174,7 @@ class Game {
         document.title = (document.querySelector('dialog[open] h2')?.textContent || story || this.chapterTitle) + ' · Herdle';
     }
 
-    private updateScore(penned: number): void {
+    private updateScore({ penned, clicks, elapsedTicks, complete }: ReturnType<typeof this.session.step>): void {
         const { journey, sheep } = this.session;
         let score = penned + ' / ' + sheep.length;
         let label = ' sheep penned';
@@ -177,6 +186,13 @@ class Game {
         if (element('score-label').textContent !== label) {
             element('score-label').textContent = label;
             element('score-icon').setAttribute('href', sheep.length ? '#sheep' : '#dog');
+        }
+        const time = stopwatch(elapsedTicks, complete);
+        if (element('clicks').textContent !== String(clicks)) element('clicks').textContent = String(clicks);
+        if (element('stopwatch').textContent !== time) element('stopwatch').textContent = time;
+        if (complete) {
+            element('story-result').textContent = clicks + (clicks === 1 ? ' click' : ' clicks') + ' · ' + time;
+            element('story-result').hidden = false;
         }
     }
 
@@ -237,6 +253,7 @@ class Game {
 
     private moveDogs(p: Vector): void {
         const sent = this.session.move(p.x, p.y);
+        this.updateScore(this.session.step(0));
         if (sent.length && !element('story-card').hidden) this.enterField();
         for (const dog of sent) this.sound.dogAck(dog.id);
     }
@@ -440,15 +457,15 @@ class Game {
         const { sheep, chapter } = this.session;
         const moving = this.activeDogs.filter(dog => dog.destination);
         const spooked = sheep.map(s => s.state === SheepState.SPOOKED);
-        const { penned, complete } = this.session.step(dt);
+        const score = this.session.step(dt);
         for (const dog of moving) if (!dog.destination) this.sound.dogDone(dog.id);
         sheep.forEach((s, i) => {
             if (s.state === SheepState.SPOOKED && !spooked[i]) this.sound.scream();
             else if (s.state === SheepState.FLOCKING && Math.random() < 0.003) this.sound.bleat();
         });
-        this.chapterComplete = complete;
-        this.updateScore(penned);
-        if (!complete) return this.updateHint();
+        this.chapterComplete = score.complete;
+        this.updateScore(score);
+        if (!score.complete) return this.updateHint();
         this.completedChapters.add(chapter);
         this.saveJourney(this.nextChapter());
         this.showStory(passages[chapter]);
