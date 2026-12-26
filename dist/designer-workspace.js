@@ -1,0 +1,160 @@
+import { clampPiece, makePiece, parseLevel, starterLevel } from './level.js';
+export const draftKey = 'herdle-designer-v1';
+export const labels = {
+    dog: 'Dog', sheep: 'Sheep', pen: 'Pen', tree: 'Tree', rock: 'Rock', hedge: 'Hedge',
+    water: 'Water', watch: 'Guard', nextWatch: 'Next guard', friend: 'Lost dog', trail: 'Trail', chase: 'Chase'
+};
+export function palette(goal) {
+    return ['dog', goal === 'herd' ? 'sheep' : 'friend', goal === 'herd' ? 'pen' : 'trail',
+        'tree', 'rock', 'hedge', 'water', goal === 'herd' ? 'watch' : 'chase'];
+}
+export function changeGoal(level, goal) {
+    if (level.goal === goal)
+        return level;
+    const pieces = level.pieces.filter(p => ['dog', 'tree', 'rock', 'hedge', 'water'].includes(p.kind));
+    const result = { ...level, goal, pieces, timid: false };
+    if (goal === 'herd') {
+        pieces.push(makePiece('sheep', 550, 450, result), makePiece('pen', 995, 450, result));
+    }
+    else if (pieces.filter(p => p.dog).length === 4) {
+        const last = pieces.filter(p => p.dog).pop();
+        pieces[pieces.indexOf(last)] = { ...last, kind: 'friend' };
+    }
+    else {
+        pieces.push(makePiece('friend', 950, 450, result));
+    }
+    return result;
+}
+export function position({ x, y }, snap) {
+    const step = snap ? 50 : 1;
+    return { x: Math.round(x / step) * step, y: Math.round(y / step) * step };
+}
+export function replacePiece(level, index, change) {
+    const pieces = level.pieces.slice();
+    pieces[index] = clampPiece({ ...pieces[index], ...change });
+    return { ...level, pieces };
+}
+// A pen is unique. Picking Pen again moves the existing enclosure intact.
+export function placement(level, kind, at) {
+    const pen = kind === 'pen' && level.pieces.find(p => p.kind === 'pen');
+    return pen ? clampPiece({ ...pen, ...at }) : makePiece(kind, at.x, at.y, level);
+}
+export function place(level, piece) {
+    const pieces = level.pieces.slice();
+    const pen = piece.kind === 'pen' ? pieces.findIndex(p => p.kind === 'pen') : -1;
+    const index = pen < 0 ? pieces.length : pen;
+    pieces[index] = piece;
+    return { level: { ...level, pieces }, index };
+}
+function distinct(name, others) {
+    let candidate = name.trim() || 'Untitled pasture';
+    for (let i = 2; others.some(draft => draft.name === candidate); i++) {
+        const suffix = ' (' + i + ')';
+        candidate = name.slice(0, 80 - suffix.length).trim() + suffix;
+    }
+    return candidate;
+}
+export class Workspace {
+    storage;
+    drafts = [parseLevel(starterLevel())];
+    current = 0;
+    past = [];
+    future = [];
+    lastSave = null;
+    blocked = false;
+    warning = '';
+    // Fetching localStorage itself can throw, for example in a sandboxed frame.
+    constructor(storage = () => localStorage) {
+        this.storage = storage;
+        try {
+            const raw = this.storage().getItem(draftKey);
+            if (raw !== null) {
+                const { drafts, current } = JSON.parse(raw);
+                if (!Array.isArray(drafts) || !Number.isInteger(current) || !drafts[current])
+                    throw Error();
+                this.drafts = drafts.map(parseLevel);
+                this.current = current;
+                this.lastSave = raw;
+            }
+            else
+                this.save();
+        }
+        catch {
+            this.blocked = true;
+            this.warning = 'Local drafts unavailable. Export to keep your edits.';
+        }
+    }
+    get level() { return this.drafts[this.current]; }
+    get names() { return this.drafts.map(draft => draft.name); }
+    get active() { return this.current; }
+    get canUndo() { return this.past.length > 0; }
+    get canRedo() { return this.future.length > 0; }
+    save() {
+        if (this.blocked)
+            return;
+        try {
+            const storage = this.storage();
+            if (storage.getItem(draftKey) !== this.lastSave) {
+                this.blocked = true;
+                this.warning = 'Drafts changed in another tab. Export your edits before reloading.';
+                return;
+            }
+            const data = JSON.stringify({ drafts: this.drafts, current: this.current });
+            storage.setItem(draftKey, data);
+            this.lastSave = data;
+            this.warning = '';
+        }
+        catch {
+            this.warning = 'Unable to save locally. Export to keep your edits.';
+        }
+    }
+    edit(level) {
+        const others = this.drafts.filter((_, i) => i !== this.current);
+        const next = parseLevel({ ...level, name: distinct(level.name, others) });
+        if (JSON.stringify(next) === JSON.stringify(this.level))
+            return;
+        this.past.push(this.level);
+        if (this.past.length > 80)
+            this.past.shift();
+        this.future = [];
+        this.drafts[this.current] = next;
+        this.save();
+    }
+    history(redo) {
+        const next = (redo ? this.future : this.past).pop();
+        if (!next)
+            return;
+        (redo ? this.past : this.future).push(this.level);
+        this.drafts[this.current] = next;
+        this.save();
+    }
+    open(index) {
+        if (!this.drafts[index])
+            throw Error('Draft unavailable.');
+        if (index !== this.current) {
+            this.past = [];
+            this.future = [];
+        }
+        this.current = index;
+        this.save();
+    }
+    add(raw) {
+        const level = parseLevel(raw);
+        this.drafts.push({ ...level, name: distinct(level.name, this.drafts) });
+        this.open(this.drafts.length - 1);
+    }
+    remove(index) {
+        if (!this.drafts[index])
+            return;
+        this.drafts.splice(index, 1);
+        if (!this.drafts.length)
+            this.drafts.push(parseLevel(starterLevel()));
+        if (index === this.current) {
+            this.past = [];
+            this.future = [];
+        }
+        if (index < this.current || !this.drafts[this.current])
+            this.current--;
+        this.save();
+    }
+}
