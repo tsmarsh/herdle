@@ -16,6 +16,7 @@ struct StoryBridge {
             let field = try game.load(chapter)
             let frame = try game.step(0)
             guard field.chapter == chapter, !frame.dogs.isEmpty else { throw Failure("Missing chapter or team.") }
+            guard frame.droppings.isEmpty else { throw Failure("Droppings followed the flock to a new pasture.") }
         }
         // Exercise all weather values at the real Swift decoding boundary.
         for (index, expected): (Int, Weather) in [(0, .storm), (1, .rain), (2, .clearing), (3, .clear)] {

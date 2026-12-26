@@ -137,12 +137,73 @@ private final class Rain {
     }
 }
 
+// The simulation has already chosen the point and rolled the odds. Clone
+// only the three rigid parts, with no collisions or input targets.
+@MainActor
+private final class Dropping {
+    private static let models: (shadow: ModelEntity, swirl: ModelEntity, dust: ModelEntity) = {
+        var shadow = Blocks(), swirl = Blocks(), dust = Blocks()
+        shadow.box(0, 0, 0, 29, 18, 1, 0x638f43)
+        swirl.box(0, 0, 1, 26, 18, 11, 0x98512e)
+        swirl.box(-1, 0, 12, 18, 13, 7, 0xb96e3d)
+        swirl.box(2, 0, 19, 9, 7, 5, 0xcd8350)
+        swirl.box(5, 0, 24, 4, 5, 2, 0xcd8350)
+        let ink = 0x301d27, cream = 0xfff8d6
+        swirl.box(0, 9, 3, 4, 2, 1.5, ink)
+        for side: Float in [-1, 1] {
+            swirl.box(side * 6, 9, 6, 3, 2, 4, ink)
+            swirl.box(side * 9, 9, 4, 4, 2, 2, 0xff9990)
+            swirl.box(side * 2.5, 9, 4.5, 1.5, 2, 1.5, ink)
+            dust.box(side * 16, 1, 3, 6, 6, 5, cream)
+            dust.box(side * 21, -3, 8, 4, 4, 4, cream)
+        }
+        return (shadow.model("Dropping shadow"), swirl.model("Sheep dropping"), dust.model("Little puff"))
+    }()
+
+    let root = models.shadow.clone(recursive: false)
+    private let swirl = models.swirl.clone(recursive: false)
+    private let dust = models.dust.clone(recursive: false)
+    private var age = 0.0
+    private var previous: DroppingPose?
+
+    init(at point: Point2, reduceMotion: Bool) {
+        root.position = position(point.x, point.y)
+        root.addChild(swirl)
+        root.addChild(dust)
+        _ = advance(0, reduceMotion: reduceMotion)
+    }
+
+    func advance(_ seconds: Double, reduceMotion: Bool) -> Bool {
+        age += seconds
+        guard let pose = DroppingPose(age: age, reduceMotion: reduceMotion) else {
+            root.removeFromParent()
+            return false
+        }
+        if pose != previous {
+            draw(pose)
+            previous = pose
+        }
+        return true
+    }
+
+    private func draw(_ pose: DroppingPose) {
+        root.scale = V3(repeating: pose.scale)
+        swirl.position.y = pose.lift * unit
+        dust.isEnabled = pose.puff > 0
+        if dust.isEnabled {
+            dust.scale = V3(1 + pose.puff * 0.6, 1 - pose.puff, 1 - pose.puff)
+            dust.position.y = 12 * pose.puff * unit
+        }
+    }
+}
+
 @MainActor
 final class Pasture {
     let root = Entity()
     let surface = Entity()
     private var terrain: Entity?
     private var rain: Rain?
+    private var droppings: [Dropping] = []
     private let hearts, checks, gates, shields: [ModelEntity]
     private let paw, stray: ModelEntity
     private var herd: [String: Puppet] = [:]
@@ -246,6 +307,8 @@ final class Pasture {
         runs[chapter, default: 0] += 1
         time = 0
         finishedAt = nil
+        for pile in droppings { pile.root.removeFromParent() }
+        droppings.removeAll()
         terrain?.removeFromParent()
         rain?.root.removeFromParent()
         switch field.weather {
@@ -274,6 +337,7 @@ final class Pasture {
             time += seconds
             rain?.advance(seconds)
         }
+        droppings.removeAll { !$0.advance(seconds, reduceMotion: reduceMotion) }
         guard complete else { return }
         // If Reduce Motion changes mid-jump, land once and skip the rest
         // of the celebration. Returning to motion resumes ordinary idles.
@@ -288,6 +352,11 @@ final class Pasture {
     }
 
     func update(_ frame: Frame, showPaw: Bool, reduceMotion: Bool) {
+        for point in frame.droppings {
+            let pile = Dropping(at: point, reduceMotion: reduceMotion)
+            root.addChild(pile.root)
+            droppings.append(pile)
+        }
         let lost = frame.dogs.filter { $0.state == "lost" }
         let height = (86 + 9 * sin(Float(time) * 4)) * unit
         // Search and herding are disjoint. Reuse the check marks for

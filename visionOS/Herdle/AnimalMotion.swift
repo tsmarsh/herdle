@@ -130,3 +130,26 @@ struct AnimalMotion {
         return u * u * (3 - 2 * u)
     }
 }
+
+// A short fall, one rebound and a puff of dust at first contact.
+// Its lifetime keeps running under Reduce Motion even though it sits still.
+struct DroppingPose: Equatable {
+    var lift: Float = 0
+    var scale: Float = 1
+    var puff: Float = 0
+
+    init?(age: Double, reduceMotion: Bool) {
+        guard age < 4 else { return nil }
+        guard !reduceMotion else { return }
+        let t = Float(age)
+        if t < 0.21 {
+            let fall = t / 0.21
+            lift = 17 * (1 - fall * fall)
+        } else if t < 0.60 {
+            let bounce = min(1, (t - 0.21) / 0.24)
+            lift = 5 * 4 * bounce * (1 - bounce)
+            puff = (t - 0.21) / 0.39
+        }
+        scale = min(1, (4 - t) / 0.28)
+    }
+}

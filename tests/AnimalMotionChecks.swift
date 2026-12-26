@@ -46,7 +46,27 @@ struct AnimalMotionChecks {
         let lamb = celebration("sheep", index: 1), ewe = celebration("sheep", index: 2)
         precondition(lamb.firstIndex { $0.lift > 0 } != ewe.firstIndex { $0.lift > 0 },
                      "The flock should spring up at different times.")
-        print("Checked idle gestures, two routines per animal, landings, stagger, settling and Reduce Motion.")
+        checkDropping()
+        print("Checked idle gestures, celebrations, landings, a startled sheep’s plop and Reduce Motion.")
+    }
+
+    static func checkDropping() {
+        let rest = DroppingPose(age: 1, reduceMotion: false)!
+        let falling = DroppingPose(age: 0, reduceMotion: false)!
+        let landed = DroppingPose(age: 0.21, reduceMotion: false)!
+        let rebound = DroppingPose(age: 0.33, reduceMotion: false)!
+        precondition(falling.lift > rebound.lift && rebound.lift > 0 && landed.lift == 0)
+        precondition(falling.puff == 0 && rebound.puff > 0 && rest.puff == 0)
+        precondition(rest.lift == 0 && rest.scale == 1)
+        precondition(DroppingPose(age: 3.9, reduceMotion: false)!.scale < rest.scale)
+        for age in [0.0, 0.33, 1.5, 3.9] {
+            precondition(DroppingPose(age: age, reduceMotion: true) == rest,
+                         "A still dropping must never bounce or puff.")
+        }
+        for reduced in [false, true] {
+            precondition(DroppingPose(age: 4, reduceMotion: reduced) == nil,
+                         "Droppings must go away even when motion is reduced.")
+        }
     }
 
     static func celebration(_ kind: String, index: Int = 0, chapter: Int = 0, replay: Int = 0) -> [AnimalPose] {

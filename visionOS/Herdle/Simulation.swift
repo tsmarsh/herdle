@@ -49,6 +49,7 @@ struct Frame: Codable, Equatable {
     let penned, clicks, elapsedTicks, dogsUsed: Int
     let scorecard: Scorecard?
     let voice: String?
+    let droppings: [Point2]
     let complete: Bool
     let guidePoint: Point2?
     let gaps: [Gap]
