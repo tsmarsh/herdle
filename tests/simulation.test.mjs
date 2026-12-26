@@ -32,6 +32,8 @@ test('pinches command only selected dogs and a repeated target cancels the order
     api.toggle('shep');
     api.move(470, 540);
     const start = frame();
+    assert.equal(start.voice, 'shep-ack');
+    assert.equal(frame().voice, null);
     assert.deepEqual(start.dogs.map(d => d.destination), [null, {x:470, y:540}]);
     const after = frame(1 / 30);
     assert.equal(after.clicks, 1);
@@ -47,6 +49,7 @@ test('pinches command only selected dogs and a repeated target cancels the order
     api.load(0);
     const fresh = frame();
     assert.equal(fresh.dogs[0].selected, true);
+    assert.equal(fresh.voice, null);
     assert.equal(fresh.clicks, 0);
     assert.equal(fresh.elapsedTicks, 0);
     assert.equal(fresh.dogsUsed, 0);
@@ -73,6 +76,7 @@ test('the bridge delivers each lesson’s weather, team and waiting friends', ()
         assert.deepEqual(field.obstacles, obstacles.map(r => ({...r.pos, radius: r.radius})));
         const start = frame();
         assert.equal(start.complete, false);
+        assert.equal(start.voice, null);
         assert.deepEqual(frame(), start);
         assert.deepEqual(start.dogs.filter(d => d.selected).map(d => d.id), [timid ? 'shep' : 'ace']);
         for (const animal of [...start.dogs, ...start.sheep]) {

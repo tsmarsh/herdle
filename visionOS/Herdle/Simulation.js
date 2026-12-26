@@ -549,8 +549,8 @@ var Herdle = (() => {
       trail: [at(400, 155), at(635, 710)]
     },
     // One sheep, an opposite-facing pen, a corner and a switchback.
-    { team: 1, dogStart: at(235, 450), flock: [at(475, 450)], pen: pasture(450) },
-    { team: 1, dogStart: at(520, 700), flock: [at(620, 490)], pen: pasture(490, true) },
+    { team: 1, sheepVoice: "lamb", dogStart: at(235, 450), flock: [at(475, 450)], pen: pasture(450) },
+    { team: 1, sheepVoice: "lamb", dogStart: at(520, 700), flock: [at(620, 490)], pen: pasture(490, true) },
     {
       // A single open end. Give Ace room to circle as the ewe clears the corner.
       team: 1,
@@ -587,9 +587,10 @@ var Herdle = (() => {
       pen: pasture(578)
     },
     // Fido's quiet approach settles nervous sheep.
-    { team: 2, timid: true, flock: [at(485, 465)], pen: pasture(465) },
+    { team: 2, sheepVoice: "lamb", timid: true, flock: [at(485, 465)], pen: pasture(465) },
     {
       team: 2,
+      sheepVoice: "lamb",
       timid: true,
       obstacles: row(630, [430, 565], 75),
       flock: [at(425, 645)],
@@ -782,12 +783,13 @@ var Herdle = (() => {
     checkBank(dog, previous) {
       const r = dog.radius;
       if (!this.lesson.water?.some(({ x, y, width: width3, height: height3 }) => dog.pos.x > x - r && dog.pos.x < x + width3 + r && dog.pos.y > y - r && dog.pos.y < y + height3 + r))
-        return;
+        return false;
       dog.heading = Math.atan2(previous.y - dog.pos.y, previous.x - dog.pos.x);
       dog.pos = previous;
       dog.destination = null;
       dog.vel = new Vector();
       this.notice = "Deep water! Take the dry path below the bank.";
+      return true;
     }
     update(dt) {
       if (!this.lesson.friends)
@@ -913,6 +915,77 @@ var Herdle = (() => {
     return { sheep, elapsedTicks, clicks, dogsUsed, parSeconds, parClicks, parDogs };
   }
 
+  // dist/voices.js
+  var voiceClips = [
+    ...DEFAULT_CONFIG.dogs.flatMap(({ id }) => ["ack", "redirect", "water", "reunion"].map((call) => id + "-" + call)),
+    ...["lamb", "ewe"].flatMap((id) => ["alert", "alarm", "safe"].map((call) => id + "-" + call))
+  ];
+  var priority = { order: 1, alert: 2, alarm: 3, water: 4, safe: 5, reunion: 6 };
+  var Voices = class {
+    constructor(sheep, firstVoice = "ewe") {
+      __publicField(this, "pending", null);
+      __publicField(this, "nextBark", 0);
+      __publicField(this, "nextWater", 0);
+      __publicField(this, "nextAlert", 0);
+      __publicField(this, "nextAlarm", 0);
+      __publicField(this, "greeted", /* @__PURE__ */ new Set());
+      __publicField(this, "flock");
+      this.flock = sheep.map((animal, index) => ({
+        animal,
+        voice: index === 0 ? firstVoice : "lamb",
+        state: animal.state
+      }));
+    }
+    say(clip, rank, tick2) {
+      if (!this.pending || tick2 - this.pending.tick > 3 || rank > this.pending.rank) {
+        this.pending = { clip, rank, tick: tick2 };
+      }
+    }
+    take() {
+      const clip = this.pending?.clip ?? null;
+      this.pending = null;
+      return clip;
+    }
+    order(dog, redirect, tick2) {
+      if (tick2 < this.nextBark)
+        return;
+      this.nextBark = tick2 + 24;
+      this.say(dog.id + (redirect ? "-redirect" : "-ack"), priority.order, tick2);
+    }
+    water(dog, tick2) {
+      if (tick2 < this.nextWater)
+        return;
+      this.nextWater = tick2 + 60;
+      this.say(dog.id + "-water", priority.water, tick2);
+    }
+    update(journey, tick2) {
+      for (const friend of journey.lostDogs) {
+        if (this.greeted.has(friend) || !journey.rescuer(friend))
+          continue;
+        this.greeted.add(friend);
+        this.say(friend.id + "-reunion", priority.reunion, tick2);
+      }
+      for (const member of this.flock) {
+        const { state } = member.animal;
+        const previous = member.state;
+        if (state === previous)
+          continue;
+        member.state = state;
+        if (state === SheepState.PENNED) {
+          this.say(member.voice + "-safe", priority.safe, tick2);
+        } else if (state === SheepState.SPOOKED && tick2 >= this.nextAlarm) {
+          this.nextAlarm = tick2 + 120;
+          this.say(member.voice + "-alarm", priority.alarm, tick2);
+        } else if (previous === SheepState.GRAZING && state === SheepState.FLOCKING && tick2 >= this.nextAlert) {
+          this.say(member.voice + "-alert", priority.alert, tick2);
+        } else {
+          continue;
+        }
+        this.nextAlert = tick2 + 120;
+      }
+    }
+  };
+
   // dist/session.js
   var width2 = 1200;
   var height2 = 900;
@@ -937,6 +1010,7 @@ var Herdle = (() => {
       return dog;
     });
     const journey = new Journey(lesson, dogs, sheep, field);
+    const voices = new Voices(sheep, lesson.sheepVoice);
     let remainder = 0, complete = false;
     let clicks = 0, elapsedTicks = 0;
     const commanded = /* @__PURE__ */ new Set();
@@ -949,11 +1023,15 @@ var Herdle = (() => {
       for (const dog of dogs) {
         if (!dog.selected || journey.lostDogs.includes(dog))
           continue;
+        const redirect = !!dog.destination;
         journey.order(dog, point);
         commanded.add(dog);
         ordered = true;
-        if (dog.destination)
+        if (dog.destination) {
+          if (!sent.length)
+            voices.order(dog, redirect, elapsedTicks);
           sent.push(dog);
+        }
       }
       if (ordered)
         clicks++;
@@ -970,10 +1048,12 @@ var Herdle = (() => {
         for (const dog of dogs) {
           const previous = dog.pos;
           dog.updateDog(tick, field.obstacles, width2, height2);
-          if (field.water.length)
-            journey.checkBank(dog, previous);
+          if (field.water.length && journey.checkBank(dog, previous))
+            voices.water(dog, elapsedTicks);
         }
         complete = journey.update(tick);
+        if (clicks)
+          voices.update(journey, elapsedTicks);
       }
       let penned = journey.arrived;
       for (const s of sheep) {
@@ -984,7 +1064,7 @@ var Herdle = (() => {
       const scorecard = complete ? scoreChapter(chapter, { elapsedTicks, clicks, dogsUsed }) : null;
       return { penned, complete, clicks, elapsedTicks, dogsUsed, scorecard };
     }
-    return { field, chapter, journey, dogs, sheep, move: move3, step: step2 };
+    return { field, chapter, journey, dogs, sheep, move: move3, step: step2, takeVoice: () => voices.take() };
   }
 
   // dist/simulation.js
@@ -1040,6 +1120,7 @@ var Herdle = (() => {
       dogs: dogs.map(toPose),
       sheep: sheep.map(toPose),
       ...score,
+      voice: session.takeVoice(),
       guidePoint: journey.guidePoint,
       feedback: journey.feedback,
       regrouping: journey.regrouping,

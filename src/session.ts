@@ -3,6 +3,7 @@ import { Dog, Sheep, SheepState } from './entities.js';
 import { scoreChapter } from './score.js';
 import { chapters, Journey, lessons, storyField } from './story.js';
 import Vector from './vector.js';
+import { Voices } from './voices.js';
 
 const width = 1200, height = 900;
 const tick = 1 / 60; // Dog braking in entities.ts is frame based.
@@ -30,6 +31,7 @@ export function createSession(chapter: number, config: GameConfig = DEFAULT_CONF
         return dog;
     });
     const journey = new Journey(lesson, dogs, sheep, field);
+    const voices = new Voices(sheep, lesson.sheepVoice);
     let remainder = 0, complete = false;
     let clicks = 0, elapsedTicks = 0;
     const commanded = new Set<Dog>();
@@ -41,10 +43,14 @@ export function createSession(chapter: number, config: GameConfig = DEFAULT_CONF
         let ordered = false;
         for (const dog of dogs) {
             if (!dog.selected || journey.lostDogs.includes(dog)) continue;
+            const redirect = !!dog.destination;
             journey.order(dog, point);
             commanded.add(dog);
             ordered = true;
-            if (dog.destination) sent.push(dog);
+            if (dog.destination) {
+                if (!sent.length) voices.order(dog, redirect, elapsedTicks);
+                sent.push(dog);
+            }
         }
         // One field command can direct the whole pack or cancel a previous order.
         if (ordered) clicks++;
@@ -61,9 +67,10 @@ export function createSession(chapter: number, config: GameConfig = DEFAULT_CONF
             for (const dog of dogs) {
                 const previous = dog.pos;
                 dog.updateDog(tick, field.obstacles, width, height);
-                if (field.water.length) journey.checkBank(dog, previous);
+                if (field.water.length && journey.checkBank(dog, previous)) voices.water(dog, elapsedTicks);
             }
             complete = journey.update(tick);
+            if (clicks) voices.update(journey, elapsedTicks);
         }
         let penned = journey.arrived;
         for (const s of sheep) {
@@ -74,5 +81,5 @@ export function createSession(chapter: number, config: GameConfig = DEFAULT_CONF
         return { penned, complete, clicks, elapsedTicks, dogsUsed, scorecard };
     }
 
-    return { field, chapter, journey, dogs, sheep, move, step };
+    return { field, chapter, journey, dogs, sheep, move, step, takeVoice: () => voices.take() };
 }

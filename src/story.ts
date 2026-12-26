@@ -17,6 +17,7 @@ interface Lesson {
     water?: Water[];
     trail?: Vector[];
     flock?: Vector[];
+    sheepVoice?: 'lamb' | 'ewe';
     pen?: Pen;
     watches?: Vector[];
     nextWatch?: Vector[];
@@ -52,8 +53,8 @@ export const lessons: Lesson[] = [
         trail: [at(400, 155), at(635, 710)]
     },
     // One sheep, an opposite-facing pen, a corner and a switchback.
-    { team: 1, dogStart: at(235, 450), flock: [at(475, 450)], pen: pasture(450) },
-    { team: 1, dogStart: at(520, 700), flock: [at(620, 490)], pen: pasture(490, true) },
+    { team: 1, sheepVoice: 'lamb', dogStart: at(235, 450), flock: [at(475, 450)], pen: pasture(450) },
+    { team: 1, sheepVoice: 'lamb', dogStart: at(520, 700), flock: [at(620, 490)], pen: pasture(490, true) },
     {
         // A single open end. Give Ace room to circle as the ewe clears the corner.
         team: 1, dogStart: at(175, 225), obstacles: row(585, [70, 185, 300, 415], 65),
@@ -80,9 +81,9 @@ export const lessons: Lesson[] = [
         flock: [at(450, 280), at(390, 460)], pen: pasture(578)
     },
     // Fido's quiet approach settles nervous sheep.
-    { team: 2, timid: true, flock: [at(485, 465)], pen: pasture(465) },
+    { team: 2, sheepVoice: 'lamb', timid: true, flock: [at(485, 465)], pen: pasture(465) },
     {
-        team: 2, timid: true, obstacles: row(630, [430, 565], 75),
+        team: 2, sheepVoice: 'lamb', timid: true, obstacles: row(630, [430, 565], 75),
         flock: [at(425, 645)], pen: pasture(240)
     },
     // Floodwater blocks dogs as well as sheep. The dry bank is below it.
@@ -258,13 +259,14 @@ export class Journey {
     checkBank(dog: Dog, previous: Vector) {
         const r = dog.radius;
         if (!this.lesson.water?.some(({x,y,width,height}) =>
-            dog.pos.x > x-r && dog.pos.x < x+width+r && dog.pos.y > y-r && dog.pos.y < y+height+r)) return;
+            dog.pos.x > x-r && dog.pos.x < x+width+r && dog.pos.y > y-r && dog.pos.y < y+height+r)) return false;
         // Turn back so a fresh order can take the dog off the bank immediately.
         dog.heading = Math.atan2(previous.y - dog.pos.y, previous.x - dog.pos.x);
         dog.pos = previous;
         dog.destination = null;
         dog.vel = new Vector();
         this.notice = 'Deep water! Take the dry path below the bank.';
+        return true;
     }
 
     update(dt: number): boolean {
