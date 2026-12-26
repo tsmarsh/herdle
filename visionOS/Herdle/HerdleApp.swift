@@ -87,6 +87,8 @@ private final class GameSession {
     private(set) var dogs: [String] = []
     private(set) var selected: Set<String> = []
     private(set) var score = ""
+    private(set) var clicks = 0
+    private(set) var clock = ChapterTime(ticks: 0, complete: false)
     private(set) var hint = ""
     private(set) var complete = false
     private(set) var failure: String?
@@ -162,6 +164,7 @@ private final class GameSession {
         // Invert the pasture's local metre scale after removing all parent transforms.
         do {
             try engine.move(x: point.x * 2000 + 600, y: point.z * 2000 + 450)
+            try render(engine.step(0))
         } catch {
             failure = error.localizedDescription
         }
@@ -204,6 +207,9 @@ private final class GameSession {
         if dogs != names { dogs = names }
         if selected != selection { selected = selection }
         if score != count { score = count }
+        if clicks != frame.clicks { clicks = frame.clicks }
+        let time = ChapterTime(ticks: frame.elapsedTicks, complete: frame.complete)
+        if clock != time { clock = time }
         let tip = instructions(frame)
         if hint != tip { hint = tip }
         if frame.complete && !complete {
@@ -287,7 +293,10 @@ private struct ControlPanel: View {
 
     @ViewBuilder private func storyCard(title: String, symbol: String, passage: String,
                                         action: String, advance: @escaping () -> Void) -> some View {
-        Label(title, systemImage: symbol).font(.title.bold()).accessibilityAddTraits(.isHeader)
+        HStack(spacing: 24) {
+            Label(title, systemImage: symbol).font(.title.bold()).accessibilityAddTraits(.isHeader)
+            if game.complete { RunReadout(game: game) }
+        }
         Text(passage)
             .font(.title3)
             .lineLimit(2).minimumScaleFactor(0.75).multilineTextAlignment(.center)
@@ -305,7 +314,11 @@ private struct ControlPanel: View {
             }
             .accessibilityHint("Choose a chapter")
             Spacer()
-            Text(game.score).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+            VStack(spacing: 2) {
+                Text(game.score).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+                RunReadout(game: game).font(.subheadline)
+            }
+            .layoutPriority(1)
             if game.optionalPaw {
                 Button { game.togglePaw() } label: {
                     Label(game.showPaw ? "Hide hint" : "Hint", systemImage: "lightbulb")
@@ -390,5 +403,26 @@ private struct ControlPanel: View {
         .accessibilityLabel("Chapter \(chapter + 1), \(item.name), \(item.lesson)")
         .accessibilityValue(done ? "Completed" : "Unfinished")
         .accessibilityAddTraits(current ? .isSelected : [])
+    }
+}
+
+// Read the clock here so ticks don't refresh the whole control panel.
+@MainActor
+private struct RunReadout: View {
+    let game: GameSession
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Label("\(game.clicks)", systemImage: "hand.tap.fill")
+                .accessibilityLabel("Clicks")
+                .accessibilityValue("\(game.clicks)")
+            Label(game.clock.display, systemImage: "stopwatch")
+                .accessibilityLabel("Elapsed time")
+                .accessibilityValue(game.clock.spoken)
+                .accessibilityAddTraits(game.complete ? [] : .updatesFrequently)
+        }
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
     }
 }

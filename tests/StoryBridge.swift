@@ -6,6 +6,7 @@ import Foundation
 struct StoryBridge {
     @MainActor static func main() throws {
         try checkMigration()
+        try checkClock()
         let game = try Simulation()
         guard game.chapters.count == 23, game.levels == game.chapters.map(\.name),
               game.chapters.last?.title == "Home at last" else {
@@ -65,12 +66,30 @@ struct StoryBridge {
             throw Failure("The second pinch did not bring the ewe home.")
         }
 
+        guard home.clicks == 3, home.elapsedTicks > nudge.elapsedTicks else {
+            throw Failure("Expected one guard order and two driving orders on the clock.")
+        }
+
         let ford = try game.load(21)
         guard !ford.water.isEmpty else { throw Failure("Missing floodwater.") }
         _ = try game.load(22)
         let finale = try game.step(0)
         guard finale.gaps.count == 3, finale.regrouping else { throw Failure("Missing final pasture cues.") }
-        print("JavaScriptCore decoded all 23 chapters, lost dogs, guards, strays and floodwater.")
+        guard finale.clicks == 0, finale.elapsedTicks == 0 else {
+            throw Failure("The last chapter inherited the previous run.")
+        }
+        print("JavaScriptCore decoded all 23 chapters, lost dogs, guards, strays, floodwater, clicks and time.")
+    }
+
+    static func checkClock() throws {
+        // One tick past a minute. The live readout only advances on a whole
+        // tenth, while the result is rounded from the actual finishing tick.
+        let live = ChapterTime(ticks: 3601, complete: false)
+        let result = ChapterTime(ticks: 3601, complete: true)
+        guard live.duration == .seconds(60), live.precision == 1,
+              result.duration == .milliseconds(60_020), result.precision == 2 else {
+            throw Failure("The stopwatch lost its finishing precision.")
+        }
     }
 
     static func checkMigration() throws {

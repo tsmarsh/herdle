@@ -46,12 +46,33 @@ struct Field: Codable, Equatable {
 
 struct Frame: Codable, Equatable {
     let dogs, sheep: [Animal]
-    let penned: Int
+    let penned, clicks, elapsedTicks: Int
     let complete: Bool
     let guidePoint: Point2?
     let gaps: [Gap]
     let feedback: String
     let regrouping: Bool
+}
+
+// Use the same simulation ticks as the pasture. Updating at tenths keeps
+// the live readout steady. Show the nearest hundredth on the story card.
+struct ChapterTime: Equatable {
+    let duration: Duration
+    let precision: Int
+
+    init(ticks: Int, complete: Bool) {
+        let hundredths = complete ? (ticks * 100 + 30) / 60 : ticks / 6 * 10
+        duration = .milliseconds(hundredths * 10)
+        precision = complete ? 2 : 1
+    }
+
+    var display: String {
+        duration.formatted(.time(pattern: .minuteSecond(padMinuteToLength: 1, fractionalSecondsLength: precision)))
+    }
+
+    var spoken: String {
+        duration.formatted(.units(allowed: [.minutes, .seconds], width: .wide, fractionalPart: .show(length: precision)))
+    }
 }
 
 // Preserve the original save, including the retired homecoming. Only
