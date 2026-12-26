@@ -928,6 +928,7 @@ var Herdle = (() => {
       __publicField(this, "nextWater", 0);
       __publicField(this, "nextAlert", 0);
       __publicField(this, "nextAlarm", 0);
+      __publicField(this, "settlingUntil", 0);
       __publicField(this, "greeted", /* @__PURE__ */ new Set());
       __publicField(this, "flock");
       this.flock = sheep.map((animal, index) => ({
@@ -971,7 +972,10 @@ var Herdle = (() => {
         if (state === previous)
           continue;
         member.state = state;
+        if (tick2 < this.settlingUntil)
+          continue;
         if (state === SheepState.PENNED) {
+          this.settlingUntil = tick2 + 69;
           this.say(member.voice + "-safe", priority.safe, tick2);
         } else if (state === SheepState.SPOOKED && tick2 >= this.nextAlarm) {
           this.nextAlarm = tick2 + 120;

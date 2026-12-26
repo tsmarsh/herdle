@@ -13,6 +13,7 @@ export class Voices {
     nextWater = 0;
     nextAlert = 0;
     nextAlarm = 0;
+    settlingUntil = 0;
     greeted = new Set();
     flock;
     constructor(sheep, firstVoice = 'ewe') {
@@ -57,9 +58,14 @@ export class Voices {
             if (state === previous)
                 continue;
             member.state = state;
+            if (tick < this.settlingUntil)
+                continue;
             // Cooldowns use the pasture's 60 Hz clock. A frightened animal
             // needn't wait for a polite alert cooldown before crying out.
             if (state === SheepState.PENNED) {
+                // Give a close pair one unbroken call. The longer settling
+                // bleat lasts 1.084 s, plus a frame to start playback.
+                this.settlingUntil = tick + 69;
                 this.say(member.voice + '-safe', priority.safe, tick);
             }
             else if (state === SheepState.SPOOKED && tick >= this.nextAlarm) {

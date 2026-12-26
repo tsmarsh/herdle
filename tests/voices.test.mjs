@@ -128,3 +128,22 @@ test('safety takes precedence over a simultaneous alarm, with no delayed replay'
     assert.equal(game.takeVoice(), null);
     assert.deepEqual(listen(game, .2), []);
 });
+
+test('two sheep entering together share the first settling bleat, in either order', () => {
+    for (const [index, firstCall] of [[0, 'ewe-safe'], [1, 'lamb-safe']]) {
+        const game = createSession(12, config);
+        game.move(700, 450);
+        game.takeVoice();
+        game.sheep[index].pos = game.field.pen.center;
+        game.step(1 / 60);
+        assert.equal(game.takeVoice(), firstCall);
+        // On the second run, Ace also startles the trailing sheep.
+        if (index === 1) game.sheep[0].pos = game.dogs[0].pos.add(new Vector(45, 0));
+        // The trailing sheep arrives seven ticks later, across several frames.
+        assert.deepEqual(listen(game, .1), []);
+        game.sheep[1 - index].pos = game.field.pen.center;
+        assert.ok(game.step(1 / 60).complete);
+        assert.equal(game.takeVoice(), null);
+        assert.deepEqual(listen(game, 2), []);
+    }
+});
