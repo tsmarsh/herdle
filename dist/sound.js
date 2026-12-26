@@ -1,4 +1,4 @@
-import { DEFAULT_CONFIG } from './config.js';
+import { voiceClips } from './voices.js';
 async function wave(file) {
     if (typeof EMBEDDED_SOUNDS !== 'undefined') {
         return Uint8Array.from(atob(EMBEDDED_SOUNDS[file]), c => c.charCodeAt(0)).buffer;
@@ -12,11 +12,10 @@ export default class SoundEngine {
     ctx;
     master;
     samples = new Map();
-    firstBarks = new Map(DEFAULT_CONFIG.dogs.map(({ id }) => [id, wave(id + '-1.wav').catch(() => undefined)]));
-    lastBark = new Map();
-    barkAfter = 0;
-    bleatAfter = 0;
-    lastBleat = 0;
+    firstBarks = new Map(voiceClips.filter(name => name.endsWith('-ack'))
+        .map(name => [name, wave(name + '.wav').catch(() => undefined)]));
+    pack = { request: 0 };
+    flock = { request: 0 };
     rainBuffer;
     rain;
     rainStop;
@@ -43,48 +42,51 @@ export default class SoundEngine {
         const ctx = this.getCtx();
         if (!ctx || this.samples.size)
             return;
-        for (const [id, first] of this.firstBarks) {
-            this.decode(ctx, id + '-1', first);
-            this.decode(ctx, id + '-2', wave(id + '-2.wav'));
+        for (const name of voiceClips) {
+            const bytes = this.firstBarks.get(name) ?? wave(name + '.wav');
+            this.samples.set(name, bytes.then(data => data && ctx.decodeAudioData(data)).catch(() => undefined));
         }
-        for (let i = 1; i <= 4; i++)
-            this.decode(ctx, 'sheep-' + i, wave('sheep-' + i + '.wav'));
         this.firstBarks.clear();
     }
-    decode(ctx, name, bytes) {
-        this.samples.set(name, bytes.then(data => data && ctx.decodeAudioData(data)).catch(() => undefined));
+    stopVoices() {
+        for (const channel of [this.pack, this.flock]) {
+            channel.request++;
+            channel.fade?.();
+            channel.fade = undefined;
+        }
     }
-    async play(ctx, name, volume) {
+    voice(name) {
+        if (!name || document.hidden || !document.hasFocus() || document.querySelector('dialog[open]'))
+            return;
+        this.prime();
+        if (!this.ctx)
+            return;
+        const sheep = name.startsWith('ewe-') || name.startsWith('lamb-');
+        void this.play(this.ctx, name, sheep ? this.flock : this.pack).catch(() => { });
+    }
+    async play(ctx, name, channel) {
+        const requested = ++channel.request;
         const when = ctx.currentTime;
         const buffer = await this.samples.get(name);
-        // A late response must not queue up a chorus after a slow download.
-        if (!buffer || ctx.currentTime - when > .45 || document.hidden || document.querySelector('dialog[open]'))
+        if (!buffer || requested !== channel.request || ctx.currentTime - when > .45)
             return;
         const source = ctx.createBufferSource();
         source.buffer = buffer;
         const gain = ctx.createGain();
-        gain.gain.value = volume;
+        gain.gain.value = channel === this.pack ? .8 : .55;
         source.connect(gain).connect(this.master);
+        channel.fade?.();
         source.start();
-    }
-    dogAck(dogId) {
-        this.prime();
-        const ctx = this.ctx;
-        // A group order gets one reply, even if the whole pack is selected.
-        if (!ctx || ctx.currentTime < this.barkAfter)
-            return;
-        this.barkAfter = ctx.currentTime + .4;
-        const variant = this.lastBark.get(dogId) === 1 ? 2 : 1;
-        this.lastBark.set(dogId, variant);
-        void this.play(ctx, dogId + '-' + variant, .8).catch(() => { });
-    }
-    bleat(penned = false) {
-        const ctx = this.ctx;
-        if (!ctx || ctx.currentTime < this.bleatAfter)
-            return;
-        this.bleatAfter = ctx.currentTime + 2;
-        this.lastBleat = this.lastBleat % 4 + 1;
-        void this.play(ctx, 'sheep-' + this.lastBleat, penned ? .42 : .55).catch(() => { });
+        const fade = () => {
+            const now = ctx.currentTime;
+            gain.gain.setTargetAtTime(0, now, .005);
+            source.stop(now + .025);
+        };
+        channel.fade = fade;
+        source.onended = () => {
+            if (channel.fade === fade)
+                channel.fade = undefined;
+        };
     }
     // Low-pass noise under short, scattered bursts of patter on the grass.
     makeRain(ctx) {

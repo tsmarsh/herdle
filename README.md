@@ -39,6 +39,8 @@ The last three fields put familiar skills together for the first time. In **The 
 
 The gold paw steps back during practice and in the last three fields. To see it again, choose **Pause → Show gold paw** on web and Mac or **Hint** on Vision Pro.
 
+Listen for each dog’s own bark when you give an order, change direction or run into deep water. A missing dog calls back when you find them. A lamb and a ewe each keep their own voice as they start moving, get startled or settle in the pen.
+
 The storm lasts through the first two fields. A second shower swells the brook in field 17. Rain and puddles are harmless, but dogs need to go round deep floodwater. Reduce Motion keeps the rain still. On web and Mac, soft rain sounds start after you interact and fade when you pause or leave the game.
 
 Sheep react to every dog nearby. They keep a little space between themselves and tend to move together. If a pair splits up, circle round the stray and guide her back towards her companion. Each sheep must pass through the open side of the pen. On guard duty, leave a dog at each blue shield and finish with one dog near the gate.

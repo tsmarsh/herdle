@@ -1,4 +1,3 @@
-import { SheepState } from './entities.js';
 import { chapters, weatherForChapter } from './story.js';
 import { passages } from './passages.js';
 import { createSession } from './session.js';
@@ -106,10 +105,10 @@ class Game {
         window.addEventListener('resize', () => this.resize());
         document.addEventListener('visibilitychange', () => {
             this.lastTime = undefined;
-            this.updateRain();
+            this.updateAudio();
         });
-        window.addEventListener('focus', () => this.updateRain());
-        window.addEventListener('blur', () => this.updateRain());
+        window.addEventListener('focus', () => this.updateAudio());
+        window.addEventListener('blur', () => this.updateAudio());
         const { current, finished, best } = restoreJourney(key => localStorage.getItem(key));
         this.completedChapters = finished;
         this.best = best;
@@ -129,6 +128,7 @@ class Game {
         }
     }
     loadChapter(index) {
+        this.sound.stopVoices();
         this.session = createSession(index, this.config);
         const { chapter, journey, dogs } = this.session;
         this.activeDogs = dogs.filter(dog => !journey.lostDogs.includes(dog));
@@ -183,14 +183,15 @@ class Game {
     resize() {
         this.renderer.resize(this.activeDogs.find(d => d.selected)?.pos ?? this.activeDogs[0].pos);
     }
-    updateRain() {
-        if (!this.audioEnabled)
-            return;
+    updateAudio() {
         const muted = document.hidden || !document.hasFocus() || document.querySelector('dialog[open]');
-        this.sound.setWeather(muted ? 'clear' : weatherForChapter(this.session.chapter));
+        if (muted)
+            this.sound.stopVoices();
+        if (this.audioEnabled)
+            this.sound.setWeather(muted ? 'clear' : weatherForChapter(this.session.chapter));
     }
     updateView() {
-        this.updateRain();
+        this.updateAudio();
         const story = !element('story-card').hidden && element('story-title').textContent;
         document.title = (document.querySelector('dialog[open] h2')?.textContent || story || this.chapterTitle) + ' · Herdle';
     }
@@ -281,11 +282,10 @@ class Game {
     }
     moveDogs(p) {
         const sent = this.session.move(p.x, p.y);
+        this.sound.voice(this.session.takeVoice());
         this.updateScore(this.session.step(0));
         if (sent.length && !element('story-card').hidden)
             this.enterField();
-        for (const dog of sent)
-            this.sound.dogAck(dog.id);
     }
     pause() {
         element('show-hint').hidden = !optionalPaw(this.session.chapter);
@@ -297,7 +297,7 @@ class Game {
         const enableAudio = () => {
             this.sound.prime();
             this.audioEnabled = true;
-            this.updateRain();
+            this.updateAudio();
         };
         window.addEventListener('click', enableAudio, { once: true });
         window.addEventListener('keydown', enableAudio, { once: true });
@@ -506,17 +506,9 @@ class Game {
         this.populateConfigUI(DEFAULT_CONFIG);
     }
     update(dt) {
-        const { sheep, chapter } = this.session;
-        const previous = sheep.map(s => s.state);
+        const { chapter } = this.session;
         const score = this.session.step(dt);
-        sheep.forEach((s, i) => {
-            if (s.state === previous[i])
-                return;
-            if (s.state === SheepState.PENNED)
-                this.sound.bleat(true);
-            else if (s.state === SheepState.SPOOKED || s.state === SheepState.FLOCKING)
-                this.sound.bleat();
-        });
+        this.sound.voice(this.session.takeVoice());
         this.chapterComplete = score.complete;
         this.updateScore(score);
         if (!score.scorecard)

@@ -1,4 +1,4 @@
-import { DEFAULT_CONFIG } from './config.js';
+import { voiceClips } from './voices.js';
 import type { Weather } from './story.js';
 
 // Only the standalone Mac / offline bundle supplies these base64 WAVs.
@@ -13,16 +13,21 @@ async function wave(file: string): Promise<ArrayBuffer> {
     return response.arrayBuffer();
 }
 
+// A bark and a bleat can overlap. A new expression in either family
+// replaces its own previous call, even when a download finishes late.
+interface VoiceChannel {
+    request: number;
+    fade?: () => void;
+}
+
 export default class SoundEngine {
     private ctx?: AudioContext;
     private master?: GainNode;
     private readonly samples = new Map<string, Promise<AudioBuffer | undefined>>();
-    private readonly firstBarks = new Map(DEFAULT_CONFIG.dogs.map(({id}) =>
-        [id, wave(id + '-1.wav').catch(() => undefined)]));
-    private readonly lastBark = new Map<string, number>();
-    private barkAfter = 0;
-    private bleatAfter = 0;
-    private lastBleat = 0;
+    private readonly firstBarks = new Map(voiceClips.filter(name => name.endsWith('-ack'))
+        .map(name => [name, wave(name + '.wav').catch(() => undefined)]));
+    private readonly pack: VoiceChannel = { request: 0 };
+    private readonly flock: VoiceChannel = { request: 0 };
 
     private rainBuffer?: AudioBuffer;
     private rain?: { source: AudioBufferSourceNode; gain: GainNode };
@@ -49,48 +54,50 @@ export default class SoundEngine {
     prime(): void {
         const ctx = this.getCtx();
         if (!ctx || this.samples.size) return;
-        for (const [id, first] of this.firstBarks) {
-            this.decode(ctx, id + '-1', first);
-            this.decode(ctx, id + '-2', wave(id + '-2.wav'));
+        for (const name of voiceClips) {
+            const bytes = this.firstBarks.get(name) ?? wave(name + '.wav');
+            this.samples.set(name, bytes.then(data => data && ctx.decodeAudioData(data)).catch(() => undefined));
         }
-        for (let i = 1; i <= 4; i++) this.decode(ctx, 'sheep-' + i, wave('sheep-' + i + '.wav'));
         this.firstBarks.clear();
     }
 
-    private decode(ctx: AudioContext, name: string, bytes: Promise<ArrayBuffer | undefined>): void {
-        this.samples.set(name, bytes.then(data => data && ctx.decodeAudioData(data)).catch(() => undefined));
+    stopVoices(): void {
+        for (const channel of [this.pack, this.flock]) {
+            channel.request++;
+            channel.fade?.();
+            channel.fade = undefined;
+        }
     }
 
-    private async play(ctx: AudioContext, name: string, volume: number): Promise<void> {
+    voice(name: string | null): void {
+        if (!name || document.hidden || !document.hasFocus() || document.querySelector('dialog[open]')) return;
+        this.prime();
+        if (!this.ctx) return;
+        const sheep = name.startsWith('ewe-') || name.startsWith('lamb-');
+        void this.play(this.ctx, name, sheep ? this.flock : this.pack).catch(() => {});
+    }
+
+    private async play(ctx: AudioContext, name: string, channel: VoiceChannel): Promise<void> {
+        const requested = ++channel.request;
         const when = ctx.currentTime;
         const buffer = await this.samples.get(name);
-        // A late response must not queue up a chorus after a slow download.
-        if (!buffer || ctx.currentTime - when > .45 || document.hidden || document.querySelector('dialog[open]')) return;
+        if (!buffer || requested !== channel.request || ctx.currentTime - when > .45) return;
         const source = ctx.createBufferSource();
         source.buffer = buffer;
         const gain = ctx.createGain();
-        gain.gain.value = volume;
+        gain.gain.value = channel === this.pack ? .8 : .55;
         source.connect(gain).connect(this.master!);
+        channel.fade?.();
         source.start();
-    }
-
-    dogAck(dogId: string): void {
-        this.prime();
-        const ctx = this.ctx;
-        // A group order gets one reply, even if the whole pack is selected.
-        if (!ctx || ctx.currentTime < this.barkAfter) return;
-        this.barkAfter = ctx.currentTime + .4;
-        const variant = this.lastBark.get(dogId) === 1 ? 2 : 1;
-        this.lastBark.set(dogId, variant);
-        void this.play(ctx, dogId + '-' + variant, .8).catch(() => {});
-    }
-
-    bleat(penned = false): void {
-        const ctx = this.ctx;
-        if (!ctx || ctx.currentTime < this.bleatAfter) return;
-        this.bleatAfter = ctx.currentTime + 2;
-        this.lastBleat = this.lastBleat % 4 + 1;
-        void this.play(ctx, 'sheep-' + this.lastBleat, penned ? .42 : .55).catch(() => {});
+        const fade = () => {
+            const now = ctx.currentTime;
+            gain.gain.setTargetAtTime(0, now, .005);
+            source.stop(now + .025);
+        };
+        channel.fade = fade;
+        source.onended = () => {
+            if (channel.fade === fade) channel.fade = undefined;
+        };
     }
 
     // Low-pass noise under short, scattered bursts of patter on the grass.

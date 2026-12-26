@@ -7,10 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setImmediate } from 'node:timers/promises';
 import SoundEngine from '../dist/sound.js';
-import { DEFAULT_CONFIG } from '../dist/config.js';
-
-const dogs = DEFAULT_CONFIG.dogs.map(d => d.id);
-const calls = [...dogs.flatMap(dog => [dog + '-1', dog + '-2']), 'sheep-1', 'sheep-2', 'sheep-3', 'sheep-4'];
+import { voiceClips as calls } from '../dist/voices.js';
 
 test('the offline game carries the same distinct voices as the pasture on the web', t => {
     const dir = mkdtempSync(join(tmpdir(), 'herdle-offline-'));
@@ -28,53 +25,97 @@ test('the offline game carries the same distinct voices as the pasture on the we
 });
 
 // Record which clips actually reach the output, with a controllable audio clock.
-function pasture(t, missing) {
-    const played = [];
+function pasture(t, { missing, delayed } = {}) {
+    const played = [], stopped = [], requests = [];
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
     const audio = {
         state: 'running', currentTime: 0,
-        createGain: () => ({gain: {}, connect() {}}),
+        createGain: () => ({gain: {setTargetAtTime() {}}, connect() {}}),
         createBufferSource: () => ({
             connect: gain => gain,
-            start() { played.push(this.buffer); }
+            start() { played.push(this.buffer); },
+            stop() { stopped.push(this.buffer); }
         }),
-        decodeAudioData: async name => name
+        decodeAudioData: async name => {
+            if (name === delayed) await pending;
+            return name;
+        }
     };
     globalThis.AudioContext = class { constructor() { return audio; } };
-    globalThis.document = { querySelector: () => null };
+    globalThis.document = { querySelector: () => null, hasFocus: () => true, hidden: false };
     t.after(() => {
         delete globalThis.AudioContext;
         delete globalThis.document;
     });
     t.mock.method(globalThis, 'fetch', async url => {
         const name = url.pathname.split('/').pop().replace('.wav', '');
+        requests.push(name);
         return {ok: name !== missing, arrayBuffer: async () => name};
     });
-    return {engine: new SoundEngine(), audio, played};
+    return {engine: new SoundEngine(), audio, played, stopped, requests, release};
 }
 
-test('a group order gets one reply and each dog alternates its own barks', async t => {
-    const {engine, audio, played} = pasture(t);
-    for (const dog of dogs) engine.dogAck(dog);
-    audio.currentTime = .1;
-    engine.dogAck('ace');
+test('only first replies preload before input and every expression downloads once', async t => {
+    const {engine, requests, played} = pasture(t);
+    assert.deepEqual(requests, calls.filter(name => name.endsWith('-ack')));
+    engine.voice('ace-ack');
     await setImmediate();
-    assert.deepEqual(played, ['ace-1']);
-    for (const dog of ['shep','ace','shep']) {
-        audio.currentTime += .5;
-        engine.dogAck(dog);
-        await setImmediate();
-    }
-    assert.deepEqual(played, ['ace-1', 'shep-1', 'ace-2', 'shep-2']);
+    engine.prime();
+    engine.voice('ace-ack');
+    await setImmediate();
+    assert.deepEqual(played, ['ace-ack', 'ace-ack']);
+    assert.deepEqual(requests.sort(), [...calls].sort());
 });
 
-test('the flock takes turns calling, even if a dog’s clip is unavailable', async t => {
-    const {engine, audio, played} = pasture(t, 'ace-1');
-    engine.dogAck('ace');
-    for (let i = 0; i < 5; i++) {
-        engine.bleat(true);
-        engine.bleat();
-        await setImmediate();
-        audio.currentTime += 3;
-    }
-    assert.deepEqual(played, ['sheep-1', 'sheep-2', 'sheep-3', 'sheep-4', 'sheep-1']);
+test('a new expression interrupts its own family, leaving the other voice alone', async t => {
+    const {engine, played, stopped} = pasture(t);
+    engine.voice('ace-redirect');
+    engine.voice('lamb-alarm');
+    await setImmediate();
+    engine.voice('lamb-safe');
+    await setImmediate();
+    assert.deepEqual(played, ['ace-redirect', 'lamb-alarm', 'lamb-safe']);
+    assert.deepEqual(stopped, ['lamb-alarm']);
+    engine.stopVoices();
+    assert.deepEqual(stopped, ['lamb-alarm', 'ace-redirect', 'lamb-safe']);
+});
+
+test('an out-of-order download cannot replace a more recent reply', async t => {
+    const {engine, played, release} = pasture(t, {delayed: 'ace-ack'});
+    engine.voice('ace-ack');
+    await setImmediate();
+    engine.voice('ace-redirect');
+    await setImmediate();
+    release();
+    await setImmediate();
+    assert.deepEqual(played, ['ace-redirect']);
+});
+
+test('pausing or changing chapter discards pending calls and allows fresh ones', async t => {
+    const {engine, played, release} = pasture(t, {delayed: 'ewe-alert'});
+    engine.voice('ewe-alert');
+    await setImmediate();
+    engine.stopVoices();
+    release();
+    await setImmediate();
+    engine.voice('shep-reunion');
+    await setImmediate();
+    assert.deepEqual(played, ['shep-reunion']);
+});
+
+test('unavailable, hidden and stale voices stay silent without blocking playback', async t => {
+    const {engine, audio, played} = pasture(t, {missing: 'duke-ack'});
+    engine.voice('duke-ack');
+    await setImmediate();
+    document.hidden = true;
+    engine.voice('fido-ack');
+    await setImmediate();
+    document.hidden = false;
+    engine.voice('ewe-alarm');
+    audio.currentTime += 2;
+    await setImmediate();
+    engine.voice('ewe-safe');
+    await setImmediate();
+    assert.deepEqual(played, ['ewe-safe']);
 });
