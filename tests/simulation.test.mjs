@@ -171,3 +171,29 @@ test('story dogs start in staggered rows without sending sheep off before the fi
         assert.ok(advance(frame, 1).sheep.every(s => s.state === 'grazing'));
     }
 });
+
+test('a startled lamb’s pile crosses the bridge once without changing gameplay or dog randomness', () => {
+    function chase(seed) {
+        let strides = 0;
+        const math = Object.create(Math);
+        math.random = () => { strides++; return .5; };
+        const api = runInNewContext(script + '\nHerdle', { Date: { now: () => seed }, Math: math });
+        api.load(14);
+        api.move(900, 450);
+        const frames = [], piles = [];
+        for (let i = 0; i < 20; i++) {
+            const { droppings, ...frame } = JSON.parse(api.step(.05));
+            if (droppings.length) assert.equal(frame.sheep[0].state, 'spooked');
+            piles.push(...droppings);
+            frames.push(frame);
+        }
+        api.load(14);
+        assert.deepEqual(JSON.parse(api.step(0)).droppings, []);
+        return { piles, gameplay: { frames, strides } };
+    }
+    const hit = chase(0), miss = chase(1);
+    assert.equal(hit.piles.length, 1);
+    assert.ok(Number.isFinite(hit.piles[0].x) && Number.isFinite(hit.piles[0].y));
+    assert.deepEqual(miss.piles, []);
+    assert.deepEqual(hit.gameplay, miss.gameplay);
+});

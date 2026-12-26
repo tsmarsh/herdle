@@ -1,4 +1,5 @@
 import { DEFAULT_CONFIG } from './config.js';
+import { startleRoll, trackDroppings } from './droppings.js';
 import { Dog, Sheep, SheepState } from './entities.js';
 import { scoreChapter } from './score.js';
 import { chapters, Journey, lessons, storyField } from './story.js';
@@ -8,7 +9,7 @@ const width = 1200, height = 900;
 const tick = 1 / 60; // Dog braking in entities.ts is frame based.
 // One mutable session per pasture. Both the browser and JavaScriptCore use
 // these same entities, movement rules and fixed simulation clock.
-export function createSession(chapter, config = DEFAULT_CONFIG) {
+export function createSession(chapter, config = DEFAULT_CONFIG, roll = startleRoll()) {
     if (!Number.isInteger(chapter) || chapter < 0 || chapter >= chapters.length)
         throw new RangeError('Unknown chapter');
     const field = storyField(chapter);
@@ -31,6 +32,7 @@ export function createSession(chapter, config = DEFAULT_CONFIG) {
     });
     const journey = new Journey(lesson, dogs, sheep, field);
     const voices = new Voices(sheep, lesson.sheepVoice);
+    const droppings = trackDroppings(sheep, field, roll);
     let remainder = 0, complete = false;
     let clicks = 0, elapsedTicks = 0;
     const commanded = new Set();
@@ -74,8 +76,10 @@ export function createSession(chapter, config = DEFAULT_CONFIG) {
                     voices.water(dog, elapsedTicks);
             }
             complete = journey.update(tick);
-            if (clicks)
+            if (clicks) {
                 voices.update(journey, elapsedTicks);
+                droppings.update();
+            }
         }
         let penned = journey.arrived;
         for (const s of sheep) {
@@ -86,5 +90,5 @@ export function createSession(chapter, config = DEFAULT_CONFIG) {
         const scorecard = complete ? scoreChapter(chapter, { elapsedTicks, clicks, dogsUsed }) : null;
         return { penned, complete, clicks, elapsedTicks, dogsUsed, scorecard };
     }
-    return { field, chapter, journey, dogs, sheep, move, step, takeVoice: () => voices.take() };
+    return { field, chapter, journey, dogs, sheep, move, step, takeVoice: () => voices.take(), takeDroppings: droppings.take };
 }

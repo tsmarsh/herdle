@@ -742,17 +742,17 @@ var Herdle = (() => {
       const apart = this.regrouping;
       const center = !stray ? first.pos : apart ? stray.pos : first.pos.add(stray.pos).mul(0.5);
       const aim = apart ? first.pos : aimFrom(center, this.field);
-      const behind = center.sub(aim).normalize();
+      const behind2 = center.sub(aim).normalize();
       const dog = this.dogs.find((d) => d.selected);
       const offset = dog?.pos.sub(center);
       const radius = first.warnRadius;
-      let mark = center.add(behind.mul(Math.min(85, radius * 0.7)));
+      let mark = center.add(behind2.mul(Math.min(85, radius * 0.7)));
       if (offset && offset.mag() > radius + 15) {
-        const projection = offset.x * behind.x + offset.y * behind.y;
+        const projection = offset.x * behind2.x + offset.y * behind2.y;
         if (projection < offset.mag() * 0.55) {
-          const flank = at(-behind.y, behind.x);
+          const flank = at(-behind2.y, behind2.x);
           const side = offset.x * flank.x + offset.y * flank.y < 0 ? -1 : 1;
-          mark = center.add(flank.mul(side * (radius + 55))).add(behind.mul(radius + 55));
+          mark = center.add(flank.mul(side * (radius + 55))).add(behind2.mul(radius + 55));
         }
       }
       return at(Math.max(12, Math.min(1188, mark.x)), Math.max(12, Math.min(888, mark.y)));
@@ -857,6 +857,48 @@ var Herdle = (() => {
       sheepFlockRadius: 150
     }
   };
+
+  // dist/droppings.js
+  var visit = 0;
+  function startleRoll() {
+    let seed = (Math.imul(Date.now() + visit++, 2654435761) >>> 0) % 2147483646 + 1;
+    return () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  }
+  function behind(animal, field) {
+    for (const offset of [26, 13]) {
+      const x = animal.pos.x - offset * Math.cos(animal.angle);
+      const y = animal.pos.y - offset * Math.sin(animal.angle);
+      if (x < 10 || x > 1190 || y < 10 || y > 890)
+        continue;
+      if (field.water.some((w) => x > w.x - 8 && x < w.x + w.width + 8 && y > w.y - 8 && y < w.y + w.height + 8))
+        continue;
+      if (field.obstacles.some((o) => Math.hypot(x - o.pos.x, y - o.pos.y) < o.radius + 8))
+        continue;
+      return { x, y };
+    }
+    return { x: animal.pos.x, y: animal.pos.y };
+  }
+  function trackDroppings(flock, field, roll) {
+    const startled = /* @__PURE__ */ new Set();
+    let pending = [];
+    function update() {
+      for (const animal of flock) {
+        if (animal.state !== SheepState.SPOOKED) {
+          startled.delete(animal);
+        } else if (!startled.has(animal)) {
+          startled.add(animal);
+          if (roll() < 0.2)
+            pending.push(behind(animal, field));
+        }
+      }
+    }
+    function take() {
+      const spots = pending;
+      pending = [];
+      return spots;
+    }
+    return { update, take };
+  }
 
   // dist/score.js
   var targets = [
@@ -994,7 +1036,7 @@ var Herdle = (() => {
   var width2 = 1200;
   var height2 = 900;
   var tick = 1 / 60;
-  function createSession(chapter, config = DEFAULT_CONFIG) {
+  function createSession(chapter, config = DEFAULT_CONFIG, roll = startleRoll()) {
     if (!Number.isInteger(chapter) || chapter < 0 || chapter >= chapters.length)
       throw new RangeError("Unknown chapter");
     const field = storyField(chapter);
@@ -1015,6 +1057,7 @@ var Herdle = (() => {
     });
     const journey = new Journey(lesson, dogs, sheep, field);
     const voices = new Voices(sheep, lesson.sheepVoice);
+    const droppings = trackDroppings(sheep, field, roll);
     let remainder = 0, complete = false;
     let clicks = 0, elapsedTicks = 0;
     const commanded = /* @__PURE__ */ new Set();
@@ -1056,8 +1099,10 @@ var Herdle = (() => {
             voices.water(dog, elapsedTicks);
         }
         complete = journey.update(tick);
-        if (clicks)
+        if (clicks) {
           voices.update(journey, elapsedTicks);
+          droppings.update();
+        }
       }
       let penned = journey.arrived;
       for (const s of sheep) {
@@ -1068,7 +1113,7 @@ var Herdle = (() => {
       const scorecard = complete ? scoreChapter(chapter, { elapsedTicks, clicks, dogsUsed }) : null;
       return { penned, complete, clicks, elapsedTicks, dogsUsed, scorecard };
     }
-    return { field, chapter, journey, dogs, sheep, move: move3, step: step2, takeVoice: () => voices.take() };
+    return { field, chapter, journey, dogs, sheep, move: move3, step: step2, takeVoice: () => voices.take(), takeDroppings: droppings.take };
   }
 
   // dist/simulation.js
@@ -1125,6 +1170,7 @@ var Herdle = (() => {
       sheep: sheep.map(toPose),
       ...score,
       voice: session.takeVoice(),
+      droppings: session.takeDroppings(),
       guidePoint: journey.guidePoint,
       feedback: journey.feedback,
       regrouping: journey.regrouping,

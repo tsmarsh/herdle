@@ -53,7 +53,8 @@ export function step(seconds: number): string {
     const { dogs, sheep, journey } = session;
     const guards = journey.guards;
     return JSON.stringify({
-        dogs: dogs.map(toPose), sheep: sheep.map(toPose), ...score, voice: session.takeVoice(),
+        dogs: dogs.map(toPose), sheep: sheep.map(toPose), ...score,
+        voice: session.takeVoice(), droppings: session.takeDroppings(),
         guidePoint: journey.guidePoint, feedback: journey.feedback,
         regrouping: journey.regrouping,
         gaps: journey.gaps.map((gap, i) => ({...gap, guard: guards[i]?.id}))
