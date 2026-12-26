@@ -49,6 +49,18 @@ The storm lasts through the first two fields. A second shower swells the brook i
 
 Sheep react to every dog nearby. They keep a little space between themselves and tend to move together. If a pair splits up, circle round the stray and guide her back towards her companion. Each sheep must pass through the open side of the pen. On guard duty, leave a dog at each blue shield and finish with one dog near the gate.
 
+## Web level designer
+
+Open **Chapters → Level designer** or visit [the designer](https://hurdle.tildarc.com/designer/). Start on **Clover Bend** and choose **Playtest**. Send Ace to the middle of the open gate to see how the flock moves. Choose **Edit** to return to the same starting positions.
+
+- Choose **Levels** to start a field, duplicate a draft, or edit a copy of any of the 23 story chapters under **Templates**. Edits and playtest scores leave the story and your chapter records untouched.
+- Pick an item and click or tap the field to place it. Drag to move it. Select a pen, patch of water or obstacle to change its size. The pen opens towards the middle of the field.
+- With the pasture focused, use the arrow keys to aim or move a selected item. Press **Enter** to place, select or send a dog, and **Delete** to remove a selection. Use **Ctrl/⌘ Z** to undo and **Ctrl/⌘ Shift Z** to redo.
+- For a herding field, place up to twelve sheep and one pen. Leave a dog free to drive if you add guards. For a reunion, give each lost dog a rescuer. A trail suggests a route for the lead dog. Chase points send a single lost dog on to the next meeting spot.
+- Choose the weather, flock temperament, first sheep’s voice and gold targets. The designer checks starting positions and missing pieces. Play the field to check that the routes work and the targets feel fair.
+
+Drafts save in this browser. **Export** downloads a JSON file to keep or share. Choose **Levels → Import** to open it in another browser. Importing a level creates a draft. It does not publish it.
+
 ## Mac
 
 The [universal Mac app](macOS/README.md) includes all 23 chapters and the same controls offline. Its saves are separate from browser saves.
@@ -83,7 +95,7 @@ node --test tests/*.test.mjs    # Check camera, game sessions and native bundle
 npm run build:ios    # Build the web assets for Capacitor
 ```
 
-For the public site, run `npm run build:ios` in a staging checkout and publish the resulting `www/` directory as a unit. The build puts the game modules, stylesheet and fonts under a shared content hash. When a module changes, a returning browser fetches the matching set, including imports. Keep the entry page revalidating on each visit.
+For the public site, run `npm run build:ios` in a staging checkout and publish the resulting `www/` directory as a unit. The build puts the game and designer modules, stylesheets, sounds and fonts under a shared content hash. When a module changes, a returning browser fetches the matching set, including imports. Keep both entry pages, `/` and `/designer/`, revalidating on each visit.
 
 A pre-push hook runs `lint && build` automatically. The `dist/` directory is committed for GitHub Pages deployment.
 
@@ -92,6 +104,9 @@ A pre-push hook runs `lint && build` automatically. The `dist/` directory is com
 ```
 src/
   game.ts        Game loop, input, state management
+  designer.ts    Web editor, inspector and playtests
+  level.ts       Portable level files, templates, validation and session setup
+  level-view.ts  Designer camera, placement preview and field drawing
   session.ts     Common field setup, commands and simulation clock
   simulation.ts  JavaScriptCore bridge for visionOS
   story.ts       The Way Home chapter layouts and rescue rules

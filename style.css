@@ -112,6 +112,14 @@ h3 { margin: 20px 0 8px; font-weight: 600 }
 }
 .picker-heading h2 { margin: 0 }
 #route-progress { color: var(--green); font-size: 15px }
+.designer-link {
+    display: inline-flex; align-items: center; gap: 8px;
+    margin: -5px 8px -5px auto; padding: 0 14px; min-height: 42px;
+    text-decoration: none; font-weight: 600; border-radius: 16px;
+    color: var(--ink); background: #e0eebd;
+}
+.designer-link:hover { background: #d1e7a5 }
+.designer-link svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round }
 #level-grid {
     display: grid; grid-template-columns: minmax(0, 1fr); gap: 17px;
     overflow: auto; overscroll-behavior: contain;
@@ -175,6 +183,7 @@ input { display: block; width: 100%; accent-color: var(--green); margin: 6px 0 }
     .dog:only-child { width: auto; flex-direction: row; gap: 10px; padding: 7px 14px }
     .dog-configs { grid-template-columns: 1fr }
     dialog { padding: 18px }
+    .designer-link { margin: 6px 0 0 }
     .lesson .level-card { padding: 9px 7px; font-size: 15px; gap: 6px }
     .lesson-fields:has(.best-score) { grid-template-columns: minmax(0, 1fr) }
     .lesson .level-number { width: 22px; height: 22px; font-size: 13px }

@@ -27,12 +27,14 @@ const [script, style, license, page] = await Promise.all([
     readFile(root + 'fonts/OFL.txt', 'utf8'), readFile(root + 'index.html', 'utf8')
 ]);
 const html = page
+    // The level designer is a separate web page outside the offline game.
+    .replace(/<a [^>]*href="designer\/"[^>]*>[\s\S]*?<\/a>/, '')
     .replace(/<link [^>]*href="fonts\/fredoka.woff2"[^>]*>/, () =>
         '<script type="text/plain" id="font-license">' + license + '</script>')
     .replace(/<link [^>]*href="style.css"[^>]*>/, () => '<style>' + style + '</style>')
     .replace(/<script [^>]*src="dist\/game.js"[^>]*><\/script>/, () => '<script>' + script + '</script>');
 if (!html.includes(script) || !html.includes(style) || !html.includes(license) ||
-    /<(?:script|link|img)\b[^>]*\b(?:src|href)="(?!data:)/i.test(html)) {
+    /<(?:script|link|img|a)\b[^>]*\b(?:src|href)="(?!data:)/i.test(html)) {
     throw new Error('Offline build would omit game assets. Check index.html references.');
 }
 await writeFile(output, html);
