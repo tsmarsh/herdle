@@ -149,5 +149,7 @@ export function drawIcon(canvas: HTMLCanvasElement, kind: Kind, dog?: DogId) {
         const center = project(piece);
         c.translate(-center.x, -center.y);
     } else if (kind === 'rock' || kind === 'tree' || kind === 'hedge') piece.radius = 53;
-    preview(c, piece, scale, true);
+    // A touch target needs a minimum size on the field. A toolbar icon
+    // already has its own button and should scale all the way down with it.
+    preview(c, piece, 1, true);
 }
