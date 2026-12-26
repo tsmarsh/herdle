@@ -1,3 +1,4 @@
+import type { AnimalPose } from './animal-motion.js';
 import { Dog, Sheep } from './entities.js';
 
 // Each material has a sunlit top, a warm side and a cool side.
@@ -14,69 +15,73 @@ const coats: Record<string, Fur> = {
     fido: ['#918fa2', '#666479', '#4a495e']
 };
 
-export function drawAnimal(ctx: CanvasRenderingContext2D, animal: Dog | Sheep, time: number): void {
+export function drawAnimal(ctx: CanvasRenderingContext2D, animal: Dog | Sheep, pose: AnimalPose): void {
     const dog = animal instanceof Dog;
-    const moving = animal.vel.mag() > 5;
-    const angle = (!moving && animal.angle === 0 ? 0.62 : animal.angle) + Math.PI / 9;
-    const c = Math.cos(angle), s = Math.sin(angle);
-    const near = Math.sign(c) || 1;
-    const forward = s > 0;
     const coat = dog ? coats[animal.id] ?? charcoal : wool;
-    const stride = moving ? Math.sin(animal.animTime * 3.2) : 0;
-    const bounce = Math.abs(stride) * 2.5;
-    const breath = Math.sin(time * 0.003 + animal.pos.x * 0.012);
-    const back = bounce + breath * 0.65;
+    const { angle, back, stride, wag, bow } = pose;
+    const shadow = 1 - pose.jump * .007;
 
     ctx.save();
-    ctx.fillStyle = 'rgba(46, 72, 32, .23)';
+    ctx.fillStyle = 'rgba(46, 72, 32, ' + .23 * shadow + ')';
     ctx.beginPath();
-    ctx.ellipse(3, 1, dog ? 29 : 24, 13, 0, 0, Math.PI * 2);
+    ctx.ellipse(3, 1, (dog ? 29 : 24) * shadow, 13 * shadow, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.translate(0, -pose.jump * .694);
 
-    // Local +X goes from the tail to the nose. Project the top four corners
-    // once, then extrude the two camera-facing edges down to the base.
-    function block(x: number, y: number, z: number, length: number, width: number, height: number, fur: Fur) {
-        const u = c * x - s * y;
-        const v = (s * x + c * y) * 0.72 - (z + height) * 0.694;
-        const dx = c * length / 2, dy = s * length * 0.36;
-        const wx = -s * width / 2, wy = c * width * 0.36;
-        const drop = height * 0.694;
+    // The body turns around the feet and the head around the neck. Project
+    // each block's top corners, then extrude the two camera-facing sides.
+    function part(yaw: number, pivot: number) {
+        const c = Math.cos(yaw), s = Math.sin(yaw);
+        const near = Math.sign(c) || 1, forward = s > 0;
+        const pivotX = pivot * (Math.cos(angle) - c);
+        const pivotY = pivot * (Math.sin(angle) - s);
+        function block(x: number, y: number, z: number, length: number, width: number, height: number, fur: Fur) {
+            const u = pivotX + c * x - s * y;
+            const v = (pivotY + s * x + c * y) * 0.72 - (z + height) * 0.694;
+            const dx = c * length / 2, dy = s * length * 0.36;
+            const wx = -s * width / 2, wy = c * width * 0.36;
+            const drop = height * 0.694;
 
-        function side(a: number, b: number, h: number, k: number) {
-            ctx.fillStyle = fur[a < 0 ? 1 : 2];
+            function side(a: number, b: number, h: number, k: number) {
+                ctx.fillStyle = fur[a < 0 ? 1 : 2];
+                ctx.beginPath();
+                ctx.moveTo(u + a - h, v + b - k);
+                ctx.lineTo(u + a + h, v + b + k);
+                ctx.lineTo(u + a + h, v + b + k + drop);
+                ctx.lineTo(u + a - h, v + b - k + drop);
+                ctx.closePath();
+                ctx.fill();
+            }
+            side(near * wx, near * wy, dx, dy);
+            side(forward ? dx : -dx, Math.abs(dy), wx, wy);
+            ctx.fillStyle = fur[0];
             ctx.beginPath();
-            ctx.moveTo(u + a - h, v + b - k);
-            ctx.lineTo(u + a + h, v + b + k);
-            ctx.lineTo(u + a + h, v + b + k + drop);
-            ctx.lineTo(u + a - h, v + b - k + drop);
+            ctx.moveTo(u - dx - wx, v - dy - wy);
+            ctx.lineTo(u + dx - wx, v + dy - wy);
+            ctx.lineTo(u + dx + wx, v + dy + wy);
+            ctx.lineTo(u - dx + wx, v - dy + wy);
             ctx.closePath();
             ctx.fill();
         }
-        side(near * wx, near * wy, dx, dy);
-        side(forward ? dx : -dx, Math.abs(dy), wx, wy);
-        ctx.fillStyle = fur[0];
-        ctx.beginPath();
-        ctx.moveTo(u - dx - wx, v - dy - wy);
-        ctx.lineTo(u + dx - wx, v + dy - wy);
-        ctx.lineTo(u + dx + wx, v + dy + wy);
-        ctx.lineTo(u - dx + wx, v - dy + wy);
-        ctx.closePath();
-        ctx.fill();
+        return { block, near, forward };
     }
 
+    const { block, near, forward } = part(angle, 0);
     for (const side of [-near, near]) {
         for (const end of forward ? [-1, 1] : [1, -1]) {
             const step = side * end * stride;
-            const x = end * (dog ? 13 : 11) + step * 5 - 2;
-            const lift = Math.max(step * 5, 0);
-            block(x, side * 9, lift, 7, 7, 17 - lift + bounce, dog ? coat : charcoal);
+            const front = end > 0;
+            const paw = front ? (side < 0 ? pose.left : pose.right) : 0;
+            const x = end * (dog ? 13 : 11) + step * 5 - 2 + (front ? 7 * bow + .32 * paw : 0);
+            const lift = Math.max(step * 5, 0) + paw + pose.tuck;
+            block(x, side * 9, lift, 7, 7, Math.max(1, 17 - lift + back), dog ? coat : charcoal);
             block(x + 1, side * 9, lift, 8, 7, 5, dog ? cream : ink);
         }
     }
 
     function tail() {
         if (dog) {
-            const wag = Math.sin(time * 0.012) * 6;
+            const back = pose.back + 4 * bow;
             block(-25, wag / 2, 22 + back, 10, 8, 9, coat);
             block(-31, wag, 27 + back, 9, 8, 9, coat);
             block(-35, wag * 1.5, 33 + back, 8, 8, 8, cream);
@@ -86,37 +91,41 @@ export function drawAnimal(ctx: CanvasRenderingContext2D, animal: Dog | Sheep, t
     }
 
     function head() {
-        const base = (dog ? 24 : 18) + back + breath;
+        const { block, near, forward } = part(angle + pose.look, 11);
+        const base = (dog ? 24 : 18) + back + pose.head;
+        const muzzle = base + Math.min(0, pose.head * .15);
         const face = dog ? coat : charcoal;
         if (!forward) {
-            block(36, 0, base + 7, 4, 7, 4, ink);
-            block(32, 0, base + 2, 8, 14, 8, dog ? cream : charcoal);
+            block(36, 0, muzzle + 7, 4, 7, 4, ink);
+            block(32, 0, muzzle + 2, 8, 14, 8, dog ? cream : charcoal);
         }
         block(19, 0, base, 21, 27, 23, face);
         if (forward) {
             if (dog) {
                 block(30, 0, base + 8, 2, 5, 15, cream);
-                block(32, 0, base - 2, 8, 6, 6, pink);
+                block(32, 0, muzzle - 2, 8, 6, 6, pink);
             }
             for (const side of [-near, near]) {
-                block(30, side * 8, base + 9, 2, 5, 7, ink);
-                block(31.1, side * 8 + 0.7, base + 13, 0.6, 2.4, 2.4, cream);
+                block(30, side * 8, base + (pose.blink ? 11 : 9), 2, 5, pose.blink ? 2 : 7, ink);
+                if (!pose.blink) block(31.1, side * 8 + 0.7, base + 13, 0.6, 2.4, 2.4, cream);
                 if (!dog) block(30, side * 10, base + 5, 1.5, 4, 2.5, pink);
             }
-            block(32, 0, base + 2, 8, 14, 8, dog ? cream : charcoal);
-            block(36, 0, base + 7, 4, 7, 4, ink);
+            block(32, 0, muzzle + 2, 8, 14, 8, dog ? cream : charcoal);
+            block(36, 0, muzzle + 7, 4, 7, 4, ink);
         }
         if (dog) {
             block(18, 0, base + 23, 21, 5, 0.8, cream);
             for (const side of [-near, near]) {
-                block(13, side * 10, base + 22, 10, 9, 8, coat);
-                block(13, side * 11, base + 30, 7, 6, 5, coat);
+                const perk = pose.ear * (side < 0 ? 3 : -2);
+                block(13, side * 10, base + 22, 10, 9, 8 + perk, coat);
+                block(13, side * (11 - perk), base + 30 + perk, 7, 6, 5, coat);
                 if (forward) block(18, side * 10, base + 23, 1, 5, 5, pink);
             }
         } else {
             for (const side of [-near, near]) {
-                block(18, side * 17, base + 13, 8, 10, 7, charcoal);
-                if (forward) block(22, side * 17, base + 15, 1, 7, 4, pink);
+                const ear = base + 13 + side * 5 * pose.ear;
+                block(18, side * 17, ear, 8, 10, 7, charcoal);
+                if (forward) block(22, side * 17, ear + 2, 1, 7, 4, pink);
             }
             block(17, 0, base + 19, 24, 30, 8, cream);
             block(17, 0, base + 27, 15, 20, 5, wool);
@@ -125,6 +134,7 @@ export function drawAnimal(ctx: CanvasRenderingContext2D, animal: Dog | Sheep, t
     }
 
     function ruff(collar: string) {
+        const back = pose.back - 7 * bow;
         block(10, 0, 10 + back, 13, 29, 25, cream);
         // Only the exposed sides of the collar sit outside the ruff.
         block(13, near * 15, 17 + back, 10, 2, 7, [collar, collar, collar]);
@@ -135,7 +145,7 @@ export function drawAnimal(ctx: CanvasRenderingContext2D, animal: Dog | Sheep, t
         if (dog) ruff(animal.color);
         head();
     }
-    block(-3, 0, 11 + back, 38, 27, dog ? 21 : 25, coat);
+    block(-3, 0, 11 + back - 2 * bow, 38, 27, dog ? 21 : 25, coat);
     if (dog) {
         if (forward) ruff(animal.color);
     } else {

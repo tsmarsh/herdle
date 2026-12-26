@@ -1,3 +1,4 @@
+import type { Celebration } from './animal-motion.js';
 import { Dog } from './entities.js';
 import { chapters, weatherForChapter } from './story.js';
 import { passages } from './passages.js';
@@ -66,7 +67,9 @@ class Game {
     private keysPressed: Record<string, boolean> = {};
     private lastTime?: number;
     private sceneTime = 0;
-    private chapterComplete = false;
+    private celebration?: Celebration;
+    private readonly wins = chapters.map(() => 0);
+    private get chapterComplete() { return this.celebration !== undefined; }
     private chapterTitle = '';
     private config = loadConfig();
     private completedChapters: Set<number>;
@@ -141,7 +144,7 @@ class Game {
         const { chapter, journey, dogs } = this.session;
         this.activeDogs = dogs.filter(dog => !journey.lostDogs.includes(dog));
         this.chapterTitle = chapters[chapter] + ' · The Way Home';
-        this.chapterComplete = false;
+        this.celebration = undefined;
         this.keysPressed = {};
         this.renderer.aim = null;
         this.renderer.showGuide = !optionalPaw(chapter);
@@ -498,7 +501,7 @@ class Game {
         const { chapter } = this.session;
         const score = this.session.step(dt);
         this.sound.voice(this.session.takeVoice());
-        this.chapterComplete = score.complete;
+        if (score.complete) this.celebration = { at: this.sceneTime, replay: this.wins[chapter]++ };
         this.updateScore(score);
         if (!score.scorecard) return this.updateHint();
         showScorecard(score.scorecard);
@@ -518,7 +521,7 @@ class Game {
             this.sceneTime += elapsed;
             if (elapsed > 0 && !this.chapterComplete) this.update(elapsed / 1000);
             const { dogs, sheep, field, chapter, journey } = this.session;
-            this.renderer.draw(dogs, sheep, field.obstacles, field.pen, this.sceneTime, chapter, journey, this.chapterComplete);
+            this.renderer.draw(dogs, sheep, field.obstacles, field.pen, this.sceneTime, chapter, journey, this.celebration);
         }
         requestAnimationFrame((t) => this.loop(t));
     }

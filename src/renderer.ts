@@ -2,6 +2,7 @@ import { Dog, Sheep, Obstacle, Pen } from './entities.js';
 import { clouds, rain, isRaining } from './weather.js';
 import { type Journey, weatherForChapter } from './story.js';
 import { Meadow } from './meadow.js';
+import { animalPose, type Celebration } from './animal-motion.js';
 import { drawAnimal } from './animals.js';
 import Vector from './vector.js';
 
@@ -185,7 +186,7 @@ export default class Renderer extends Camera {
         ctx.restore();
     }
 
-    draw(dogs: Dog[], sheep: Sheep[], obstacles: Obstacle[], pen: Pen, time: number, chapter: number, journey: Journey, complete = false): void {
+    draw(dogs: Dog[], sheep: Sheep[], obstacles: Obstacle[], pen: Pen, time: number, chapter: number, journey: Journey, celebration?: Celebration): void {
         const ctx = this.ctx;
         ctx.resetTransform();
         ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -196,14 +197,15 @@ export default class Renderer extends Camera {
         if (isRaining(weather)) clouds(ctx, weather, skyTime, w, h);
         ctx.translate(this.origin.x, this.origin.y);
         ctx.scale(this.scale, this.scale);
-        const actors = [...dogs, ...sheep].map(animal => ({
+        const actors = [...dogs, ...sheep].map((animal, index) => ({
             depth: depth(animal.pos),
             draw: () => {
                 ctx.save();
                 const p = project(animal.pos);
                 if (animal instanceof Dog && animal.selected) this.ring(p, 42, '#fffce0');
                 ctx.translate(p.x, p.y);
-                drawAnimal(ctx, animal, time);
+                const pose = animalPose(animal, index, chapter, time, celebration, this.reducedMotion.matches);
+                drawAnimal(ctx, animal, pose);
                 ctx.restore();
             }
         }));
@@ -233,7 +235,7 @@ export default class Renderer extends Camera {
             ctx.restore();
         }
         // Paint the clues last. A moving cloud or hedge should never hide the next decision.
-        if (!complete) {
+        if (celebration === undefined) {
             const guide = this.showGuide && journey.guidePoint;
             if (guide) this.badge(guide, 'paw');
             if (journey.regrouping) this.badge(sheep[1].pos, 'stray');
