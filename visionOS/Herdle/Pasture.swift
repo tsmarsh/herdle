@@ -50,9 +50,9 @@ private struct Blocks {
         faces.append(contentsOf: [slot, slot])
     }
 
-    @MainActor func model(_ name: String) -> ModelEntity {
+    @MainActor func model(_ name: String, pivot: V3 = .zero) -> ModelEntity {
         var mesh = MeshDescriptor(name: name)
-        mesh.positions = MeshBuffers.Positions(vertices)
+        mesh.positions = MeshBuffers.Positions(pivot == .zero ? vertices : vertices.map { $0 - pivot * unit })
         mesh.normals = MeshBuffers.Normals(normals)
         mesh.primitives = .triangles(indices)
         mesh.materials = .perFace(faces)
@@ -146,6 +146,10 @@ final class Pasture {
     private let hearts, checks, gates, shields: [ModelEntity]
     private let paw, stray: ModelEntity
     private var herd: [String: Puppet] = [:]
+    private var chapter = 0
+    private var runs = [Int: Int]()
+    private var time = 0.0
+    private var finishedAt: Double?
     private var prototypes: [String: Parts] = [:]
 
     init() {
@@ -238,6 +242,10 @@ final class Pasture {
     }
 
     func load(_ field: Field) {
+        chapter = field.chapter
+        runs[chapter, default: 0] += 1
+        time = 0
+        finishedAt = nil
         terrain?.removeFromParent()
         rain?.root.removeFromParent()
         switch field.weather {
@@ -261,11 +269,25 @@ final class Pasture {
         }
     }
 
-    func advanceRain(_ seconds: Double) {
-        rain?.advance(seconds)
+    func advance(_ seconds: Double, complete: Bool, reduceMotion: Bool) {
+        if !reduceMotion {
+            time += seconds
+            rain?.advance(seconds)
+        }
+        guard complete else { return }
+        // If Reduce Motion changes mid-jump, land once and skip the rest
+        // of the celebration. Returning to motion resumes ordinary idles.
+        if reduceMotion {
+            guard finishedAt != nil else { return }
+            finishedAt = nil
+        }
+        let victory = finishedAt.map { Float(time - $0) }
+        for actor in herd.values {
+            actor.animate(at: Float(time), victory: victory, reduceMotion: reduceMotion)
+        }
     }
 
-    func update(_ frame: Frame, time: Double, showPaw: Bool) {
+    func update(_ frame: Frame, showPaw: Bool, reduceMotion: Bool) {
         let lost = frame.dogs.filter { $0.state == "lost" }
         let height = (86 + 9 * sin(Float(time) * 4)) * unit
         // Search and herding are disjoint. Reuse the check marks for
@@ -300,15 +322,20 @@ final class Pasture {
             paw.position = position(point.x, point.y)
             paw.scale = V3(repeating: 1 + 0.07 * sin(Float(time) * 4))
         }
-        for dog in frame.dogs { pose(dog, kind: dog.id, time: Float(time)) }
-        for sheep in frame.sheep { pose(sheep, kind: "sheep", time: Float(time)) }
-    }
-
-    private func pose(_ animal: Animal, kind: String, time: Float) {
-        if herd[animal.id] == nil, let parts = prototypes[kind] {
-            herd[animal.id] = Puppet(parts, parent: root, offset: Float(herd.count) * 1.7)
+        if frame.complete && !reduceMotion { finishedAt = time }
+        func pose(_ animal: Animal, kind: String) {
+            if herd[animal.id] == nil, let parts = prototypes[kind] {
+                let motion = AnimalMotion(kind: kind, index: herd.count, chapter: chapter,
+                                          replay: runs[chapter, default: 1] - 1)
+                herd[animal.id] = Puppet(parts, parent: root, motion: motion)
+            }
+            guard let actor = herd[animal.id] else { return }
+            actor.place(animal, complete: frame.complete)
+            actor.animate(at: Float(time), victory: frame.complete ? 0 : nil,
+                          reduceMotion: reduceMotion)
         }
-        herd[animal.id]?.animate(animal, time: time)
+        for dog in frame.dogs { pose(dog, kind: dog.id) }
+        for sheep in frame.sheep { pose(sheep, kind: "sheep") }
     }
 }
 
@@ -703,7 +730,8 @@ private extension Blocks {
 @MainActor
 private struct Parts {
     let body: ModelEntity
-    let legs: [ModelEntity]
+    let head, leg: ModelEntity
+    let ears: [ModelEntity]
     let tail: ModelEntity?
     let shadow: ModelEntity
     let selection: ModelEntity?
@@ -717,30 +745,39 @@ private struct Parts {
         let wool = 0xfff2d9, cream = 0xfffef7
         let coat = coats[kind] ?? wool
         let base: Float = dog ? 24 : 18
-        var torso = Blocks()
+        let spine = V3(0, 21, 0)
+        let neck = V3(10, base + 5, 0)
+        var torso = Blocks(), face = Blocks()
+        var hinges: [ModelEntity] = []
         torso.box(-3, 0, 11, 38, 27, dog ? 21 : 25, coat)
-        torso.box(19, 0, base, 21, 27, 23, dog ? coat : charcoal)
-        torso.box(32, 0, base + 2, 8, 14, 8, dog ? cream : charcoal)
-        torso.box(36, 0, base + 7, 4, 7, 4, ink)
+        face.box(19, 0, base, 21, 27, 23, dog ? coat : charcoal)
+        face.box(32, 0, base + 2, 8, 14, 8, dog ? cream : charcoal)
+        face.box(36, 0, base + 7, 4, 7, 4, ink)
         for side: Float in [-1, 1] {
-            torso.box(30, side * 8, base + 9, 2, 5, 7, ink)
-            torso.box(31.2, side * 8 + 0.7, base + 13, 0.8, 2.4, 2.4, cream)
+            face.box(30, side * 8, base + 9, 2, 5, 7, ink)
+            face.box(31.2, side * 8 + 0.7, base + 13, 0.8, 2.4, 2.4, cream)
+            var ear = Blocks()
+            let hinge = dog ? V3(13, base + 22, side * 10) : V3(18, base + 16, side * 13)
             if dog {
-                torso.box(13, side * 10, base + 22, 10, 9, 8, coat)
-                torso.box(13, side * 11, base + 30, 7, 6, 5, coat)
-                torso.box(18, side * 10, base + 23, 1, 5, 5, pink)
+                ear.box(13, side * 10, base + 22, 10, 9, 8, coat)
+                ear.box(13, side * 11, base + 30, 7, 6, 5, coat)
+                ear.box(18, side * 10, base + 23, 1, 5, 5, pink)
             } else {
-                torso.box(30, side * 10, base + 5, 1.5, 4, 2.5, pink)
-                torso.box(18, side * 17, base + 13, 8, 10, 7, charcoal)
-                torso.box(22, side * 17, base + 15, 1, 7, 4, pink)
+                face.box(30, side * 10, base + 5, 1.5, 4, 2.5, pink)
+                ear.box(18, side * 17, base + 13, 8, 10, 7, charcoal)
+                ear.box(22, side * 17, base + 15, 1, 7, 4, pink)
             }
+            let model = ear.model("Ear", pivot: hinge)
+            model.position = (hinge - neck) * unit
+            hinges.append(model)
         }
+        ears = hinges
         if let collar = collars[kind] {
             torso.box(10, 0, 10, 13, 29, 25, cream)
             torso.box(12, 0, 17, 13, 32, 7, collar)
-            torso.box(30, 0, base + 8, 2, 5, 15, cream)
-            torso.box(32, 0, base - 2, 8, 6, 6, pink)
-            torso.box(18, 0, base + 23, 21, 5, 1, cream)
+            face.box(30, 0, base + 8, 2, 5, 15, cream)
+            face.box(32, 0, base - 2, 8, 6, 6, pink)
+            face.box(18, 0, base + 23, 21, 5, 1, cream)
             var plume = Blocks()
             plume.box(-4, 0, 0, 10, 8, 9, coat)
             plume.box(-10, 0, 5, 9, 8, 9, coat)
@@ -765,24 +802,21 @@ private struct Parts {
             torso.box(-4, 0, 15, 32, 35, 19, wool)
             torso.box(-4, 0, 32, 33, 30, 9, cream)
             torso.box(-6, 0, 41, 22, 20, 5, wool)
-            torso.box(17, 0, base + 19, 24, 30, 8, cream)
-            torso.box(17, 0, base + 27, 15, 20, 5, wool)
-            torso.box(28, 0, base + 17, 6, 11, 8, cream)
+            face.box(17, 0, base + 19, 24, 30, 8, cream)
+            face.box(17, 0, base + 27, 15, 20, 5, wool)
+            face.box(28, 0, base + 17, 6, 11, 8, cream)
             tail = nil
             selection = nil
             destination = nil
         }
-        body = torso.model(kind)
-        // Opposite feet move together, so each pair needs just one transform.
-        legs = [-1, 1].map { (pair: Float) in
-            var feet = Blocks()
-            for side: Float in [-1, 1] {
-                let x = pair * side * (dog ? 13 : 11) - 2
-                feet.box(x, side * 9, 4, 7, 7, 13, dog ? coat : charcoal)
-                feet.box(x + 1, side * 9, 0, 8, 7, 5, dog ? cream : ink)
-            }
-            return feet.model("Diagonal feet")
-        }
+        body = torso.model(kind, pivot: spine)
+        body.position = spine * unit
+        head = face.model("Head", pivot: neck)
+        head.position = (neck - spine) * unit
+        var foot = Blocks()
+        foot.box(0, 0, 4, 7, 7, 13, dog ? coat : charcoal)
+        foot.box(1, 0, 0, 8, 7, 5, dog ? cream : ink)
+        leg = foot.model("Paw")
         var shade = Blocks()
         shade.box(0, 0, 0, 43, 28, 1.2, 0x638f43)
         shade.box(0, 0, 0, 32, 34, 1, 0x638f43)
@@ -792,49 +826,87 @@ private struct Parts {
 
 @MainActor
 private final class Puppet {
+    // Keep ground marks on the pivot. A leap or spin only carries the animal.
     private let pivot = Entity()
-    private let body: ModelEntity
+    private let figure = Entity()
+    private let body, head, shadow: ModelEntity
+    private let ears: [ModelEntity]
     private let legs: [ModelEntity]
     private let tail: ModelEntity?
     private let selection: ModelEntity?
     private let destination: ModelEntity?
-    private let offset: Float
+    private let motion: AnimalMotion
+    private var moving = false
+    private var facePlayer: Float = 0
 
-    init(_ parts: Parts, parent: Entity, offset: Float) {
-        self.offset = offset
+    init(_ parts: Parts, parent: Entity, motion: AnimalMotion) {
+        self.motion = motion
         body = parts.body.clone(recursive: false)
-        legs = parts.legs.map { $0.clone(recursive: false) }
+        head = parts.head.clone(recursive: false)
+        shadow = parts.shadow.clone(recursive: false)
+        ears = parts.ears.map { $0.clone(recursive: false) }
+        legs = (0..<4).map { _ in parts.leg.clone(recursive: false) }
         tail = parts.tail?.clone(recursive: false)
         selection = parts.selection?.clone(recursive: false)
         destination = parts.destination?.clone(recursive: false)
-        pivot.addChild(parts.shadow.clone(recursive: false))
-        pivot.addChild(body)
-        for foot in legs { pivot.addChild(foot) }
+        pivot.addChild(shadow)
+        pivot.addChild(figure)
+        figure.addChild(body)
+        body.addChild(head)
+        for ear in ears { head.addChild(ear) }
+        for leg in legs { figure.addChild(leg) }
         if let tail {
             body.addChild(tail)
-            tail.position = V3(-21, 22, 0) * unit
+            tail.position = V3(-21, 1, 0) * unit
         }
         if let selection { pivot.addChild(selection) }
         if let destination { parent.addChild(destination) }
         parent.addChild(pivot)
     }
 
-    func animate(_ animal: Animal, time: Float) {
-        let gait: Float = animal.moving ? sin(time * 15 + offset) : 0
+    func place(_ animal: Animal, complete: Bool) {
         let angle: Float = !animal.moving && animal.angle == 0 ? 0.62 : animal.angle
+        moving = animal.moving && !complete
+        if complete {
+            // Take the shorter turn towards the player without moving the ring.
+            let target: Float = cos(angle) >= 0 ? 0.93 : .pi - 0.93
+            facePlayer = atan2(sin(angle - target), cos(angle - target))
+        }
         pivot.position = position(animal.x, animal.y)
         if animal.state == "penned" { pivot.position.y += 2 * unit }
         pivot.orientation = simd_quatf(angle: -angle, axis: [0, 1, 0])
-        body.position.y = (abs(gait) * 2.5 + sin(time * 3 + offset) * 0.65) * unit
-        for (i, leg) in legs.enumerated() {
-            let step = i == 0 ? -gait : gait
-            leg.position = V3(step * 5, max(step * 5, 0), 0) * unit
-        }
-        tail?.orientation = simd_quatf(angle: sin(time * 12 + offset) * 0.55, axis: [0, 1, 0])
         selection?.isEnabled = animal.selected
         destination?.isEnabled = animal.destination != nil
         if let point = animal.destination {
             destination?.position = position(point.x, point.y)
+        }
+    }
+
+    func animate(at time: Float, victory: Float?, reduceMotion: Bool) {
+        let pose = motion.pose(at: time, moving: moving, victory: victory, reduceMotion: reduceMotion,
+                               facePlayer: facePlayer)
+        let x = V3(1, 0, 0), y = V3(0, 1, 0), z = V3(0, 0, 1)
+        figure.position.y = pose.lift * unit
+        figure.orientation = simd_quatf(angle: pose.turn, axis: y)
+        shadow.scale = V3(repeating: 1 - pose.lift * 0.009)
+        body.position.y = (21 + pose.back) * unit
+        body.orientation = simd_quatf(angle: pose.lean, axis: z)
+        head.orientation = simd_quatf(angle: pose.look, axis: y) *
+                           simd_quatf(angle: pose.nod, axis: z) *
+                           simd_quatf(angle: pose.tilt, axis: x)
+        ears[0].orientation = simd_quatf(angle: pose.ears.x, axis: x)
+        ears[1].orientation = simd_quatf(angle: -pose.ears.y, axis: x)
+        tail?.orientation = simd_quatf(angle: pose.wag, axis: y)
+        for (i, leg) in legs.enumerated() {
+            let end: Float = i < 2 ? -1 : 1
+            let side: Float = i.isMultiple(of: 2) ? -1 : 1
+            let hip = end * (motion.kind == "sheep" ? 11 : 13) - 2
+            let step = end * side * pose.stride * 5
+            let stamp = end > 0 ? pose.stamp[i - 2] * 8 : 0
+            let lift = max(step, 0) + stamp + pose.lift * 0.14
+            leg.position = V3(hip + step, lift, side * 9) * unit
+            // Shorten each leg independently, keeping planted feet on the grass.
+            leg.scale.y = max(0.45, 1 + (pose.back + hip * sin(pose.lean) - lift) / 17)
         }
     }
 

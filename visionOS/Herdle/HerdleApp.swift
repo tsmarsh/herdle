@@ -73,7 +73,6 @@ private final class GameSession {
     @ObservationIgnored private let sounds = FarmSounds()
     @ObservationIgnored var reduceMotion = false
     @ObservationIgnored private var engine: Simulation?
-    @ObservationIgnored private var elapsed = 0.0
     private(set) var chapters: [Chapter] = []
     var page = 0
     var pageCount: Int { (chapters.count + 3) / 4 }
@@ -144,7 +143,6 @@ private final class GameSession {
             opening = chapter == 0
             showPaw = !optionalPaw
             pasture.load(field)
-            elapsed = 0
             paused = false
             choosing = false
             complete = false
@@ -162,11 +160,11 @@ private final class GameSession {
     func tick(_ delta: Double) {
         guard running, let engine else { return }
         let seconds = min(delta, 0.05)
-        // Leave the weather running on story cards without advancing the game.
-        if !reduceMotion { pasture.advanceRain(seconds) }
+        // Story cards keep the pasture alive without stepping the game,
+        // replaying the last call or recording the same score again.
+        pasture.advance(seconds, complete: complete, reduceMotion: reduceMotion)
         guard !complete else { return }
         do {
-            elapsed += seconds
             try render(engine.step(seconds))
         } catch {
             failure = error.localizedDescription
@@ -207,7 +205,7 @@ private final class GameSession {
 
     private func render(_ frame: Frame) {
         if running, let voice = frame.voice { sounds.play(voice) }
-        pasture.update(frame, time: elapsed, showPaw: showPaw)
+        pasture.update(frame, showPaw: showPaw, reduceMotion: reduceMotion)
         // Avoid invalidating SwiftUI for animal motion alone.
         let names = frame.dogs.filter { $0.state != "lost" }.map(\.id)
         let selection = Set(frame.dogs.filter(\.selected).map(\.id))

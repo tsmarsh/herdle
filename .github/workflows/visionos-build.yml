@@ -29,6 +29,11 @@ jobs:
           xcrun swiftc -parse-as-library visionOS/Herdle/Simulation.swift tests/StoryBridge.swift \
             -o "$RUNNER_TEMP/StoryBridge/check"
           "$RUNNER_TEMP/StoryBridge/check"
+      - name: Check animal gestures and reduced motion
+        run: |
+          xcrun swiftc -parse-as-library visionOS/Herdle/AnimalMotion.swift tests/AnimalMotionChecks.swift \
+            -o "$RUNNER_TEMP/AnimalMotionChecks"
+          "$RUNNER_TEMP/AnimalMotionChecks"
       - name: Build for Apple Vision Pro Simulator
         run: |
           xcodebuild -project visionOS/Herdle.xcodeproj -scheme Herdle \
