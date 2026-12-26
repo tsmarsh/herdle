@@ -29,6 +29,52 @@ function box(c, x, y, z, w, d, h, [top, front, side]) {
     c.fillRect(0, 0, w + .25, d + .25);
     c.restore();
 }
+// The shadow stays on the turf while the swirl drops and rebounds.
+// Age comes from the pause-aware scene clock, never the score timer.
+export function droppingPose(age, reducedMotion) {
+    if (age >= 4000)
+        return null;
+    const t = reducedMotion ? 1000 : age;
+    const bounce = Math.min(1, Math.max(0, (t - 240) / 240));
+    const lift = t < 240 ? 16 * (1 - (t / 240) ** 2) : 18 * bounce * (1 - bounce);
+    const puff = Math.min(1, Math.max(0, (t - 240) / 500));
+    return { lift, puff, opacity: Math.min(1, (4000 - t) / 450) };
+}
+export function drawDropping(c, pose) {
+    c.globalAlpha *= pose.opacity;
+    c.fillStyle = '#39471e55';
+    c.beginPath();
+    c.ellipse(1, 1, 16, 8, 0, 0, 2 * Math.PI);
+    c.fill();
+    if (pose.puff > 0 && pose.puff < 1) {
+        const t = pose.puff;
+        const r = 5 * Math.sin(t * Math.PI);
+        c.fillStyle = '#fffce0';
+        for (const side of [-1, 1]) {
+            const x = side * (13 + 14 * t), y = -2 - 12 * t;
+            c.fillRect(x - r, y - r / 2, 2 * r, r);
+            c.fillRect(x - r / 2, y - r, r, 2 * r);
+            c.fillRect(x + 3 * side, y - 12, r, r);
+        }
+    }
+    c.translate(0, -pose.lift);
+    const cocoa = ['#e99a5c', '#b5673d', '#77402d'];
+    box(c, -13, -8, 0, 26, 16, 15, cocoa);
+    box(c, -10, -6, 15, 19, 12, 8, cocoa);
+    box(c, -4, -4, 23, 10, 8, 6, cocoa);
+    box(c, -6, -2, 29, 6, 5, 3, cocoa);
+    // Paint the smile in the same plane as the front of the lowest voxel.
+    c.transform(.94, .342 * .72, 0, .694, -.342 * 8, .94 * .72 * 8 - 15 * .694);
+    for (const side of [-1, 1]) {
+        c.fillStyle = '#31192a';
+        c.fillRect(side * 6 - 1.8, 3, 3.6, 6);
+        c.fillRect(side * 2.6 - 1, 9, 2, 2);
+        c.fillStyle = '#ffaca2';
+        c.fillRect(side * 9 - 2, 9, 4, 2.8);
+    }
+    c.fillStyle = '#31192a';
+    c.fillRect(-2, 10.5, 4, 2);
+}
 function onGround(c, paint) {
     c.save();
     c.transform(.94, .342 * .72, -.342, .94 * .72, 0, 0);

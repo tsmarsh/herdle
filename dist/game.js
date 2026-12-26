@@ -138,6 +138,7 @@ class Game {
         this.celebration = undefined;
         this.keysPressed = {};
         this.renderer.aim = null;
+        this.renderer.droppings.length = 0;
         this.renderer.showGuide = !optionalPaw(chapter);
         this.renderer.zoomed = false;
         element('zoom').setAttribute('aria-pressed', 'false');
@@ -511,6 +512,9 @@ class Game {
         const { chapter } = this.session;
         const score = this.session.step(dt);
         this.sound.voice(this.session.takeVoice());
+        for (const { x, y } of this.session.takeDroppings()) {
+            this.renderer.droppings.push({ pos: new Vector(x, y), at: this.sceneTime });
+        }
         if (score.complete)
             this.celebration = { at: this.sceneTime, replay: this.wins[chapter]++ };
         this.updateScore(score);

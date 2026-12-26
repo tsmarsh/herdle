@@ -1,7 +1,7 @@
 import { Dog, Sheep, Obstacle, Pen } from './entities.js';
 import { clouds, rain, isRaining } from './weather.js';
 import { type Journey, weatherForChapter } from './story.js';
-import { Meadow } from './meadow.js';
+import { drawDropping, droppingPose, Meadow } from './meadow.js';
 import { animalPose, type Celebration } from './animal-motion.js';
 import { drawAnimal } from './animals.js';
 import Vector from './vector.js';
@@ -57,6 +57,7 @@ export class Camera {
 
 export default class Renderer extends Camera {
     showGuide = true;
+    readonly droppings: { pos: Vector; at: number }[] = [];
     private ctx: CanvasRenderingContext2D;
     private meadow = new Meadow();
     private ratio = 1;
@@ -209,6 +210,24 @@ export default class Renderer extends Camera {
                 ctx.restore();
             }
         }));
+        for (let i = this.droppings.length - 1; i >= 0; i--) {
+            const { pos, at } = this.droppings[i];
+            const pose = droppingPose(time - at, this.reducedMotion.matches);
+            if (!pose) {
+                this.droppings.splice(i, 1);
+                continue;
+            }
+            actors.push({ depth: depth(pos), draw: () => {
+                const p = project(pos);
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                // Keep the smile legible at roughly eleven pixels wide on a phone.
+                const size = Math.max(1, .38 / this.scale);
+                ctx.scale(size, size);
+                drawDropping(ctx, pose);
+                ctx.restore();
+            }});
+        }
         for (const dog of dogs) {
             const target = dog.destination;
             if (!target) continue;

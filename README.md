@@ -43,6 +43,8 @@ Listen for each dog’s own bark when you give an order, change direction or run
 
 Leave the dogs to sniff, look around and wag while the sheep nibble the grass. Finish a field and watch the pack celebrate. Ace bows, Shep leaps, Duke stamps and Fido spins as the sheep spring into the air. Replay a field to see a different routine. Reduce Motion keeps the animals still between moves.
 
+Each time a sheep gets startled, there’s a one-in-five chance she’ll leave a tiny smiling poop. It disappears after four seconds and never gets in anyone’s way.
+
 The storm lasts through the first two fields. A second shower swells the brook in field 17. Rain and puddles are harmless, but dogs need to go round deep floodwater. Reduce Motion keeps the rain still. On web and Mac, soft rain sounds start after you interact and fade when you pause or leave the game.
 
 Sheep react to every dog nearby. They keep a little space between themselves and tend to move together. If a pair splits up, circle round the stray and guide her back towards her companion. Each sheep must pass through the open side of the pen. On guard duty, leave a dog at each blue shield and finish with one dog near the gate.
