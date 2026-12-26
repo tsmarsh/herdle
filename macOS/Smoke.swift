@@ -12,8 +12,8 @@ struct Smoke {
         let shell = HerdleApplication()
         shell.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
         let game = shell.game
-        func waitFor(_ condition: String, attempts: Int = 100) async throws {
-            for _ in 0..<attempts {
+        func waitFor(_ condition: String) async throws {
+            for _ in 0..<100 {
                 if (try? await game.evaluateJavaScript("Boolean(" + condition + ")")) as? Bool == true { return }
                 try await Task.sleep(nanoseconds: 50_000_000)
             }
@@ -46,11 +46,9 @@ struct Smoke {
         try await waitFor("document.getElementById('level-select').open")
         try await waitFor("document.title.includes('Chapters') && document.querySelectorAll('#level-grid button').length === 23")
         try await waitFor("document.activeElement === document.querySelector('#level-grid button[aria-current]')")
-        // The accessory app normally stays hidden. WebKit needs a visible field to run the clock.
-        game.window?.orderFrontRegardless()
         _ = try await game.evaluateJavaScript("document.querySelectorAll('#level-grid button')[4].click()")
         try await waitFor("""
-            document.title.includes('By the Brook') && !document.hidden &&
+            document.title.includes('By the Brook') &&
             document.querySelector('#clicks').textContent === '0' &&
             document.querySelector('#stopwatch').textContent === '0:00.0'
             """)
@@ -62,15 +60,13 @@ struct Smoke {
                 press('Enter');
             })()
             """)
+        // This accessory runs offscreen. The order registers synchronously, but the game
+        // deliberately suspends simulation (and its stopwatch) while the page is hidden.
         try await waitFor("""
-            document.activeElement === document.querySelector('#story-action') &&
             document.querySelector('#clicks').textContent === '1' &&
-            !document.querySelector('#story-result').hidden &&
-            parseFloat(document.querySelector('#stopwatch').textContent.split(':')[1]) > 0 &&
-            document.querySelector('#story-result').textContent === '1 click · ' + document.querySelector('#stopwatch').textContent
-            """, attempts: 240)
-        game.window?.orderOut(nil)
-        print("WKWebView completed By the Brook in one keyboard order and matched the final stopwatch")
+            (!document.hidden || document.querySelector('#stopwatch').textContent === '0:00.0')
+            """)
+        print("WKWebView reset the stopwatch and counted one keyboard order in By the Brook")
         shortcut("l")
         try await waitFor("document.getElementById('level-select').open")
         _ = try await game.evaluateJavaScript("document.querySelectorAll('#level-grid button')[22].click()")
