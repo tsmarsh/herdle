@@ -1,20 +1,20 @@
 import { Dog, Sheep, Obstacle, Pen } from './entities.js';
 import { clouds, rain, isRaining } from './weather.js';
-import { type Journey, weatherForChapter } from './story.js';
-import { drawDropping, droppingPose, Meadow } from './meadow.js';
+import { type Journey, type Weather, weatherForChapter } from './story.js';
+import { drawDropping, droppingPose, type Layer, Meadow } from './meadow.js';
 import { animalPose, type Celebration } from './animal-motion.js';
 import { drawAnimal } from './animals.js';
 import Vector from './vector.js';
 
 const cos = .94, sin = .342, tilt = .72;
-const depth = (p: Vector) => sin * p.x + cos * p.y;
-const project = (p: Vector) => new Vector(cos * p.x - sin * p.y, depth(p) * tilt);
+export const depth = (p: {x: number; y: number}) => sin * p.x + cos * p.y;
+export const project = (p: {x: number; y: number}) => new Vector(cos * p.x - sin * p.y, depth(p) * tilt);
 
 export class Camera {
     protected origin = new Vector();
     protected scale = 1;
     protected center = new Vector();
-    private panLimit = new Vector();
+    protected panLimit = new Vector();
     public aim: Vector | null = null;
     public zoomed = false;
 
@@ -55,6 +55,67 @@ export class Camera {
     }
 }
 
+type Badge = 'paw' | 'shield' | 'check' | 'stray';
+
+interface CustomField {
+    weather: Weather;
+    editing: boolean;
+    draw(ctx: CanvasRenderingContext2D, actors: Layer[], time: number): void;
+}
+
+export function paintHeart(ctx: CanvasRenderingContext2D) {
+    const widths = [4,5,5,4,3,2,1];
+    for (const [color,padding,offset] of [['#a72d45',.55,.8],['#fffce0',.55,0],['#ff5067',0,0]] as const) {
+        ctx.fillStyle = color;
+        widths.forEach((half,row) => {
+            const y = row-4+offset-padding;
+            if (row === 0) {
+                for (const x of [-4,1]) ctx.fillRect(x-padding,y,3+2*padding,1.1+2*padding);
+            } else ctx.fillRect(-half-padding,y,2*half+2*padding,1.1+2*padding);
+        });
+    }
+    ctx.fillStyle = '#ffc4bd';
+    ctx.fillRect(-3,-3,1.5,1.3);
+}
+
+export function paintBadge(ctx: CanvasRenderingContext2D, symbol: Badge) {
+    const base = { paw: '#ffcf45', shield: '#276ab6', check: '#247551', stray: '#bf5227' }[symbol];
+    for (const [color, offset, radius] of [['#26473499', .85, 7.4], ['#fffce0', 0, 7.4], [base, 0, 6.35]] as const) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(0, offset, radius, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.fillStyle = '#fffce0';
+    if (symbol === 'paw') {
+        ctx.fillStyle = '#73412c';
+        for (const side of [-1, 1]) {
+            ctx.fillRect(side*3.6-1, -2.4, 2, 2.4);
+            ctx.fillRect(side*1.35-1, -4.3, 2, 2.6);
+        }
+        ctx.fillRect(-2, -.65, 4, 4);
+        ctx.fillRect(-3, .7, 6, 2.9);
+    } else if (symbol === 'stray') {
+        ctx.fillRect(-1.2, -4.5, 2.4, 5.2);
+        ctx.fillRect(-1.2, 2, 2.4, 2.4);
+    } else if (symbol === 'shield') {
+        ctx.fillRect(-3.6, -3.4, 7.2, 4.9);
+        ctx.fillRect(-2.5, 1.5, 5, 1.7);
+        ctx.fillRect(-1.2, 3.2, 2.4, 1.2);
+        ctx.fillStyle = '#8edbf8';
+        ctx.fillRect(0, -2.4, 2.5, 3);
+        ctx.fillRect(0, .6, 1.3, 1.8);
+    } else {
+        ctx.beginPath();
+        ctx.moveTo(-3.6, -.2);
+        ctx.lineTo(-1, 2.4);
+        ctx.lineTo(3.8, -2.8);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#fffce0';
+        ctx.stroke();
+    }
+}
+
 export default class Renderer extends Camera {
     showGuide = true;
     readonly droppings: { pos: Vector; at: number; landed?: boolean }[] = [];
@@ -62,18 +123,23 @@ export default class Renderer extends Camera {
     private meadow = new Meadow();
     private ratio = 1;
     private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    constructor(private canvas: HTMLCanvasElement, width: number, height: number) {
+    constructor(protected canvas: HTMLCanvasElement, width: number, height: number) {
         super(width, height);
         const ctx = canvas.getContext('2d');
         if (!ctx) throw new Error('Could not get canvas context');
         this.ctx = ctx;
     }
 
-    resize(focus?: Vector): void {
+    protected sizeCanvas(): void {
         const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
         this.ratio = Math.min(window.devicePixelRatio, 2);
         this.canvas.width = Math.round(w * this.ratio);
         this.canvas.height = Math.round(h * this.ratio);
+    }
+
+    resize(focus?: Vector): void {
+        this.sizeCanvas();
+        const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
         const top = document.querySelector('header')!.getBoundingClientRect().bottom;
         const footer = document.querySelector('footer')!.getBoundingClientRect();
         // Short landscape windows dock the story and dog controls beside the field.
@@ -127,72 +193,27 @@ export default class Renderer extends Camera {
         // Keep the lost dog's marker readable when the whole field fits a phone.
         const pixel = Math.max(5,1.7/this.scale);
         ctx.scale(pixel,pixel);
-        const widths = [4,5,5,4,3,2,1];
-        for (const [color,padding,offset] of [['#a72d45',.55,.8],['#fffce0',.55,0],['#ff5067',0,0]] as const) {
-            ctx.fillStyle = color;
-            widths.forEach((half,row) => {
-                const y = row-4+offset-padding;
-                if (row === 0) {
-                    for (const x of [-4,1]) ctx.fillRect(x-padding,y,3+2*padding,1.1+2*padding);
-                } else ctx.fillRect(-half-padding,y,2*half+2*padding,1.1+2*padding);
-            });
-        }
-        ctx.fillStyle = '#ffc4bd';
-        ctx.fillRect(-3,-3,1.5,1.3);
+        paintHeart(ctx);
         ctx.restore();
     }
 
-    private badge(point: Vector, symbol: 'paw' | 'shield' | 'check' | 'stray'): void {
+    private badge(point: Vector, symbol: Badge): void {
         const ctx = this.ctx;
         const p = project(point);
         ctx.save();
         ctx.translate(p.x, p.y - (symbol === 'check' || symbol === 'stray' ? 83 : 0));
         const unit = Math.max(4.5, 1.7 / this.scale);
         ctx.scale(unit, unit);
-        const base = { paw: '#ffcf45', shield: '#276ab6', check: '#247551', stray: '#bf5227' }[symbol];
-        for (const [color, offset, radius] of [['#26473499', .85, 7.4], ['#fffce0', 0, 7.4], [base, 0, 6.35]] as const) {
-            ctx.fillStyle = color;
-            ctx.beginPath();
-            ctx.arc(0, offset, radius, 0, Math.PI * 2);
-            ctx.fill();
-        }
-        ctx.fillStyle = '#fffce0';
-        if (symbol === 'paw') {
-            ctx.fillStyle = '#73412c';
-            for (const side of [-1, 1]) {
-                ctx.fillRect(side*3.6-1, -2.4, 2, 2.4);
-                ctx.fillRect(side*1.35-1, -4.3, 2, 2.6);
-            }
-            ctx.fillRect(-2, -.65, 4, 4);
-            ctx.fillRect(-3, .7, 6, 2.9);
-        } else if (symbol === 'stray') {
-            ctx.fillRect(-1.2, -4.5, 2.4, 5.2);
-            ctx.fillRect(-1.2, 2, 2.4, 2.4);
-        } else if (symbol === 'shield') {
-            ctx.fillRect(-3.6, -3.4, 7.2, 4.9);
-            ctx.fillRect(-2.5, 1.5, 5, 1.7);
-            ctx.fillRect(-1.2, 3.2, 2.4, 1.2);
-            ctx.fillStyle = '#8edbf8';
-            ctx.fillRect(0, -2.4, 2.5, 3);
-            ctx.fillRect(0, .6, 1.3, 1.8);
-        } else {
-            ctx.beginPath();
-            ctx.moveTo(-3.6, -.2);
-            ctx.lineTo(-1, 2.4);
-            ctx.lineTo(3.8, -2.8);
-            ctx.lineWidth = 2;
-            ctx.strokeStyle = '#fffce0';
-            ctx.stroke();
-        }
+        paintBadge(ctx, symbol);
         ctx.restore();
     }
 
-    draw(dogs: Dog[], sheep: Sheep[], obstacles: Obstacle[], pen: Pen, time: number, chapter: number, journey: Journey, celebration?: Celebration): boolean {
+    draw(dogs: Dog[], sheep: Sheep[], obstacles: Obstacle[], pen: Pen, time: number, chapter: number, journey: Journey, celebration?: Celebration, field?: CustomField): boolean {
         const ctx = this.ctx;
         ctx.resetTransform();
         ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
         ctx.scale(this.ratio, this.ratio);
-        const weather = weatherForChapter(chapter);
+        const weather = field?.weather ?? weatherForChapter(chapter);
         const skyTime = this.reducedMotion.matches ? 0 : time;
         const w = this.canvas.width / this.ratio, h = this.canvas.height / this.ratio;
         if (isRaining(weather)) clouds(ctx, weather, skyTime, w, h);
@@ -203,7 +224,7 @@ export default class Renderer extends Camera {
             draw: () => {
                 ctx.save();
                 const p = project(animal.pos);
-                if (animal instanceof Dog && animal.selected) this.ring(p, 42, '#fffce0');
+                if (animal instanceof Dog && animal.selected && !field?.editing) this.ring(p, 42, '#fffce0');
                 ctx.translate(p.x, p.y);
                 const pose = animalPose(animal, index, chapter, time, celebration, this.reducedMotion.matches);
                 drawAnimal(ctx, animal, pose);
@@ -254,7 +275,8 @@ export default class Renderer extends Camera {
             }});
         }
         const gaps = journey.gaps;
-        this.meadow.draw(ctx, this.width, this.height, pen, obstacles, actors, chapter, skyTime, gaps);
+        if (field) field.draw(ctx, actors, skyTime);
+        else this.meadow.draw(ctx, this.width, this.height, pen, obstacles, actors, chapter, skyTime, gaps);
         if (isRaining(weather)) {
             ctx.save();
             ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
@@ -262,7 +284,7 @@ export default class Renderer extends Camera {
             ctx.restore();
         }
         // Paint the clues last. A moving cloud or hedge should never hide the next decision.
-        if (celebration === undefined) {
+        if (celebration === undefined && !field?.editing) {
             const guide = this.showGuide && journey.guidePoint;
             if (guide) this.badge(guide, 'paw');
             if (journey.regrouping) this.badge(sheep[1].pos, 'stray');

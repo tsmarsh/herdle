@@ -84,7 +84,7 @@ function onGround(c, paint) {
 }
 // Share the allocation budget across the ground and its depth-sorted scenery.
 // A phone drawing the board at half size needn't cache a desktop-sized image.
-class SpriteCache {
+export class SpriteCache {
     images = [];
     full = false;
     density = 0;
@@ -146,6 +146,11 @@ function tree(c, fir, light) {
             box(c, 8, 43, 59, 10, 10, 10, apple);
         }
     }
+}
+function hedge(b, r) {
+    box(b, -r, -r, 0, r * 2, r * 2, 47, moss);
+    box(b, -r + 8, -r + 8, 47, r * 2 - 16, r * 2 - 16, 17, leaf);
+    box(b, -r + 8, r - 16, 35, 19, 15, 9, lime);
 }
 function boulder(c, r, warm) {
     const stone = warm ? ['#c3c4a7', '#91958b', '#626d72'] : ['#bcc5bb', '#899196', '#636978'];
@@ -364,6 +369,65 @@ function trough(c) {
     for (const side of [-1, 1])
         box(c, side * 4 - 9, side * 23, 21, 18, 5, 1, milk);
 }
+export function paintPen(c, fieldWidth, pen, random, place, sprite) {
+    const { x, y, width, height } = pen;
+    c.fillStyle = '#498f46';
+    c.fillRect(x, y, width, height);
+    c.fillStyle = '#83de69';
+    c.fillRect(x + 6, y + 6, width - 12, height - 12);
+    for (let i = 0; i < 65; i++) {
+        c.fillStyle = i % 2 ? '#69bb55' : '#c4ed6d';
+        c.fillRect(x + random() * (width - 16), y + random() * (height - 8), 14, 5);
+    }
+    const mirrored = pen.center.x < fieldWidth / 2;
+    const back = mirrored ? x : x + width;
+    place(back + (mirrored ? 32 : -32), pen.center.y, sprite(106, 124, -53, -70, trough));
+    const horizontalRail = sprite(104, 88, -14, -48, brush => fence(brush, width / 4, 0));
+    const verticalRail = sprite(64, 114, -39, -48, brush => fence(brush, 0, height / 4));
+    for (let i = 0; i < 4; i++) {
+        const u = x + i * width / 4, v = y + i * height / 4;
+        for (const edge of [y, y + height]) {
+            c.fillStyle = '#aa6a333f';
+            c.fillRect(u, edge, width / 4, 9);
+            place(u, edge, horizontalRail);
+        }
+        c.fillRect(back, v, 13, height / 4);
+        place(back, v, verticalRail);
+    }
+    place(back, y + height, sprite(32, 60, -16, -44, b => fence(b, 0, 0)));
+    place(back, y, sprite(72, 108, -12, -90, flag));
+}
+export function plantFlowers(c, w, h, random, storm, level = 0, water = [], pen) {
+    const flowers = [
+        ['#ffffec', '#fff6da', '#ffe4ab'], ['#ffdb43', '#ffb523', '#ff8c29'], ['#ff9a80', '#ff6653', '#db3d4d']
+    ];
+    for (let i = 0; i < 180; i++) {
+        const x = random() * (w - 35), y = random() * (h - 35);
+        if (level === 5 && y < 130)
+            continue;
+        if (water.some(pool => x > pool.x - 16 && x < pool.x + pool.width + 8 && y < pool.y + pool.height + 6))
+            continue;
+        if (pen && x > pen.x && y < pen.y + pen.height)
+            continue;
+        if (storm && i < 96) {
+            const color = ['#df954a', '#f5c244', '#7a9e35'][i % 3];
+            box(c, x, y, 0, 13, 7, 1, [color, color, color]);
+            if (i % 3 === 0)
+                box(c, x + 10, y + 6, 0, 9, 6, 1, bark);
+        }
+        else if (i < (level === 15 || level === 16 || level === 21 ? 75 : 32)) {
+            const petals = flowers[i % flowers.length];
+            flower(c, x, y, petals);
+            flower(c, x + 18, y + 8, petals);
+            if (i % 2)
+                flower(c, x + 7, y + 23, flowers[0]);
+        }
+        else {
+            box(c, x, y, 0, 4, 4, 9, turf);
+            box(c, x + 6, y, 0, 4, 4, 5, turf);
+        }
+    }
+}
 export class Meadow {
     pen;
     chapter = -1;
@@ -412,35 +476,7 @@ export class Meadow {
         const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
         const place = (x, y, model) => this.scenery.push({ depth: depth(x, y), draw: () => model(ctx, x, y) });
         pasture(c, w, h, random, storm);
-        const flowers = [
-            ['#ffffec', '#fff6da', '#ffe4ab'], ['#ffdb43', '#ffb523', '#ff8c29'], ['#ff9a80', '#ff6653', '#db3d4d']
-        ];
-        for (let i = 0; i < 180; i++) {
-            const x = random() * (w - 35), y = random() * (h - 35);
-            if (level === 5 && y < 130)
-                continue;
-            if (water.some(pool => x > pool.x - 16 && x < pool.x + pool.width + 8 && y < pool.y + pool.height + 6))
-                continue;
-            if (farmhouse && x > pen.x && y < pen.y + pen.height)
-                continue;
-            if (storm && i < 96) {
-                const color = ['#df954a', '#f5c244', '#7a9e35'][i % 3];
-                box(c, x, y, 0, 13, 7, 1, [color, color, color]);
-                if (i % 3 === 0)
-                    box(c, x + 10, y + 6, 0, 9, 6, 1, bark);
-            }
-            else if (i < (level === 15 || level === 16 || level === 21 ? 75 : 32)) {
-                const petals = flowers[i % flowers.length];
-                flower(c, x, y, petals);
-                flower(c, x + 18, y + 8, petals);
-                if (i % 2)
-                    flower(c, x + 7, y + 23, flowers[0]);
-            }
-            else {
-                box(c, x, y, 0, 4, 4, 9, turf);
-                box(c, x + 6, y, 0, 4, 4, 5, turf);
-            }
-        }
+        plantFlowers(c, w, h, random, storm, level, water, farmhouse ? pen : undefined);
         const trees = [0, 1, 2].map(i => sprite(150, 200, -75, -150, brush => tree(brush, i === 0, i === 1)));
         const shrubs = [lime, leaf, pine].map(color => sprite(92, 84, -46, -58, brush => {
             box(brush, -24, -14, 0, 39, 33, 28, color);
@@ -470,9 +506,7 @@ export class Meadow {
                 if (level === 3 || level === 7) {
                     place(x, y, sprite(3.5 * r, 3.5 * r, -1.75 * r, -2.2 * r, b => {
                         if (level === 3) {
-                            box(b, -r, -r, 0, r * 2, r * 2, 47, moss);
-                            box(b, -r + 8, -r + 8, 47, r * 2 - 16, r * 2 - 16, 17, leaf);
-                            box(b, -r + 8, r - 16, 35, 19, 15, 9, lime);
+                            hedge(b, r);
                         }
                         else {
                             const granite = ['#c9cbbb', '#929a98', '#6e7778'];
@@ -538,32 +572,8 @@ export class Meadow {
             }
             if (lesson.friends?.length)
                 return;
-            const { x, y, width, height } = pen;
-            c.fillStyle = '#498f46';
-            c.fillRect(x, y, width, height);
-            c.fillStyle = '#83de69';
-            c.fillRect(x + 6, y + 6, width - 12, height - 12);
-            for (let i = 0; i < 65; i++) {
-                c.fillStyle = i % 2 ? '#69bb55' : '#c4ed6d';
-                c.fillRect(x + random() * (width - 16), y + random() * (height - 8), 14, 5);
-            }
-            const mirrored = pen.center.x < w / 2;
-            const back = mirrored ? x : x + width;
-            place(back + (mirrored ? 32 : -32), pen.center.y, sprite(106, 124, -53, -70, trough));
-            const horizontalRail = sprite(104, 88, -14, -48, brush => fence(brush, width / 4, 0));
-            const verticalRail = sprite(64, 114, -39, -48, brush => fence(brush, 0, height / 4));
-            for (let i = 0; i < 4; i++) {
-                const u = x + i * width / 4, v = y + i * height / 4;
-                for (const edge of [y, y + height]) {
-                    c.fillStyle = '#aa6a333f';
-                    c.fillRect(u, edge, width / 4, 9);
-                    place(u, edge, horizontalRail);
-                }
-                c.fillRect(back, v, 13, height / 4);
-                place(back, v, verticalRail);
-            }
-            place(back, y + height, sprite(32, 60, -16, -44, b => fence(b, 0, 0)));
-            place(back, y, sprite(72, 108, -12, -90, flag));
+            paintPen(c, w, pen, random, place, sprite);
         });
     }
 }
+export { boulder, brokenFence, flood, hedge, onGround, pasture, shadow, tree };
