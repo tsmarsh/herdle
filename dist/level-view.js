@@ -1,0 +1,316 @@
+import { atPoint, drawPen, marker, preview, terrain } from './level-art.js';
+import { brokenFence, onGround, pasture, plantFlowers, shadow, SpriteCache } from './meadow.js';
+import Renderer, { depth, project } from './renderer.js';
+import Vector from './vector.js';
+import { isRaining, splashes } from './weather.js';
+export { drawIcon } from './level-art.js';
+const width = 1200, height = 900;
+class FieldCamera extends Renderer {
+    zoomFactor = 1;
+    headroom = 0;
+    get unit() { return this.scale; }
+    resize() {
+        this.sizeCanvas();
+        this.frame(this.zoomFactor);
+    }
+    frame(zoom, reset = false) {
+        const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+        const offset = this.origin.sub(this.center);
+        const bounds = project({ x: width, y: height });
+        const span = project({ x: width, y: -height }).x;
+        this.zoomFactor = zoom;
+        this.scale = Math.max(.01, Math.min(w / (span + 140), h / (bounds.y + 224 + this.headroom))) * zoom;
+        this.center = new Vector(w / 2, h / 2 + this.scale * (this.headroom / 2 - 23)).sub(bounds.mul(this.scale / 2));
+        this.origin = this.center;
+        this.panLimit = new Vector(Math.max(w * .2, (span * this.scale - w) / 2 + w * .18), Math.max(h * .2, (bounds.y * this.scale - h) / 2 + h * .22));
+        if (!reset)
+            this.pan(offset.x, offset.y);
+    }
+}
+// A guard who stays for the second watch has two separate editable markers
+// at one point. Stack the badges slightly apart without moving the actual gap.
+function watchOffset(pieces, p, unit) {
+    if (p.kind === 'nextWatch' && pieces.some(q => q.kind === 'watch' && q.x === p.x && q.y === p.y)) {
+        const step = Math.max(46, 17 / unit);
+        return new Vector(step, -step * .56);
+    }
+    return new Vector();
+}
+// Test in projected units so that users can grab a treetop, a face or the
+// heart above a lost dog. A small screen keeps a finger-sized hit area.
+export function pickPiece(pieces, ground, scale) {
+    const tap = project(ground);
+    let best = -1, nearest = Infinity;
+    pieces.forEach((p, i) => {
+        const delta = tap.sub(project(p)).sub(watchOffset(pieces, p, scale));
+        const x = Math.abs(delta.x), y = delta.y;
+        let score = Infinity;
+        if (p.kind === 'water' || p.kind === 'pen') {
+            const pad = p.kind === 'pen' ? 12 : 0;
+            if (Math.abs(ground.x - p.x) <= p.width / 2 + pad && Math.abs(ground.y - p.y) <= p.height / 2 + pad) {
+                score = 5 + delta.mag() / 1600;
+            }
+            else if (p.kind === 'pen') {
+                const flag = project({ x: p.x + (p.x < width / 2 ? -1 : 1) * p.width / 2, y: p.y - p.height / 2 });
+                if (tap.x >= flag.x - 10 && tap.x <= flag.x + 48 && tap.y > flag.y - 80 && tap.y < flag.y)
+                    score = 4;
+            }
+        }
+        else if (p.radius) {
+            const r = p.radius;
+            const top = p.kind === 'tree' ? 2.12 * r : p.kind === 'rock' ? 1.2 * r : .92 * r + 44;
+            const size = p.kind === 'hedge' ? 1.28 * r : 1.08 * r;
+            const distance = Math.hypot(x / size, (y + top * .35) / (top * .72));
+            if (distance <= 1.08 || Math.hypot(ground.x - p.x, ground.y - p.y) <= r)
+                score = 2 + distance;
+        }
+        else {
+            const animal = p.kind === 'dog' || p.kind === 'sheep' || p.kind === 'friend';
+            const distance = Math.hypot(x, y + (animal ? 16 : 0));
+            if (distance <= Math.max(38, 14 / scale))
+                score = distance / Math.max(38, 14 / scale);
+            if (p.kind === 'friend' && Math.abs(y + 83) <= Math.max(28, 12 / scale) &&
+                x <= Math.max(33, 12 / scale))
+                score = Math.min(score, .5);
+        }
+        if (delta.mag() < .01)
+            score = -1;
+        if (score <= nearest && score < Infinity) {
+            best = i;
+            nearest = score;
+        }
+    });
+    return best;
+}
+function grid(c, unit) {
+    onGround(c, () => {
+        c.strokeStyle = '#32542b36';
+        c.lineWidth = .85 / unit;
+        c.beginPath();
+        for (let x = 0; x <= width; x += 50) {
+            c.moveTo(x, 0);
+            c.lineTo(x, height);
+        }
+        for (let y = 0; y <= height; y += 50) {
+            c.moveTo(0, y);
+            c.lineTo(width, y);
+        }
+        c.stroke();
+    });
+}
+function outline(c, p, unit, ghost = false) {
+    onGround(c, () => {
+        c.beginPath();
+        if (p.width && p.height)
+            c.rect(p.x - p.width / 2, p.y - p.height / 2, p.width, p.height);
+        else
+            c.arc(p.x, p.y, Math.max(p.radius ?? 45, 14 / unit) + 6, 0, Math.PI * 2);
+        if (ghost)
+            c.setLineDash([6 / unit, 3 / unit]);
+        c.fillStyle = '#fff9be39';
+        c.fill();
+        c.lineWidth = 5 / unit;
+        c.strokeStyle = '#16563dbf';
+        c.stroke();
+        c.lineWidth = 2.6 / unit;
+        c.strokeStyle = '#fffde7';
+        c.stroke();
+    });
+}
+function route(c, points, unit, color) {
+    if (points.length < 2)
+        return;
+    c.save();
+    c.beginPath();
+    for (const point of points) {
+        const p = project(point);
+        c.lineTo(p.x, p.y);
+    }
+    c.lineWidth = 2 / unit;
+    c.strokeStyle = color;
+    c.setLineDash([5 / unit, 4 / unit]);
+    c.stroke();
+    c.restore();
+}
+// Cache the detailed turf independently from movable items. Dragging a tree
+// or changing a dog mustn't reallocate a phone-sized bitmap each pointermove.
+class Landscape {
+    cache = new SpriteCache();
+    ground;
+    storm = false;
+    draw(c, level, session, options, actors, time, unit) {
+        const storm = isRaining(level.weather);
+        const density = Math.max(.75, Math.min(1.5, Math.ceil(c.getTransform().a * 4) / 4));
+        if (!this.ground || this.storm !== storm || density !== this.cache.density) {
+            this.storm = storm;
+            this.cache.reset(density);
+            this.ground = this.cache.sprite(1620, 1150, -405, -85, brush => {
+                // Cast a soft shadow from the underside only once per cached
+                // image. If WebKit refuses the cache, skip the per-frame blur.
+                if (brush !== c) {
+                    brush.save();
+                    brush.translate(0, 75 * .694);
+                    onGround(brush, () => {
+                        brush.shadowColor = '#244b6252';
+                        brush.shadowOffsetY = 17 * density;
+                        brush.shadowBlur = 24 * density;
+                        brush.fillStyle = '#775336';
+                        brush.fillRect(-23, -23, width + 46, height + 46);
+                    });
+                    brush.restore();
+                }
+                let seed = 3415;
+                const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+                pasture(brush, width, height, random, storm);
+                plantFlowers(brush, width, height, random, storm);
+            });
+        }
+        this.ground(c, 0, 0);
+        const { pieces } = level;
+        const layers = [];
+        let trees = 0, rocks = 0;
+        for (const p of pieces) {
+            if (p.kind === 'water')
+                atPoint(c, p, () => terrain(c, p, 0));
+            if (p.kind === 'pen')
+                drawPen(c, p, layers);
+            if (!p.radius)
+                continue;
+            const variety = p.kind === 'tree' ? trees++ : rocks++;
+            layers.push({ depth: depth(p), draw: () => atPoint(c, p, () => terrain(c, p, variety)) });
+        }
+        onGround(c, () => {
+            c.beginPath();
+            c.rect(-24, -24, width + 48, height + 48);
+            c.clip();
+            for (const { x, y, radius: r, kind } of pieces) {
+                if (!r)
+                    continue;
+                shadow(c, x + r * (kind === 'tree' ? .65 : .25), y + r * .09, 2.15 * r, 1.7 * r);
+                if (kind === 'tree')
+                    shadow(c, x + 4, y + 2, r, .75 * r);
+            }
+        });
+        if (isRaining(level.weather)) {
+            const weather = level.weather;
+            onGround(c, () => splashes(c, weather, time, width, height, []));
+        }
+        if (!options.play) {
+            if (options.grid)
+                grid(c, unit);
+            for (const kind of ['trail', 'chase']) {
+                const start = pieces.find(p => p.kind === (kind === 'trail' ? 'dog' : 'friend'));
+                const path = pieces.filter(p => p.kind === kind);
+                if (start)
+                    path.unshift(start);
+                route(c, path, unit, kind === 'trail' ? '#815318' : '#c02d48');
+            }
+            if (pieces[options.selected])
+                outline(c, pieces[options.selected], unit);
+        }
+        for (const p of session.journey.gaps) {
+            layers.push({ depth: depth(p), draw: () => atPoint(c, p, () => brokenFence(c)) });
+        }
+        for (const layer of layers.concat(actors).sort((a, b) => a.depth - b.depth))
+            layer.draw();
+        if (!options.play) {
+            for (const p of pieces) {
+                if (['trail', 'chase', 'friend', 'watch', 'nextWatch'].includes(p.kind)) {
+                    atPoint(c, p, () => {
+                        const offset = watchOffset(pieces, p, unit);
+                        c.translate(offset.x, offset.y);
+                        marker(c, p.kind, unit);
+                    });
+                }
+            }
+            if (options.ghost) {
+                c.save();
+                c.globalAlpha = .68;
+                preview(c, options.ghost, unit);
+                c.restore();
+                outline(c, options.ghost, unit, true);
+            }
+        }
+        if (options.cursor) {
+            const p = project(options.cursor);
+            c.save();
+            c.translate(p.x, p.y);
+            c.scale(1 / unit, 1 / unit);
+            c.beginPath();
+            for (let i = 0; i < 4; i++) {
+                c.moveTo(4, 0);
+                c.lineTo(12, 0);
+                c.rotate(Math.PI / 2);
+            }
+            c.lineWidth = 4;
+            c.strokeStyle = '#153529';
+            c.stroke();
+            c.lineWidth = 2;
+            c.strokeStyle = '#fff';
+            c.stroke();
+            c.restore();
+        }
+    }
+}
+export class LevelView {
+    camera;
+    landscape = new Landscape();
+    level;
+    session;
+    constructor(canvas) {
+        this.camera = new FieldCamera(canvas, width, height);
+        this.resize();
+    }
+    display(level, session) {
+        const first = !this.level;
+        this.level = level;
+        this.session = session;
+        this.camera.showGuide = level.goal === 'reunion';
+        this.camera.droppings.length = 0;
+        if (first)
+            this.fit();
+    }
+    resize() { this.camera.resize(); }
+    fit() {
+        // Only refit on request. A tall tree in the far corner needs some
+        // extra sky, but the ground must not shift underneath a moving tool.
+        this.camera.headroom = 0;
+        for (const p of this.level?.pieces ?? []) {
+            const rise = p.kind === 'tree' ? 2.15 * p.radius : p.kind === 'friend' ? 114 : 0;
+            this.camera.headroom = Math.max(this.camera.headroom, rise - project(p).y - 72);
+        }
+        this.camera.frame(1, true);
+    }
+    pan(dx, dy) { this.camera.pan(dx, dy); }
+    zoom(factor) {
+        this.camera.frame(Math.min(2.5, Math.max(.65, this.camera.zoomFactor * factor)));
+        return this.camera.zoomFactor;
+    }
+    world(x, y) { return this.camera.screenToWorld(x, y); }
+    screen(p) { return this.camera.worldToScreen(new Vector(p.x, p.y)); }
+    hit(x, y) {
+        return pickPiece(this.level.pieces, this.world(x, y), this.camera.unit);
+    }
+    markerAt(x, y) {
+        return this.camera.markerAt(this.session.journey, x, y);
+    }
+    dogAt(x, y) {
+        const { dogs, journey } = this.session;
+        return this.camera.dogAt(dogs.filter(d => !journey.lostDogs.includes(d)), x, y);
+    }
+    draw(time, options) {
+        if (!this.session || !this.level)
+            return false;
+        const { dogs, sheep, field, journey } = this.session;
+        if (options.play) {
+            for (const { x, y } of this.session.takeDroppings()) {
+                this.camera.droppings.push({ pos: new Vector(x, y), at: time });
+            }
+        }
+        const celebration = options.finishedAt === undefined ? undefined : { at: options.finishedAt, replay: 0 };
+        return this.camera.draw(dogs, sheep, field.obstacles, field.pen, time, 0, journey, celebration, {
+            weather: this.level.weather, editing: !options.play,
+            draw: (ctx, actors, skyTime) => this.landscape.draw(ctx, this.level, this.session, options, actors, skyTime, this.camera.unit)
+        });
+    }
+}
