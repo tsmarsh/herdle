@@ -46,12 +46,26 @@ struct Field: Codable, Equatable {
 
 struct Frame: Codable, Equatable {
     let dogs, sheep: [Animal]
-    let penned, clicks, elapsedTicks: Int
+    let penned, clicks, elapsedTicks, dogsUsed: Int
+    let scorecard: Scorecard?
     let complete: Bool
     let guidePoint: Point2?
     let gaps: [Gap]
     let feedback: String
     let regrouping: Bool
+}
+
+// The game engine scores one whole run. Preserve that run's stats together.
+struct Scorecard: Codable, Equatable {
+    let sheep, elapsedTicks, clicks, dogsUsed: Int
+    let parSeconds, parClicks, parDogs: Int
+
+    var time: ChapterTime { ChapterTime(ticks: elapsedTicks, complete: true) }
+
+    func beats(_ other: Scorecard) -> Bool {
+        if sheep != other.sheep { return sheep > other.sheep }
+        return (elapsedTicks, clicks, dogsUsed) < (other.elapsedTicks, other.clicks, other.dogsUsed)
+    }
 }
 
 // Use the same simulation ticks as the pasture. Updating at tenths keeps
@@ -80,6 +94,22 @@ struct ChapterTime: Equatable {
 enum CampaignProgress {
     static let location = "campaignChapter"
     static let completions = "completedCampaignChapters"
+
+    private static func scoreKey(_ chapter: Int) -> String { "campaignScorecard.\(chapter)" }
+
+    static func best(for chapter: Int, in defaults: UserDefaults) -> Scorecard? {
+        guard let data = defaults.data(forKey: scoreKey(chapter)),
+              let card = try? JSONDecoder().decode(Scorecard.self, from: data),
+              (1...3).contains(card.sheep), (1...4).contains(card.dogsUsed),
+              card.clicks > 0, (1...Int.max / 100).contains(card.elapsedTicks) else { return nil }
+        return card
+    }
+
+    static func record(_ card: Scorecard, for chapter: Int, in defaults: UserDefaults) -> Scorecard {
+        if let previous = best(for: chapter, in: defaults), !card.beats(previous) { return previous }
+        defaults.set(try? JSONEncoder().encode(card), forKey: scoreKey(chapter))
+        return card
+    }
 
     static func restore(in defaults: UserDefaults, chapters: Range<Int>) -> (chapter: Int, completed: Set<Int>) {
         let lessons = [0, 3, 4, 7, 9, 10]

@@ -70,15 +70,37 @@ struct StoryBridge {
             throw Failure("Expected one guard order and two driving orders on the clock.")
         }
 
+        guard nudge.scorecard == nil, home.dogsUsed == 2, let card = home.scorecard,
+              card.dogsUsed == home.dogsUsed, card.clicks == home.clicks, card.elapsedTicks == home.elapsedTicks,
+              card.sheep == 3, card.parDogs == 2 else {
+            throw Failure("Missing two-dog scorecard for The Open Gate.")
+        }
+        try checkPersonalBest(card)
+
         let ford = try game.load(21)
         guard !ford.water.isEmpty else { throw Failure("Missing floodwater.") }
         _ = try game.load(22)
         let finale = try game.step(0)
         guard finale.gaps.count == 3, finale.regrouping else { throw Failure("Missing final pasture cues.") }
-        guard finale.clicks == 0, finale.elapsedTicks == 0 else {
+        guard finale.clicks == 0, finale.elapsedTicks == 0, finale.dogsUsed == 0, finale.scorecard == nil else {
             throw Failure("The last chapter inherited the previous run.")
         }
-        print("JavaScriptCore decoded all 23 chapters, lost dogs, guards, strays, floodwater, clicks and time.")
+        print("JavaScriptCore decoded all 23 chapters, lost dogs, guards, strays, floodwater, clicks, time and chapter scorecards.")
+    }
+
+    static func checkPersonalBest(_ winningRun: Scorecard) throws {
+        let name = "Herdle-Scorecard-" + UUID().uuidString
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        func save(_ run: Scorecard) -> Scorecard { CampaignProgress.record(run, for: 10, in: defaults) }
+        let fast = Scorecard(sheep: 2, elapsedTicks: winningRun.elapsedTicks - 1,
+                             clicks: winningRun.parClicks + 1, dogsUsed: 2,
+                             parSeconds: winningRun.parSeconds, parClicks: winningRun.parClicks, parDogs: 2)
+        guard save(fast) == fast, save(winningRun) == winningRun, save(fast) == winningRun,
+              CampaignProgress.best(for: 10, in: UserDefaults(suiteName: name)!) == winningRun,
+              CampaignProgress.best(for: 11, in: defaults) == nil else {
+            throw Failure("Keep the highest-rated run together, including its own slower time.")
+        }
     }
 
     static func checkClock() throws {

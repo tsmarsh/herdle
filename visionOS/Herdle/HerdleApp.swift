@@ -77,6 +77,8 @@ private final class GameSession {
     private(set) var chapter = 0
     private(set) var opening = false
     private(set) var completedChapters = Set<Int>()
+    private(set) var bestRuns = [Int: Scorecard]()
+    private(set) var result: Scorecard?
     private(set) var posted = Set<String>()
     private(set) var showPaw = true
     // Offer optional help on the second herding challenge of each pair
@@ -116,6 +118,10 @@ private final class GameSession {
             chapters = simulation.chapters
             let progress = CampaignProgress.restore(in: .standard, chapters: chapters.indices)
             completedChapters = progress.completed
+            bestRuns = [:]
+            for index in progress.completed {
+                bestRuns[index] = CampaignProgress.best(for: index, in: .standard)
+            }
             load(progress.chapter)
         } catch {
             failure = error.localizedDescription
@@ -134,6 +140,7 @@ private final class GameSession {
             paused = false
             choosing = false
             complete = false
+            result = nil
             failure = nil
             try render(engine.step(0))
             UserDefaults.standard.set(chapter, forKey: CampaignProgress.location)
@@ -214,6 +221,10 @@ private final class GameSession {
         if hint != tip { hint = tip }
         if frame.complete && !complete {
             complete = true
+            result = frame.scorecard
+            if let result {
+                bestRuns[chapter] = CampaignProgress.record(result, for: chapter, in: .standard)
+            }
             completedChapters.insert(chapter)
             UserDefaults.standard.set(Array(completedChapters), forKey: CampaignProgress.completions)
             UserDefaults.standard.set((chapter + 1) % chapters.count, forKey: CampaignProgress.location)
@@ -258,7 +269,7 @@ private struct ControlPanel: View {
     let game: GameSession
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: game.complete && !game.choosing ? 6 : 10) {
             if let failure = game.failure {
                 Text("Herdle couldn’t open the pasture").font(.headline)
                 Text(failure).lineLimit(2)
@@ -293,13 +304,11 @@ private struct ControlPanel: View {
 
     @ViewBuilder private func storyCard(title: String, symbol: String, passage: String,
                                         action: String, advance: @escaping () -> Void) -> some View {
-        HStack(spacing: 24) {
-            Label(title, systemImage: symbol).font(.title.bold()).accessibilityAddTraits(.isHeader)
-            if game.complete { RunReadout(game: game) }
-        }
+        Label(title, systemImage: symbol).font(.title.bold()).accessibilityAddTraits(.isHeader)
         Text(passage)
             .font(.title3)
             .lineLimit(2).minimumScaleFactor(0.75).multilineTextAlignment(.center)
+        if let card = game.result { ChapterResult(card: card) }
         HStack {
             Button { game.choose() } label: { Label("Chapters", systemImage: "book") }
             Button(action, action: advance).tint(pastureGreen).foregroundStyle(.white)
@@ -391,18 +400,93 @@ private struct ControlPanel: View {
         let item = game.chapters[chapter]
         let done = game.completedChapters.contains(chapter)
         let current = chapter == game.chapter
+        let best = game.bestRuns[chapter]
         return Button { game.load(chapter) } label: {
-            HStack(spacing: 6) {
-                Text("\(chapter + 1)").monospacedDigit().foregroundStyle(.secondary)
-                Text(item.name).lineLimit(1).minimumScaleFactor(0.7)
-                if done { Image(systemName: "checkmark").font(.caption) }
+            VStack(spacing: 2) {
+                HStack(spacing: 6) {
+                    Text("\(chapter + 1)").monospacedDigit().foregroundStyle(.secondary)
+                    Text(item.name).lineLimit(1).minimumScaleFactor(0.7)
+                    if done && best == nil { Image(systemName: "checkmark").font(.caption) }
+                }
+                if let best {
+                    HStack(spacing: 8) {
+                        SheepGrade(count: best.sheep, size: 16)
+                        Label(best.time.display, systemImage: "stopwatch")
+                        Label("\(best.clicks)", systemImage: "hand.tap.fill")
+                        Label("\(best.dogsUsed)", systemImage: "dog.fill")
+                    }
+                    .font(.caption).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+                }
             }.frame(maxWidth: .infinity)
         }
         .tint(current ? pastureGreen : charcoal)
         .foregroundStyle(.white)
         .accessibilityLabel("Chapter \(chapter + 1), \(item.name), \(item.lesson)")
-        .accessibilityValue(done ? "Completed" : "Unfinished")
+        .accessibilityValue(best.map { "Best run. " + $0.spoken } ?? (done ? "Completed" : "Unfinished"))
         .accessibilityAddTraits(current ? .isSelected : [])
+    }
+}
+
+private extension Scorecard {
+    var clickText: String { clicks == 1 ? "1 click" : "\(clicks) clicks" }
+    var dogText: String { dogsUsed == 1 ? "1 dog" : "\(dogsUsed) dogs" }
+    var spoken: String { "\(sheep) out of 3 sheep. \(time.spoken), \(clickText), \(dogText)." }
+    var goals: String {
+        let team = parDogs == 1 ? "1 dog" : "\(parDogs) dogs"
+        return "Time goal ≤ \(parSeconds)s     •     Team goal ≤ \(parClicks) clicks and \(team)"
+    }
+}
+
+private struct ChapterResult: View {
+    let card: Scorecard
+
+    var body: some View {
+        HStack(spacing: 24) {
+            SheepGrade(count: card.sheep, size: 34)
+            VStack(spacing: 2) {
+                HStack(spacing: 22) {
+                    Label(card.time.display, systemImage: "stopwatch")
+                    Label(card.clickText, systemImage: "hand.tap.fill")
+                    Label(card.dogText, systemImage: "dog.fill")
+                }
+                .font(.headline).monospacedDigit()
+                Text(card.goals).font(.subheadline).foregroundStyle(.secondary)
+            }
+            .lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(card.spoken)
+        .accessibilityHint("One sheep for finishing, one for the time goal and one for meeting both team targets. " + card.goals)
+    }
+}
+
+// A tiny square-edged fleece and charcoal face, like the sheep in the pasture.
+private struct SheepGrade: View {
+    let count: Int
+    let size: CGFloat
+
+    var body: some View {
+        HStack(spacing: size / 8) {
+            ForEach(0..<3, id: \.self) { slot in
+                Canvas { context, _ in
+                    context.scaleBy(x: size / 16, y: size / 16)
+                    func block(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ color: Color) {
+                        context.fill(Path(CGRect(x: x, y: y, width: w, height: h)), with: .color(color))
+                    }
+                    let charcoal = Color(red: 0.16, green: 0.22, blue: 0.21)
+                    block(3, 2, 10, 12, charcoal)
+                    block(1, 4, 14, 7, charcoal)
+                    block(4, 1, 8, 8, .white)
+                    block(2, 3, 12, 5, .white)
+                    block(4, 7, 8, 8, charcoal)
+                    block(6, 9, 1.5, 2, .white)
+                    block(9, 9, 1.5, 2, .white)
+                    block(7, 12, 2, 1, .pink)
+                }
+                .frame(width: size, height: size)
+                .opacity(slot < count ? 1 : 0.3)
+            }
+        }
     }
 }
 
