@@ -29,7 +29,8 @@ function rating(sheep: number) {
     icons.setAttribute('role', 'img');
     icons.setAttribute('aria-label', sheep + ' out of 3 sheep');
     for (let i = 0; i < 3; i++) {
-        icons.insertAdjacentHTML('beforeend', '<svg aria-hidden="true"><use href="#sheep"/></svg>');
+        const symbol = i < sheep ? '#golden-sheep' : '#sheep-slot';
+        icons.insertAdjacentHTML('beforeend', '<svg aria-hidden="true"><use href="' + symbol + '"/></svg>');
         if (i < sheep) icons.lastElementChild!.classList.add('earned');
     }
     return icons;

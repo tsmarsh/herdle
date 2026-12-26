@@ -136,8 +136,8 @@ h3 { margin: 20px 0 8px; font-weight: 600 }
 .best-score { flex: 1; display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center }
 .best-score small { grid-column: 1 / -1; color: var(--green); font-weight: 500; font-size: 14px }
 .sheep-rating { display: inline-flex; gap: .16em; vertical-align: middle }
-.sheep-rating svg { width: 1.1em; height: 1em }
-.sheep-rating svg:not(.earned) { opacity: .25; filter: grayscale(1) }
+.sheep-rating svg { width: 1.1em; height: 1em; color: #c9ccb7 }
+.sheep-rating .earned { color: #a7630d; filter: drop-shadow(0 1px 0 #a7630d33) }
 .done-mark { margin-left: auto; color: var(--green) }
 .lesson-fields .level-card:only-child, .lesson-fields .level-card:nth-child(3) { grid-column: 1 / -1 }
 .dog-configs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
