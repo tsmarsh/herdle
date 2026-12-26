@@ -134,6 +134,7 @@ struct AnimalMotion {
 // A short fall, one rebound and a puff of dust at first contact.
 // Its lifetime keeps running under Reduce Motion even though it sits still.
 struct DroppingPose: Equatable {
+    static let contact = 0.21
     var lift: Float = 0
     var scale: Float = 1
     var puff: Float = 0
@@ -142,14 +143,30 @@ struct DroppingPose: Equatable {
         guard age < 4 else { return nil }
         guard !reduceMotion else { return }
         let t = Float(age)
-        if t < 0.21 {
-            let fall = t / 0.21
+        let contact = Float(Self.contact)
+        if t < contact {
+            let fall = t / contact
             lift = 17 * (1 - fall * fall)
         } else if t < 0.60 {
-            let bounce = min(1, (t - 0.21) / 0.24)
+            let bounce = min(1, (t - contact) / 0.24)
             lift = 5 * 4 * bounce * (1 - bounce)
-            puff = (t - 0.21) / 0.39
+            puff = (t - contact) / 0.39
         }
         scale = min(1, (4 - t) / 0.28)
+    }
+}
+
+// A pile can touch down twice, but only its first landing makes a sound.
+// Advance on the same clock as the pose so pausing also pauses the fall.
+struct DroppingMotion {
+    private var age = 0.0
+    private var landed = false
+
+    mutating func advance(_ seconds: Double, reduceMotion: Bool) -> (pose: DroppingPose, plop: Bool)? {
+        age += seconds
+        guard let pose = DroppingPose(age: age, reduceMotion: reduceMotion) else { return nil }
+        let plop = !landed && (reduceMotion || age >= DroppingPose.contact)
+        if plop { landed = true }
+        return (pose, plop)
     }
 }

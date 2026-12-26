@@ -47,6 +47,7 @@ struct AnimalMotionChecks {
         precondition(lamb.firstIndex { $0.lift > 0 } != ewe.firstIndex { $0.lift > 0 },
                      "The flock should spring up at different times.")
         checkDropping()
+        checkPlop()
         print("Checked idle gestures, celebrations, landings, a startled sheep’s plop and Reduce Motion.")
     }
 
@@ -67,6 +68,24 @@ struct AnimalMotionChecks {
             precondition(DroppingPose(age: 4, reduceMotion: reduced) == nil,
                          "Droppings must go away even when motion is reduced.")
         }
+    }
+
+    static func checkPlop() {
+        var falling = DroppingMotion()
+        for step in [0.0, 0.20, 0.0] {
+            precondition(falling.advance(step, reduceMotion: false)?.plop == false, "No plop in midair.")
+        }
+        precondition(falling.advance(0.04, reduceMotion: false)?.plop == true,
+                     "The frame crossing first contact must plop, even if it skipped the bottom.")
+        for step in [0.0, 0.09, 0.12, 0.15] {
+            precondition(falling.advance(step, reduceMotion: false)?.plop == false,
+                         "A rebound must not replay the plop.")
+        }
+        var still = DroppingMotion()
+        precondition(still.advance(0, reduceMotion: true)?.plop == true,
+                     "A still pile arrives on the ground and plops immediately.")
+        precondition(still.advance(0.24, reduceMotion: false)?.plop == false,
+                     "Changing Reduce Motion must not replay a plop.")
     }
 
     static func celebration(_ kind: String, index: Int = 0, chapter: Int = 0, replay: Int = 0) -> [AnimalPose] {

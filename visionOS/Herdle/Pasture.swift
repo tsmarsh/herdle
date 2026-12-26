@@ -163,22 +163,21 @@ private final class Dropping {
     let root = models.shadow.clone(recursive: false)
     private let swirl = models.swirl.clone(recursive: false)
     private let dust = models.dust.clone(recursive: false)
-    private var age = 0.0
+    private var motion = DroppingMotion()
     private var previous: DroppingPose?
 
-    init(at point: Point2, reduceMotion: Bool) {
+    init(at point: Point2) {
         root.position = position(point.x, point.y)
         root.addChild(swirl)
         root.addChild(dust)
-        _ = advance(0, reduceMotion: reduceMotion)
     }
 
-    func advance(_ seconds: Double, reduceMotion: Bool) -> Bool {
-        age += seconds
-        guard let pose = DroppingPose(age: age, reduceMotion: reduceMotion) else {
+    func advance(_ seconds: Double, reduceMotion: Bool, onLanding: () -> Void) -> Bool {
+        guard let (pose, plop) = motion.advance(seconds, reduceMotion: reduceMotion) else {
             root.removeFromParent()
             return false
         }
+        if plop { onLanding() }
         if pose != previous {
             draw(pose)
             previous = pose
@@ -204,6 +203,7 @@ final class Pasture {
     private var terrain: Entity?
     private var rain: Rain?
     private var droppings: [Dropping] = []
+    var onPlop: (() -> Void)?
     private let hearts, checks, gates, shields: [ModelEntity]
     private let paw, stray: ModelEntity
     private var herd: [String: Puppet] = [:]
@@ -337,7 +337,7 @@ final class Pasture {
             time += seconds
             rain?.advance(seconds)
         }
-        droppings.removeAll { !$0.advance(seconds, reduceMotion: reduceMotion) }
+        advanceDroppings(seconds, reduceMotion: reduceMotion)
         guard complete else { return }
         // If Reduce Motion changes mid-jump, land once and skip the rest
         // of the celebration. Returning to motion resumes ordinary idles.
@@ -351,12 +351,20 @@ final class Pasture {
         }
     }
 
+    private func advanceDroppings(_ seconds: Double, reduceMotion: Bool) {
+        // Two sheep landing together should sound like one soft plop.
+        var landed = false
+        droppings.removeAll { !$0.advance(seconds, reduceMotion: reduceMotion, onLanding: { landed = true }) }
+        if landed { onPlop?() }
+    }
+
     func update(_ frame: Frame, showPaw: Bool, reduceMotion: Bool) {
         for point in frame.droppings {
-            let pile = Dropping(at: point, reduceMotion: reduceMotion)
+            let pile = Dropping(at: point)
             root.addChild(pile.root)
             droppings.append(pile)
         }
+        if !frame.droppings.isEmpty { advanceDroppings(0, reduceMotion: reduceMotion) }
         let lost = frame.dogs.filter { $0.state == "lost" }
         let height = (86 + 9 * sin(Float(time) * 4)) * unit
         // Search and herding are disjoint. Reuse the check marks for

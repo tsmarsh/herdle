@@ -111,6 +111,7 @@ private final class GameSession {
     func begin() { opening = false }
 
     init() {
+        pasture.onPlop = sounds.plop
         // Lift the back edge so the player can see over the front fence.
         pasture.root.orientation = simd_quatf(angle: 0.31, axis: [1, 0, 0])
         pasture.root.position = [0, 0.044, -0.016]

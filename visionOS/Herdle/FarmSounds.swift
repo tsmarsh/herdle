@@ -30,6 +30,14 @@ final class FarmSounds {
         player.play()
     }
 
+    // Keep the startled bleat and any answering bark audible through impact.
+    func plop() {
+        guard let player = players["plop"] else { return }
+        player.currentTime = 0
+        player.volume = 0.55
+        player.play()
+    }
+
     func stop() {
         for player in players.values where player.isPlaying { player.stop() }
         current.removeAll()
