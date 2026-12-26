@@ -6,7 +6,7 @@ import Vector from './vector.js';
 export type Weather = 'storm' | 'rain' | 'clearing' | 'clear';
 export interface Water { x: number; y: number; width: number; height: number }
 
-interface Lesson {
+export interface Lesson {
     team: number;
     dogStart?: Vector;
     weather?: Weather;

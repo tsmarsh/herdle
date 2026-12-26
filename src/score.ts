@@ -4,6 +4,12 @@ interface Run {
     dogsUsed: number;
 }
 
+export interface Par {
+    seconds: number;
+    clicks: number;
+    dogs: number;
+}
+
 export interface Scorecard extends Run {
     sheep: number;
     parSeconds: number;
@@ -38,9 +44,18 @@ const targets: [number, number, number][] = [
     [75, 18, 4], // The Last Pasture
 ];
 
+export function chapterPar(chapter: number): Par {
+    const [seconds, clicks, dogs] = targets[chapter];
+    return { seconds, clicks, dogs };
+}
+
+export function scoreChapter(chapter: number, run: Run): Scorecard {
+    return scoreRun(chapterPar(chapter), run);
+}
+
 // Every finish earns a sheep. Speed and economical handling are independent.
-export function scoreChapter(chapter: number, { elapsedTicks, clicks, dogsUsed }: Run): Scorecard {
-    const [parSeconds, parClicks, parDogs] = targets[chapter];
+export function scoreRun(par: Par, { elapsedTicks, clicks, dogsUsed }: Run): Scorecard {
+    const { seconds: parSeconds, clicks: parClicks, dogs: parDogs } = par;
     const quick = elapsedTicks <= parSeconds * 60;
     const efficient = clicks <= parClicks && dogsUsed <= parDogs;
     const sheep = 1 + Number(quick) + Number(efficient);

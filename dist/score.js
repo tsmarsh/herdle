@@ -24,9 +24,16 @@ const targets = [
     [30, 9, 2], // The Broken Ford
     [75, 18, 4], // The Last Pasture
 ];
+export function chapterPar(chapter) {
+    const [seconds, clicks, dogs] = targets[chapter];
+    return { seconds, clicks, dogs };
+}
+export function scoreChapter(chapter, run) {
+    return scoreRun(chapterPar(chapter), run);
+}
 // Every finish earns a sheep. Speed and economical handling are independent.
-export function scoreChapter(chapter, { elapsedTicks, clicks, dogsUsed }) {
-    const [parSeconds, parClicks, parDogs] = targets[chapter];
+export function scoreRun(par, { elapsedTicks, clicks, dogsUsed }) {
+    const { seconds: parSeconds, clicks: parClicks, dogs: parDogs } = par;
     const quick = elapsedTicks <= parSeconds * 60;
     const efficient = clicks <= parClicks && dogsUsed <= parDogs;
     const sheep = 1 + Number(quick) + Number(efficient);

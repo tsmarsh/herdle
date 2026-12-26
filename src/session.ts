@@ -1,8 +1,8 @@
-import { DEFAULT_CONFIG, GameConfig } from './config.js';
+import { DEFAULT_CONFIG, DogConfig, GameConfig } from './config.js';
 import { startleRoll, trackDroppings } from './droppings.js';
 import { Dog, Sheep, SheepState } from './entities.js';
-import { scoreChapter } from './score.js';
-import { chapters, Journey, lessons, storyField } from './story.js';
+import { chapterPar, Par, scoreRun } from './score.js';
+import { chapters, Journey, Lesson, lessons, storyField } from './story.js';
 import Vector from './vector.js';
 import { Voices } from './voices.js';
 
@@ -13,22 +13,46 @@ const tick = 1 / 60; // Dog braking in entities.ts is frame based.
 // these same entities, movement rules and fixed simulation clock.
 export function createSession(chapter: number, config: GameConfig = DEFAULT_CONFIG, roll = startleRoll()) {
     if (!Number.isInteger(chapter) || chapter < 0 || chapter >= chapters.length) throw new RangeError('Unknown chapter');
-    const field = storyField(chapter);
-    const sheep = field.sheepSpawns.map(({x, y}, i) => {
-        const animal = new Sheep(x, y, config.settings.sheepFlockRadius);
-        animal.angle = [.48, 1.9, 1.25, .14, 2.03][i % 5];
-        return animal;
-    });
     const lesson = lessons[chapter];
     const active = lesson.timid ? config.dogs.filter(d => d.id === 'shep' || d.id === 'fido')
         : config.dogs.slice(0, lesson.team + (lesson.friends?.length ?? 0));
     const teamSize = lesson.team;
-    const dogs = active.map(({id, name, key, color, personality}, i) => {
+    const starts = active.map((config, i) => {
         // Stagger the pack so the front dogs leave the back row visible at tabletop height.
         const x = lesson.dogStart?.x ?? (teamSize === 1 ? width * .15 : (i % 2 === 0 ? 210 : 125));
         const y = lesson.dogStart?.y ?? height / 2 + (i - (teamSize - 1) / 2) * 120;
-        const dog = new Dog(id, name, key, color, x, y, personality);
-        dog.selected = i === 0;
+        return { config, x, y };
+    });
+    return createLessonSession({
+        chapter, lesson, starts, field: storyField(chapter), par: chapterPar(chapter),
+        flockRadius: config.settings.sheepFlockRadius, roll
+    });
+}
+
+interface Setup {
+    chapter?: number;
+    lesson: Lesson;
+    starts: { config: DogConfig; x: number; y: number }[];
+    field: ReturnType<typeof storyField>;
+    par: Par;
+    flockRadius?: number;
+    roll?: () => number;
+}
+
+// A playtest shares all the story rules but has no campaign progress slot.
+export function createLessonSession({
+    chapter = -1, lesson, starts, field, par,
+    flockRadius = DEFAULT_CONFIG.settings.sheepFlockRadius, roll = startleRoll()
+}: Setup) {
+    const sheep = field.sheepSpawns.map(({x, y}, i) => {
+        const animal = new Sheep(x, y, flockRadius);
+        animal.angle = [.48, 1.9, 1.25, .14, 2.03][i % 5];
+        return animal;
+    });
+    const dogs = starts.map(({ config, x, y }, i) => {
+        const { id, name, key, color, personality } = config;
+        const dog = new Dog(id, name, key, color, x, y, { ...personality });
+        dog.selected = i === 0 && lesson.team > 0;
         return dog;
     });
     const journey = new Journey(lesson, dogs, sheep, field);
@@ -82,7 +106,7 @@ export function createSession(chapter: number, config: GameConfig = DEFAULT_CONF
             if (s.state === SheepState.PENNED) penned++;
         }
         const dogsUsed = commanded.size;
-        const scorecard = complete ? scoreChapter(chapter, { elapsedTicks, clicks, dogsUsed }) : null;
+        const scorecard = complete ? scoreRun(par, { elapsedTicks, clicks, dogsUsed }) : null;
         return { penned, complete, clicks, elapsedTicks, dogsUsed, scorecard };
     }
 

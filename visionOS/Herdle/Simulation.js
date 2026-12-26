@@ -949,8 +949,12 @@ var Herdle = (() => {
     [75, 18, 4]
     // The Last Pasture
   ];
-  function scoreChapter(chapter, { elapsedTicks, clicks, dogsUsed }) {
-    const [parSeconds, parClicks, parDogs] = targets[chapter];
+  function chapterPar(chapter) {
+    const [seconds, clicks, dogs] = targets[chapter];
+    return { seconds, clicks, dogs };
+  }
+  function scoreRun(par, { elapsedTicks, clicks, dogsUsed }) {
+    const { seconds: parSeconds, clicks: parClicks, dogs: parDogs } = par;
     const quick = elapsedTicks <= parSeconds * 60;
     const efficient = clicks <= parClicks && dogsUsed <= parDogs;
     const sheep = 1 + Number(quick) + Number(efficient);
@@ -1039,20 +1043,34 @@ var Herdle = (() => {
   function createSession(chapter, config = DEFAULT_CONFIG, roll = startleRoll()) {
     if (!Number.isInteger(chapter) || chapter < 0 || chapter >= chapters.length)
       throw new RangeError("Unknown chapter");
-    const field = storyField(chapter);
-    const sheep = field.sheepSpawns.map(({ x, y }, i) => {
-      const animal = new Sheep(x, y, config.settings.sheepFlockRadius);
-      animal.angle = [0.48, 1.9, 1.25, 0.14, 2.03][i % 5];
-      return animal;
-    });
     const lesson = lessons[chapter];
     const active = lesson.timid ? config.dogs.filter((d) => d.id === "shep" || d.id === "fido") : config.dogs.slice(0, lesson.team + (lesson.friends?.length ?? 0));
     const teamSize = lesson.team;
-    const dogs = active.map(({ id, name, key, color, personality }, i) => {
+    const starts = active.map((config2, i) => {
       const x = lesson.dogStart?.x ?? (teamSize === 1 ? width2 * 0.15 : i % 2 === 0 ? 210 : 125);
       const y = lesson.dogStart?.y ?? height2 / 2 + (i - (teamSize - 1) / 2) * 120;
-      const dog = new Dog(id, name, key, color, x, y, personality);
-      dog.selected = i === 0;
+      return { config: config2, x, y };
+    });
+    return createLessonSession({
+      chapter,
+      lesson,
+      starts,
+      field: storyField(chapter),
+      par: chapterPar(chapter),
+      flockRadius: config.settings.sheepFlockRadius,
+      roll
+    });
+  }
+  function createLessonSession({ chapter = -1, lesson, starts, field, par, flockRadius = DEFAULT_CONFIG.settings.sheepFlockRadius, roll = startleRoll() }) {
+    const sheep = field.sheepSpawns.map(({ x, y }, i) => {
+      const animal = new Sheep(x, y, flockRadius);
+      animal.angle = [0.48, 1.9, 1.25, 0.14, 2.03][i % 5];
+      return animal;
+    });
+    const dogs = starts.map(({ config, x, y }, i) => {
+      const { id, name, key, color, personality } = config;
+      const dog = new Dog(id, name, key, color, x, y, { ...personality });
+      dog.selected = i === 0 && lesson.team > 0;
       return dog;
     });
     const journey = new Journey(lesson, dogs, sheep, field);
@@ -1110,7 +1128,7 @@ var Herdle = (() => {
           penned++;
       }
       const dogsUsed = commanded.size;
-      const scorecard = complete ? scoreChapter(chapter, { elapsedTicks, clicks, dogsUsed }) : null;
+      const scorecard = complete ? scoreRun(par, { elapsedTicks, clicks, dogsUsed }) : null;
       return { penned, complete, clicks, elapsedTicks, dogsUsed, scorecard };
     }
     return { field, chapter, journey, dogs, sheep, move: move3, step: step2, takeVoice: () => voices.take(), takeDroppings: droppings.take };
