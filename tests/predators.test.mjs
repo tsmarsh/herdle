@@ -17,6 +17,20 @@ function order(game, ids, { x, y }) {
 for (const [chapter, kind, team] of [
     [23, 'coyote', ['ace']], [24, 'wolf', ['ace', 'shep']], [25, 'bear', ['ace', 'shep', 'duke']]
 ]) {
+    test(kind + ' scatters an unattended flock, but a late team can still catch up', () => {
+        const game = createSession(chapter);
+        const [visitor] = game.journey.predators;
+        const opening = game.sheep.map(sheep => sheep.pos);
+        order(game, ['ace'], {x: 68, y: 360});
+        advance(game, 1.6);
+        assert.ok(game.sheep.some(s => s.state === 'spooked'));
+        advance(game, 2.4);
+        assert.ok(game.sheep.some((s, i) => s.pos.dist(opening[i]) > 100));
+        order(game, team, visitor.pos);
+        advance(game, 5);
+        assert.equal(visitor.held, true);
+    });
+
     test(kind + ' advances until the last guard arrives, then resumes if one leaves', () => {
         const game = createSession(chapter);
         const [visitor] = game.journey.predators;
@@ -48,6 +62,34 @@ for (const [chapter, kind, team] of [
     });
 }
 
+test('a lone guard buys time for backup but cannot stall a wolf indefinitely', () => {
+    const game = createSession(24);
+    const [wolf] = game.journey.predators;
+    order(game, ['ace'], wolf.pos);
+    advance(game, 3);
+    assert.equal(wolf.guardedBy, 1);
+    assert.equal(game.sheep[0].state, 'grazing');
+    advance(game, 4);
+    assert.equal(game.sheep[0].state, 'spooked');
+});
+
+test('a straight run at the pen leaves the wolf and bear free to break up the drive', () => {
+    for (const [chapter, driver, x, y] of [[24, 'duke', 920, 590], [25, 'fido', 915, 640]]) {
+        const rush = createSession(chapter);
+        order(rush, [driver], {x, y});
+        assert.ok(advance(rush, 8).penned < rush.sheep.length);
+
+        const guardFirst = createSession(chapter);
+        const [visitor] = guardFirst.journey.predators;
+        const guards = guardFirst.dogs.slice(0, -1).map(dog => dog.id);
+        order(guardFirst, guards, visitor.pos);
+        advance(guardFirst, 3);
+        assert.ok(visitor.held);
+        order(guardFirst, [driver], {x, y});
+        assert.equal(advance(guardFirst, 8).scorecard?.sheep, 3);
+    }
+});
+
 test('a group tap spreads the guards out, leaving other ground orders precise', () => {
     const game = createSession(25);
     const [bear] = game.journey.predators;
@@ -67,7 +109,7 @@ test('a group tap spreads the guards out, leaving other ground orders precise', 
 test('a late guard can still win after the sheep are safe', () => {
     const game = createSession(23);
     const [coyote] = game.journey.predators;
-    order(game, ['shep'], { x: 920, y: 515 });
+    order(game, ['shep'], { x: 920, y: 522 });
     const home = advance(game, 5);
     assert.equal(home.penned, 1);
     assert.equal(home.complete, false);
@@ -89,10 +131,11 @@ test('an unguarded visitor startles the nearest stray, leaving room to recover a
     assert.ok(bear.pos.dist(near.pos) < bear.pos.dist(far.pos));
     const start = near.pos;
     order(game, ['ace'], { x: 105, y: 385 });
-    advance(game, 20);
+    advance(game, 1.6);
     assert.equal(near.state, 'spooked');
-    assert.ok(near.pos.dist(start) > 10);
     assert.equal(far.state, 'grazing');
+    advance(game, 1);
+    assert.ok(near.pos.dist(start) > 10);
     assert.equal(advance(game, 100).complete, false);
     assert.ok(near.pos.y < 770, 'leave more than a dog’s width behind the lamb');
     assert.equal(game.sheep.length, 2);

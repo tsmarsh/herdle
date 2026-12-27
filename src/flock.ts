@@ -1,5 +1,5 @@
 import { Dog, Obstacle, Pen, Sheep, SheepState } from './entities.js';
-import { Predator, startles } from './predators.js';
+import { Predator, startleRadius, startles } from './predators.js';
 import Vector from './vector.js';
 
 interface Pasture {
@@ -42,7 +42,7 @@ function steering(sheep: Sheep, flock: Sheep[], dogs: Dog[], field: Pasture) {
     for (const predator of field.predators ?? []) {
         if (!startles(predator, sheep, field)) continue;
         const away = sheep.pos.sub(predator.pos);
-        pressure = pressure.add(away.normalize().mul(120 - away.mag()));
+        pressure = pressure.add(away.normalize().mul(startleRadius - away.mag()));
         spooked = true;
     }
 

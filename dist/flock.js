@@ -1,5 +1,5 @@
 import { SheepState } from './entities.js';
-import { startles } from './predators.js';
+import { startleRadius, startles } from './predators.js';
 import Vector from './vector.js';
 const width = 1200, height = 900;
 const clamp = (n, low, high) => Math.max(low, Math.min(n, high));
@@ -34,7 +34,7 @@ function steering(sheep, flock, dogs, field) {
         if (!startles(predator, sheep, field))
             continue;
         const away = sheep.pos.sub(predator.pos);
-        pressure = pressure.add(away.normalize().mul(120 - away.mag()));
+        pressure = pressure.add(away.normalize().mul(startleRadius - away.mag()));
         spooked = true;
     }
     // Keep a little room between neighbours, but match the pace of a nearby
