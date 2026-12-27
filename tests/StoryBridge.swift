@@ -8,14 +8,19 @@ struct StoryBridge {
         try checkMigration()
         try checkClock()
         let game = try Simulation()
-        guard game.chapters.count == 23, game.levels == game.chapters.map(\.name),
+        guard game.chapters.count == 26, game.levels == game.chapters.map(\.name),
               game.chapters.last?.title == "Home at last" else {
             throw Failure("Incomplete campaign in the chapter picker.")
+        }
+        let pages = Chapter.pages(for: game.chapters)
+        guard pages.flatMap({ $0 }) == Array(game.chapters.indices), pages.suffix(2) == [20..<23, 23..<26] else {
+            throw Failure("The chapter picker split Night Watch across lesson headings.")
         }
         for chapter in game.chapters.indices {
             let field = try game.load(chapter)
             let frame = try game.step(0)
             guard field.chapter == chapter, !frame.dogs.isEmpty else { throw Failure("Missing chapter or team.") }
+            guard chapter >= 23 || frame.predators.isEmpty else { throw Failure("Unexpected predator in the first 23 chapters.") }
             guard frame.droppings.isEmpty else { throw Failure("Droppings followed the flock to a new pasture.") }
         }
         // Exercise all weather values at the real Swift decoding boundary.
@@ -85,9 +90,48 @@ struct StoryBridge {
         let finale = try game.step(0)
         guard finale.gaps.count == 3, finale.regrouping else { throw Failure("Missing final pasture cues.") }
         guard finale.clicks == 0, finale.elapsedTicks == 0, finale.dogsUsed == 0, finale.scorecard == nil else {
-            throw Failure("The last chapter inherited the previous run.")
+            throw Failure("The Last Pasture inherited the previous run.")
         }
-        print("JavaScriptCore decoded all 23 chapters, lost dogs, guards, strays, floodwater, clicks, time, chapter scorecards and animal cues.")
+        try checkNightWatch(game)
+        print("JavaScriptCore decoded all 26 chapters, lost dogs, guards, strays, predators, floodwater, clicks, time, chapter scorecards and animal cues.")
+    }
+
+    @MainActor static func checkNightWatch(_ game: Simulation) throws {
+        let visitors: [Predator.Kind] = [.coyote, .wolf, .bear]
+        for (index, kind) in visitors.enumerated() {
+            _ = try game.load(23 + index)
+            let start = try game.step(0)
+            guard start.predators.count == 1, let animal = start.predators.first,
+                  animal.kind == kind, animal.guardRadius > 0, animal.required == index + 1,
+                  !animal.moving, !animal.held, animal.guardedBy == 0, start.feedback.contains(kind.rawValue) else {
+                throw Failure("Missing opening cue for the \(kind).")
+            }
+            // One pinch sends the selected team. See the stalk and the live
+            // transition to a full watch, then walk one dog away.
+            for dog in start.dogs.dropFirst().prefix(index) { try game.toggle(dog.id) }
+            try game.move(x: animal.x, y: animal.y)
+            guard try game.step(0.05).predators.first?.moving == true else {
+                throw Failure("The \(kind) never approached.")
+            }
+            var next = try game.step(0)
+            for _ in 0..<120 {
+                next = try game.step(0.05)
+                if next.predators.first?.held == true { break }
+            }
+            guard let held = next.predators.first, held.held, !held.moving,
+                  held.guardedBy == animal.required, held.y > animal.y, next.feedback != start.feedback else {
+                throw Failure("The dogs failed to stop the \(kind).")
+            }
+            for dog in start.dogs.dropFirst().prefix(index) { try game.toggle(dog.id) }
+            try game.move(x: 90, y: 185)
+            for _ in 0..<70 { next = try game.step(0.05) }
+            guard let loose = next.predators.first, !loose.held, loose.guardedBy == index,
+                  loose.y > held.y, !next.complete else {
+                throw Failure("The \(kind) failed to resume its approach.")
+            }
+        }
+        _ = try game.load(0)
+        guard try game.step(0).predators.isEmpty else { throw Failure("Night Watch leaked into the storm.") }
     }
 
     @MainActor static func checkFarmCues(_ game: Simulation) throws {
@@ -162,18 +206,24 @@ struct StoryBridge {
         defaults.set(true, forKey: "playClassic")
         defaults.set(12, forKey: "level")
         defaults.set([0, 4], forKey: "finished")
-        let migrated = CampaignProgress.restore(in: defaults, chapters: 0..<23)
+        let migrated = CampaignProgress.restore(in: defaults, chapters: 0..<26)
         guard migrated.completed == [0, 3, 4, 7, 9, 10], migrated.chapter == 11 else {
             throw Failure("Migration must preserve completed lessons and resume the story.")
         }
         defaults.set(20, forKey: CampaignProgress.location)
         defaults.set([0, 15, 19], forKey: CampaignProgress.completions)
-        let restored = CampaignProgress.restore(in: defaults, chapters: 0..<23)
+        let restored = CampaignProgress.restore(in: defaults, chapters: 0..<26)
         guard restored.chapter == 20, restored.completed == [0, 15, 19] else {
             throw Failure("Reopening the app overwrote the saved chapter or its checkmarks.")
         }
         defaults.set(23, forKey: CampaignProgress.location)
-        guard CampaignProgress.restore(in: defaults, chapters: 0..<23).chapter == 0 else {
+        defaults.set(Array(0..<23), forKey: CampaignProgress.completions)
+        let watch = CampaignProgress.restore(in: defaults, chapters: 0..<26)
+        guard watch.chapter == 23, watch.completed == Set(0..<23) else {
+            throw Failure("Starting Night Watch should preserve the original campaign.")
+        }
+        defaults.set(26, forKey: CampaignProgress.location)
+        guard CampaignProgress.restore(in: defaults, chapters: 0..<26).chapter == 0 else {
             throw Failure("An unknown field should open the first chapter.")
         }
     }

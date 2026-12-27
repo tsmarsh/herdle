@@ -75,7 +75,8 @@ private final class GameSession {
     @ObservationIgnored private var engine: Simulation?
     private(set) var chapters: [Chapter] = []
     var page = 0
-    var pageCount: Int { (chapters.count + 3) / 4 }
+    private(set) var pages: [Range<Int>] = []
+    var pageCount: Int { pages.count }
     private(set) var chapter = 0
     private(set) var opening = false
     private(set) var completedChapters = Set<Int>()
@@ -84,9 +85,9 @@ private final class GameSession {
     private(set) var posted = Set<String>()
     private(set) var showPaw = true
     // Offer optional help on the second herding challenge of each pair
-    // and on the three final puzzles. Early navigation keeps its trail.
+    // and from The Quiet Fold onwards. Early navigation keeps its trail.
     var optionalPaw: Bool {
-        return chapter >= chapters.count - 3 || (chapter >= 5 && chapter % 2 == 1 && chapter != 9)
+        return chapter >= 20 || (chapter >= 5 && chapter % 2 == 1 && chapter != 9)
     }
     private(set) var dogs: [String] = []
     private(set) var selected: Set<String> = []
@@ -104,7 +105,7 @@ private final class GameSession {
     }
 
     func choose() {
-        page = chapter / 4
+        page = pages.firstIndex { $0.contains(chapter) } ?? 0
         choosing = true
     }
 
@@ -123,6 +124,7 @@ private final class GameSession {
             let simulation = try Simulation()
             engine = simulation
             chapters = simulation.chapters
+            pages = Chapter.pages(for: chapters)
             let progress = CampaignProgress.restore(in: .standard, chapters: chapters.indices)
             completedChapters = progress.completed
             bestRuns = [:]
@@ -383,10 +385,10 @@ private struct ControlPanel: View {
             }.labelStyle(.iconOnly).disabled(game.page + 1 >= game.pageCount)
             Button("Back") { game.choosing = false }
         }
-        let start = game.page * 4
-        let end = min(start + 4, game.chapters.count)
+        let start = game.pages[game.page].lowerBound
+        let end = game.pages[game.page].upperBound
         if end - start == 3 {
-            Text("The final three").font(.headline).accessibilityAddTraits(.isHeader)
+            Text(game.chapters[start].lesson).font(.headline).accessibilityAddTraits(.isHeader)
             HStack {
                 ForEach(start..<end, id: \.self) { chapterButton($0) }
             }

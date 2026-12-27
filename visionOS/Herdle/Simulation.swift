@@ -23,12 +23,36 @@ struct Animal: Codable, Identifiable, Equatable {
     let matchedBy: String?
 }
 
+struct Predator: Codable, Equatable {
+    enum Kind: String, Codable { case coyote, wolf, bear }
+    let kind: Kind
+    let x, y, angle, guardRadius: Float
+    let moving, held: Bool
+    let guardedBy, required: Int
+}
+
 enum Weather: String, Codable {
     case storm, rain, clearing, clear
 }
 
 struct Chapter: Decodable {
     let name, lesson, title, passage, action, hint: String
+
+    // Put two pairs on a page, or give one three-part lesson a page of its own.
+    static func pages(for chapters: [Chapter]) -> [Range<Int>] {
+        var pages: [Range<Int>] = []
+        var start = 0
+        while start < chapters.count {
+            var end = min(start + 4, chapters.count)
+            if end < chapters.count && chapters[end - 1].lesson == chapters[end].lesson {
+                while end > start && chapters[end - 1].lesson == chapters[end].lesson { end -= 1 }
+                if end == start { end = start + 4 }
+            }
+            pages.append(start..<end)
+            start = end
+        }
+        return pages
+    }
 }
 
 struct Gap: Codable, Equatable {
@@ -46,6 +70,7 @@ struct Field: Codable, Equatable {
 
 struct Frame: Codable, Equatable {
     let dogs, sheep: [Animal]
+    let predators: [Predator]
     let penned, clicks, elapsedTicks, dogsUsed: Int
     let scorecard: Scorecard?
     let voice: String?
