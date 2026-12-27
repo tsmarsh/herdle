@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bounds, corners, groups, members, moveFeature, resizeFeature } from '../dist/boundaries.js';
-import { blankLevel, issues, parseLevel } from '../dist/level.js';
+import { blankLevel, createLevelSession, issues, parseLevel } from '../dist/level.js';
 
 const rock = (x, y, radius = 50) => ({ kind: 'rock', x, y, radius });
 const hedge = (x, y, radius = 50) => ({ kind: 'hedge', x, y, radius });
@@ -93,4 +93,38 @@ test('an oblique stone wall stays joined after successive fractional resizes and
         draft = roundTrip(resizeFeature(draft, [0, 1], 'center', {x:width, y:height}, false));
         assert.deepEqual(groups(draft.pieces), [[0, 1]]);
     }
+});
+
+function cornerHedges() {
+    const [dog, sheep, pen] = blankLevel().pieces;
+    return withParts({ ...dog, x: 500, y: 200 }, { ...sheep, x: 700, y: 700 }, pen,
+        hedge(300, 200, 100), hedge(500, 400, 100));
+}
+
+test('a dog cannot run through the shared corner of two custom hedge blocks', () => {
+    const level = cornerHedges();
+    assert.deepEqual(issues(level), []);
+    const session = createLevelSession(level);
+    const [ace] = session.dogs;
+    ace.heading = 3 * Math.PI / 4;
+    ace.personality.distractibility = 0;
+    session.move(300, 400);
+    for (let i = 0; i < 25; i++) session.step(.05);
+    assert.ok(ace.pos.x - ace.pos.y > 100, 'Ace must remain on the near side of the joint');
+    assert.ok(ace.pos.x < 450, 'the hidden divider must stay inside the hedge');
+});
+
+test('sheep and guard starts at a hedge seam are blocked, while a broken join is open', () => {
+    const level = cornerHedges();
+    const sheep = level.pieces[1];
+    sheep.x = 400;
+    sheep.y = 300;
+    assert.deepEqual(issues(level), ['Move animals and markers clear of water and obstacles.']);
+    sheep.x = 700;
+    sheep.y = 700;
+    level.pieces.push({ kind: 'watch', x: 400, y: 300 }, {kind:'dog', dog:'shep', x:200, y:600});
+    assert.deepEqual(issues(level), ['Move animals and markers clear of water and obstacles.']);
+    level.pieces[4].x += 1;
+    assert.deepEqual(issues(level), []);
+    assert.equal(createLevelSession(level).field.obstacles.length, 2);
 });

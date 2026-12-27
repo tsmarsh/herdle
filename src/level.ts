@@ -131,6 +131,50 @@ function rectangle(p: Piece) {
     return { x: p.x - width / 2, y: p.y - height / 2, width, height };
 }
 
+// Keep joins stable through fractional resizing and JSON round trips.
+const epsilon = 1e-8;
+
+export function boundariesTouch(a: Piece, b: Piece) {
+    if (a.kind !== b.kind) return false;
+    const dx = Math.abs(a.x - b.x), dy = Math.abs(a.y - b.y);
+    if (a.kind === 'water') {
+        return dx <= (a.width! + b.width!) / 2 + epsilon && dy <= (a.height! + b.height!) / 2 + epsilon;
+    }
+    if (a.kind !== 'rock' && a.kind !== 'hedge') return false;
+    // Hedges have square tops, so staggered blocks can share part of a side.
+    const distance = a.kind === 'hedge' ? Math.max(dx, dy) : Math.hypot(dx, dy);
+    return distance <= a.radius! + b.radius! + epsilon;
+}
+
+// Each hedge block has a square footprint but a circular collider. Where
+// corners meet, step towards the shared point along the line of centres.
+// An inset circle with a fifth of the previous radius overlaps its parent
+// even on a 45° diagonal and stays inside the same square. Two steps at
+// most leave less space than the radius of the smallest animal.
+function collisionObstacles(level: Level) {
+    const obstacles = level.pieces.filter(terrain).map(p => new Obstacle(p.x, p.y, p.radius!));
+    const hedges = subset(level, 'hedge');
+    for (const [i, a] of hedges.entries()) {
+        for (let j = 0; j < i; j++) {
+            const b = hedges[j];
+            if (!boundariesTouch(a, b)) continue;
+            const total = a.radius! + b.radius!;
+            const gap = distance(a, b) - total;
+            if (gap <= 8) continue;
+            const x = a.x + (b.x - a.x) * a.radius! / total;
+            const y = a.y + (b.y - a.y) * a.radius! / total;
+            let fraction = 1;
+            while (gap * fraction > 8) {
+                fraction /= 5;
+                for (const p of [a, b]) {
+                    obstacles.push(new Obstacle(x + (p.x - x) * fraction, y + (p.y - y) * fraction, p.radius! * fraction));
+                }
+            }
+        }
+    }
+    return obstacles;
+}
+
 export function createLevelSession(level: Level) {
     const of = (kind: Kind) => subset(level, kind);
     const points = (kind: Kind) => of(kind).map(p => new Vector(p.x, p.y));
@@ -139,7 +183,7 @@ export function createLevelSession(level: Level) {
     const starts = [...team, ...friends].map(({dog, x, y}) => ({
         config: DEFAULT_CONFIG.dogs.find(d => d.id === dog)!, x, y
     }));
-    const obstacles = level.pieces.filter(terrain).map(p => new Obstacle(p.x, p.y, p.radius!));
+    const obstacles = collisionObstacles(level);
     const water = of('water').map(rectangle);
     const enclosure = of('pen')[0];
     // The flock engine takes a pen even while the author is moving a gate or
@@ -271,11 +315,11 @@ export function issues(level: Level): string[] {
         if (team.some(d => friends.some(f => distance(d, f) < 90))) errors.push('Start the dogs farther from their lost friends.');
     }
     if (crowded([...team, ...friends, ...flock], 24)) errors.push('Give each animal its own starting space.');
-    const water = of('water'), obstacles = level.pieces.filter(terrain);
+    const water = of('water'), obstacles = collisionObstacles(level);
     for (const p of level.pieces) {
         if (p.kind === 'water' || p.kind === 'pen' || terrain(p)) continue;
         const r = p.kind === 'sheep' ? 8 : 12;
-        if (water.some(w => inside(p, w, r)) || obstacles.some(o => distance(p, o) < o.radius! + r)) {
+        if (water.some(w => inside(p, w, r)) || obstacles.some(o => distance(p, o.pos) < o.radius + r)) {
             errors.push('Move animals and markers clear of water and obstacles.');
             break;
         }

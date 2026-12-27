@@ -1,19 +1,4 @@
-import { clampPiece } from './level.js';
-// Keep joins stable through fractional resizing and JSON round trips.
-const epsilon = 1e-8;
-function touches(a, b) {
-    if (a.kind !== b.kind)
-        return false;
-    const dx = Math.abs(a.x - b.x), dy = Math.abs(a.y - b.y);
-    if (a.kind === 'water') {
-        return dx <= (a.width + b.width) / 2 + epsilon && dy <= (a.height + b.height) / 2 + epsilon;
-    }
-    if (a.kind !== 'rock' && a.kind !== 'hedge')
-        return false;
-    // Hedges have square tops, so staggered blocks can share part of a side.
-    const distance = a.kind === 'hedge' ? Math.max(dx, dy) : Math.hypot(dx, dy);
-    return distance <= a.radius + b.radius + epsilon;
-}
+import { boundariesTouch, clampPiece } from './level.js';
 // Pieces stay in their original order in saves and the simulation. The editor
 // derives connected components so erasing a middle segment can split a wall.
 export function groups(pieces) {
@@ -26,7 +11,7 @@ export function groups(pieces) {
         seen.add(start);
         for (const index of connected) {
             for (let i = start + 1; i < pieces.length; i++) {
-                if (!seen.has(i) && touches(pieces[index], pieces[i])) {
+                if (!seen.has(i) && boundariesTouch(pieces[index], pieces[i])) {
                     seen.add(i);
                     connected.push(i);
                 }
