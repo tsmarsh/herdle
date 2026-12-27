@@ -1,3 +1,4 @@
+import { bounds, corners, members, moveFeature, resizeFeature } from './boundaries.js';
 import { clampPiece, makePiece, parseLevel, starterLevel } from './level.js';
 export const draftKey = 'herdle-designer-v1';
 export const labels = {
@@ -33,6 +34,33 @@ export function replacePiece(level, index, change) {
     const pieces = level.pieces.slice();
     pieces[index] = clampPiece({ ...pieces[index], ...change });
     return { ...level, pieces };
+}
+// A gesture always starts from the saved geometry. A wall that brushes
+// another during a drag only joins it if they still meet on release.
+export function transform(level, indices, delta, snap, corner) {
+    const box = bounds(level.pieces, indices);
+    const start = corner ? corners(box)[corner] : box;
+    const target = { x: start.x + delta.x, y: start.y + delta.y };
+    if (corner)
+        return resizeFeature(level, indices, corner, target, snap);
+    // Without the grid, round the displacement. A horizontal nudge must
+    // preserve a fractional vertical centre left by an earlier resize.
+    return moveFeature(level, indices, snap ? position(target, true) :
+        { x: start.x + Math.round(delta.x), y: start.y + Math.round(delta.y) });
+}
+export function setMeasurement(level, index, key, value) {
+    const indices = members(level.pieces, index);
+    const box = bounds(level.pieces, indices);
+    if (key === 'x' || key === 'y')
+        return moveFeature(level, indices, { x: box.x, y: box.y, [key]: value });
+    const size = key === 'radius' ? { x: value * 2, y: value * 2 } :
+        { x: key === 'width' ? value : box.width, y: key === 'height' ? value : box.height };
+    return resizeFeature(level, indices, 'center', size, false);
+}
+// Erase cuts out a single segment. Delete acts on the whole selection.
+export function removeFeature(level, index, trim = false) {
+    const removed = new Set(trim ? [index] : members(level.pieces, index));
+    return { ...level, pieces: level.pieces.filter((_, i) => !removed.has(i)) };
 }
 // A pen is unique. Picking Pen again moves the existing enclosure intact.
 export function placement(level, kind, at) {

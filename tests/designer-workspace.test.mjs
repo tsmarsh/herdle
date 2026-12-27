@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { bounds, groups, members } from '../dist/boundaries.js';
 import {
-    Workspace, changeGoal, draftKey, palette, place, placement, position, replacePiece
+    Workspace, changeGoal, draftKey, palette, place, placement, position, replacePiece, removeFeature, setMeasurement, transform
 } from '../dist/designer-workspace.js';
 import { blankLevel, issues, levelFromChapter, starterLevel } from '../dist/level.js';
 import { chapters } from '../dist/story.js';
@@ -183,4 +184,82 @@ test('a stale tab cannot silently overwrite newer work from another tab', () => 
     assert.match(b.warning, /another tab/);
     assert.equal(b.level.name, 'Other tab');
     assert.equal(new Workspace(() => store).level.name, 'Keep this');
+});
+
+function orchard() {
+    const rocks = [300, 400, 500, 800].map(x => ({ kind: 'rock', x, y: 200, radius: 50 }));
+    return { ...blankLevel(), pieces: [...rocks, { kind: 'tree', x: 285, y: 245, radius: 58 }] };
+}
+
+test('dragging previews a join but moving past the next rock does not pick it up', () => {
+    const store = browser();
+    const workspace = new Workspace(() => store);
+    workspace.add(orchard());
+    const before = workspace.level;
+    const selected = members(before.pieces, 1);
+    const preview = transform(before, selected, { x: 202, y: 1 }, true);
+    assert.deepEqual(members(preview.pieces, 1), [0, 1, 2, 3]);
+    assert.equal(workspace.canUndo, false);
+    const past = transform(before, selected, { x: 400, y: 255 }, false);
+    assert.equal(past.pieces[3].x, 800);
+    assert.equal(past.pieces[3].y, 200);
+    workspace.edit(past);
+    assert.deepEqual(workspace.level.pieces.map(p => p.x), [700, 800, 900, 800, 285]);
+    workspace.history(false);
+    assert.deepEqual(workspace.level, before);
+    assert.equal(workspace.canUndo, false);
+});
+
+test('a corner drag applies its delta to the bounds, even when the grip is offset on a phone', () => {
+    const starting = orchard();
+    const selected = members(starting.pieces, 2);
+    const result = transform(starting, selected, { x: 60, y: 20 }, false, 'se');
+    assert.deepEqual(bounds(result.pieces, selected), { x: 430, y: 210, width: 360, height: 120 });
+    assert.equal(result.pieces[0].radius, 60);
+    assert.deepEqual(result.pieces.slice(3), starting.pieces.slice(3));
+});
+
+test('numeric edits address the entire joined feature and survive autosave', () => {
+    const store = browser();
+    const workspace = new Workspace(() => store);
+    workspace.add(orchard());
+    workspace.edit(setMeasurement(workspace.level, 2, 'width', 390));
+    workspace.edit(setMeasurement(workspace.level, 0, 'y', 615));
+    const { pieces } = new Workspace(() => store).level;
+    assert.deepEqual(bounds(pieces, members(pieces, 0)), { x: 400, y: 615, width: 390, height: 130 });
+    assert.equal(pieces[2].x, 530);
+    assert.deepEqual(pieces.slice(3), orchard().pieces.slice(3));
+    assert.equal(setMeasurement(orchard(), 3, 'radius', 75).pieces[3].radius, 75);
+});
+
+test('a joined pond can widen from the inspector and keeps its inlet', () => {
+    const level = { ...blankLevel(), pieces: [[300, 200], [400, 200], [300, 300]].map(([x, y]) =>
+        ({ kind: 'water', x, y, width: 100, height: 100 })) };
+    const next = setMeasurement(level, 1, 'width', 400);
+    assert.deepEqual(next.pieces.map(p => [p.x, p.y, p.width, p.height]), [
+        [250, 200, 200, 100], [450, 200, 200, 100], [250, 300, 200, 100]
+    ]);
+    assert.deepEqual(groups(next.pieces), [[0, 1, 2]]);
+});
+
+test('erase splits a wall, undo rejoins it and Delete removes the connected wall', () => {
+    const store = browser();
+    const workspace = new Workspace(() => store);
+    workspace.add(orchard());
+    workspace.edit(removeFeature(workspace.level, 1, true));
+    assert.deepEqual(groups(workspace.level.pieces), [[0], [1], [2], [3]]);
+    workspace.history(false);
+    assert.deepEqual(members(workspace.level.pieces, 0), [0, 1, 2]);
+    workspace.edit(removeFeature(workspace.level, 2));
+    assert.deepEqual(workspace.level.pieces, orchard().pieces.slice(3));
+    workspace.history(false);
+    assert.deepEqual(workspace.level, orchard());
+});
+
+test('a horizontal nudge after a corner resize does not disturb the vertical position', () => {
+    const level = orchard();
+    const selected = members(level.pieces, 1);
+    const resized = transform(level, selected, { x: 29, y: 1 }, false, 'se');
+    const moved = transform(resized, selected, { x: -1, y: 0 }, false);
+    for (const i of selected) assert.equal(moved.pieces[i].y, resized.pieces[i].y);
 });
