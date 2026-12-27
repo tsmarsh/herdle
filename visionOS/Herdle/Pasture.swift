@@ -615,9 +615,9 @@ private extension Blocks {
             }
             if farmhouse { cottage(center + 45, chapter == 22 ? 246 : p.y - 154) }
             var posts: Set<SIMD2<Float>> = []
-            fence(p, black: field.blackPen == nil ? nil : false, horizontal: field.horizontalDivider, posts: &posts)
+            fence(p, black: field.blackPen == nil ? nil : false, horizontal: field.horizontalDivider, night: night, posts: &posts)
             if let second = field.blackPen {
-                fence(second, black: true, horizontal: field.horizontalDivider, posts: &posts)
+                fence(second, black: true, horizontal: field.horizontalDivider, night: night, posts: &posts)
             }
         }
     }
@@ -841,19 +841,24 @@ private extension Blocks {
         tile(0, 55, 12, 21, 6, wool)
     }
 
-    mutating func fence(_ p: FieldPen, black: Bool?, horizontal: Bool, posts: inout Set<SIMD2<Float>>) {
+    mutating func fence(_ p: FieldPen, black: Bool?, horizontal: Bool, night: Bool, posts: inout Set<SIMD2<Float>>) {
         let openRight = p.gateSide == .right
         let across = p.gateSide == .top || p.gateSide == .bottom
         let rail = black.map { $0 ? 0x383443 : 0xfffdf0 } ?? 0xdc914e
         let x = p.x + p.width / 2, y = p.y + p.height / 2
         let far = openRight ? p.x : p.x + p.width
-        box(x, y, 0, p.width, p.height, 1, 0x498f46)
-        box(x, y, 1, p.width - 12, p.height - 12, 0.7, 0x86db63)
+        #if os(tvOS)
+        let moonlit = night
+        #else
+        let moonlit = false
+        #endif
+        box(x, y, 0, p.width, p.height, 1, moonlit ? 0x2b674c : 0x498f46)
+        box(x, y, 1, p.width - 12, p.height - 12, 0.7, moonlit ? 0x5baa73 : 0x86db63)
         for i in 0..<35 {
             let u = Float((i * 29) % 89) / 89
             let v = Float((i * 73) % 97) / 97
             box(p.x + 14 + u * (p.width - 28), p.y + 11 + v * (p.height - 22), 1.7,
-                13, 4, 0.3, i % 2 == 0 ? 0x69bb55 : 0xc4ed6d)
+                13, 4, 0.3, i % 2 == 0 ? (moonlit ? 0x478d63 : 0x69bb55) : (moonlit ? 0x84c37f : 0xc4ed6d))
         }
         // The trough runs parallel to the opening, against the opposite rail.
         let size: Float = black == nil ? 1 : 0.72

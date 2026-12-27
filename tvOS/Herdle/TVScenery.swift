@@ -17,15 +17,19 @@ extension Blocks {
         }
 
         cutaway(tones, random: random)
+        // The predators enter through a break in the back fence. Give
+        // their watch badges and the outer dashes of the ring clear space.
+        let farLamp: Float = field.water.isEmpty ? 681 : 803
+        let lamps: [Float] = night ? [190, farLamp, 1093] : []
         let orchard: [(Float, Float, Int)] = [
-            (10, 2, 2), (101, -8, 0), (361, 0, 1), (817, 0, 0),
+            (10, 2, 2), (101, -8, 0), (night ? 284 : 361, 0, 1), (night ? 864 : 817, 0, 0),
             (928, 1, 2), (1183, 0, 1), (1200, 240, 0), (-4, 546, 1), (0, 676, 0)
         ]
         let shrubs: [(Float, Float)] = [
             (66, 26), (157, 14), (313, 10), (410, 10), (761, 12), (865, 12),
             (1002, 5), (1154, 58), (1198, 288), (1198, 555), (7, 162), (0, 198),
             (0, 640), (19, 737), (86, 895), (131, 897), (534, 902), (803, 902), (851, 896)
-        ]
+        ].filter { !(night && $0.0 > 280 && $0.0 < 810 && $0.1 < 32) }
         // Colour in successive swathes of grass. Nudge the transitions with
         // small islands and paint darker earth under each stationary object.
         for row in 0..<60 {
@@ -47,7 +51,18 @@ extension Blocks {
                     let margin = hypot(x - rock.x, y - rock.y) - rock.radius
                     if margin < 42 { tone -= min(4, (42 - margin) * 0.074) }
                 }
-                lawnTile(x, y, tones[min(9, max(0, Int(tone)))])
+                var grass = tones[min(9, max(0, Int(tone)))]
+                // A dappled pool of amber fading out into the moonlight.
+                if y < 112 {
+                    for light in lamps where abs(x - light) < 112 {
+                        let distance = hypot(x - light, y)
+                        let falloff = Int((distance + 4 - 2 * (bend + patch)) / 16)
+                        if falloff < 7 {
+                            grass = [0xe9bd57, 0xcea94d, 0xb2a352, 0x909451, 0x738953, 0x54845e, 0x498364][falloff]
+                        }
+                    }
+                }
+                lawnTile(x, y, grass)
             }
         }
         let pens = [field.pen, field.blackPen].compactMap { $0 }
@@ -55,6 +70,7 @@ extension Blocks {
         for i in 0..<570 {
             let x = random() * 1180, y = random() * 878
             if field.chapter == 4 && y < 125 { continue }
+            if night && y < 60 && x > 270 && x < 670 { continue }
             if pens.contains(where: { x > $0.x - 26 && x < $0.x + $0.width && y > $0.y - 26 && y < $0.y + $0.height }) { continue }
             if field.water.contains(where: { x > $0.x - 24 && x < $0.x + $0.width && y > $0.y - 24 && y < $0.y + $0.height }) { continue }
             let edge = min(x, 1200 - x, y, 900 - y)
@@ -78,14 +94,14 @@ extension Blocks {
         }
         for (x, y, style) in orchard { orchardTree(x, y, style) }
         for (i, point) in shrubs.enumerated() { hedgerow(point.0, point.1, berry: i % 4 == 0) }
-        boundaryRail(130, count: 3)
-        boundaryRail(436, count: 5)
-        boundaryRail(973, count: 3)
-        nestBox(236, 0)
-        // Lanterns on the back rail light the approach to the night watch.
+        boundaryRail(130, count: night ? 2 : 3, lamps: lamps)
         if night {
-            for x: Float in [436, 736, 1093] { lantern(x, 0) }
+            boundaryRail(farLamp, count: 2, lamps: lamps)
+        } else {
+            boundaryRail(436, count: 5, lamps: lamps)
         }
+        boundaryRail(973, count: 3, lamps: lamps)
+        nestBox(night ? 222 : 236, 0)
     }
 
     private mutating func cutaway(_ tones: [Int], random: () -> Float) {
@@ -182,17 +198,20 @@ extension Blocks {
         }
     }
 
-    private mutating func boundaryRail(_ x: Float, count: Int) {
+    private mutating func boundaryRail(_ x: Float, count: Int, lamps: [Float]) {
         for i in 0...count {
             let u = x + Float(i) * 60
             let height = 42 - Float(i % 3) * 2
-            box(u, -5, 0, 12, 12, height, 0x9e603d)
+            let lit = lamps.contains(u)
+            let warm = lit || lamps.contains(u + 60)
+            box(u, -5, 0, 12, 12, height, lit ? 0xc8813d : 0x9e603d)
+            if lit { lantern(u, -5) }
             box(u, -5, height, 13, 13, 4, 0xffda8d)
             for z: Float in [10, 26] {
                 box(u, 2, z + 3, 4, 3, 4, 0x633f2c)
                 if i == count { continue }
-                box(u + 30, -6, z, 49, 6, 9, i % 2 == 0 ? 0xcb8c51 : 0xd79e5b)
-                box(u + 30, -6, z + 9, 49, 6, 2, 0xffcb7b)
+                box(u + 30, -6, z, 49, 6, 9, warm ? 0xe39738 : (i % 2 == 0 ? 0xcb8c51 : 0xd79e5b))
+                box(u + 30, -6, z + 9, 49, 6, 2, warm ? 0xffde86 : 0xffcb7b)
             }
         }
     }
@@ -208,11 +227,17 @@ extension Blocks {
     }
 
     private mutating func lantern(_ x: Float, _ y: Float) {
-        box(x, y, 43, 26, 23, 5, 0x593732)
-        box(x, y, 48, 20, 17, 22, 0xffc35a)
-        box(x, y, 51, 14, 20, 16, 0xfff1a0)
-        box(x, y, 70, 27, 25, 5, 0x553c3a)
-        box(x, y, 75, 16, 14, 6, 0x755044)
+        box(x, y, 42, 30, 27, 6, 0x563535)
+        box(x, y, 48, 24, 21, 30, 0xffa62c)
+        box(x, y, 51, 18, 23, 24, 0xffdf67)
+        box(x, y + 12, 55, 10, 2, 17, 0xfffee1)
+        for side: Float in [-1, 1] {
+            box(x + side * 12, y + 10, 48, 3, 3, 30, 0x60352b)
+        }
+        box(x, y, 78, 34, 30, 4, 0xa45e38)
+        box(x, y, 82, 26, 22, 7, 0x764333)
+        box(x, y, 89, 15, 12, 5, 0xc37643)
+        box(x, y, 94, 7, 7, 6, 0x503c37)
     }
 
     mutating func outcrop(_ rock: Rock) {
