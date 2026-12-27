@@ -255,10 +255,20 @@ struct PastureControls: UIViewControllerRepresentable {
         }
         override func loadView() { view = Surface() }
         weak var game: TVGame?
+        override var preferredFocusEnvironments: [UIFocusEnvironment] { [view] }
         override var canBecomeFirstResponder: Bool { true }
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
             becomeFirstResponder()
+            // tvOS sometimes removes the menu's focus after viewDidAppear.
+            // Acquire focus on the next run loop so the first clickpad press
+            // steers the dog instead of finding a focus target.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.game?.screen == .playing, self.view.window != nil,
+                      let system = UIFocusSystem.focusSystem(for: self.view) else { return }
+                system.requestFocusUpdate(to: self.view)
+                system.updateFocusIfNeeded()
+            }
         }
 
         override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
