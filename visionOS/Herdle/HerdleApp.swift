@@ -1,3 +1,4 @@
+import GameController
 import RealityKit
 import SwiftUI
 
@@ -46,6 +47,8 @@ private struct Tabletop: View {
                     ControlPanel(game: game)
                 }
             }
+            // Keep controller buttons from also triggering gaze-based pinches.
+            .handlesGameControllerEvents(matching: .gamepad)
             .simultaneousGesture(
                 SpatialTapGesture().targetedToAnyEntity().onEnded { value in
                     let local = value.convert(value.location3D, from: .local, to: game.pasture.root)
@@ -70,7 +73,7 @@ private final class GameSession {
     let pasture = Pasture()
     @ObservationIgnored var subscription: EventSubscription?
     @ObservationIgnored var active = false {
-        didSet { if !active { sounds.stop() } }
+        didSet { if !active { suspendInput(); controller = nil } }
     }
     @ObservationIgnored private let sounds = FarmSounds()
     @ObservationIgnored var reduceMotion = false
@@ -83,6 +86,11 @@ private final class GameSession {
     private(set) var opening = false
     private(set) var completedChapters = Set<Int>()
     private(set) var bestRuns = [Int: Scorecard]()
+    private(set) var silverRuns = [Int: Scorecard]()
+    private(set) var silver = false
+    private(set) var controller: GCExtendedGamepad?
+    @ObservationIgnored private var menuHeld = false
+    @ObservationIgnored private var advanceHeld = false
     private(set) var result: Scorecard?
     private(set) var posted = Set<String>()
     private(set) var showPaw = true
@@ -100,10 +108,16 @@ private final class GameSession {
     private(set) var complete = false
     private(set) var failure: String?
     var paused = false {
-        didSet { if paused { sounds.stop() } }
+        didSet { if paused { suspendInput() } }
     }
     var choosing = false {
-        didSet { if choosing { sounds.stop() } }
+        didSet { if choosing { suspendInput() } }
+    }
+
+    private func suspendInput() {
+        sounds.stop()
+        do { try engine?.resetGamepad() }
+        catch { failure = error.localizedDescription }
     }
 
     func choose() {
@@ -130,8 +144,10 @@ private final class GameSession {
             let progress = CampaignProgress.restore(in: .standard, chapters: chapters.indices)
             completedChapters = progress.completed
             bestRuns = [:]
+            silverRuns = [:]
             for index in progress.completed {
                 bestRuns[index] = CampaignProgress.best(for: index, in: .standard)
+                silverRuns[index] = CampaignProgress.best(for: index, in: .standard, silver: true)
             }
             load(progress.chapter)
         } catch {
@@ -162,14 +178,42 @@ private final class GameSession {
 
     private var running: Bool { active && !paused && !choosing && failure == nil }
 
+    // Read buttons before the pause guard so Menu can resume the game.
+    // A new profile needs a neutral sample before it can move any dogs.
+    private func pollButtons(_ engine: Simulation) throws {
+        let pad = GCController.current?.extendedGamepad
+            ?? GCController.controllers().first { $0.extendedGamepad != nil }?.extendedGamepad
+        if controller !== pad {
+            try engine.resetGamepad()
+            controller = pad
+            menuHeld = pad?.buttonMenu.isPressed == true
+            advanceHeld = pad?.buttonA.isPressed == true
+        }
+        guard let pad else { return }
+        let menu = pad.buttonMenu.isPressed, advance = pad.buttonA.isPressed
+        defer { menuHeld = menu; advanceHeld = advance }
+        if menu && !menuHeld {
+            if choosing { choosing = false }
+            else if !opening && !complete { paused.toggle() }
+        } else if advance && !advanceHeld && !choosing {
+            if opening { begin() }
+            else if complete { load((chapter + 1) % chapters.count) }
+            else if paused { paused = false }
+        }
+    }
+
     func tick(_ delta: Double) {
-        guard running, let engine else { return }
+        guard active, failure == nil, let engine else { return }
+        do { try pollButtons(engine) }
+        catch { failure = error.localizedDescription; return }
+        guard running else { return }
         let seconds = min(delta, 0.05)
         // Story cards keep the pasture alive without stepping the game,
         // replaying the last call or recording the same score again.
         pasture.advance(seconds, complete: complete, reduceMotion: reduceMotion)
         guard !complete else { return }
         do {
+            if let controller, !opening { try engine.gamepad(controller, seconds: seconds) }
             try render(engine.step(seconds))
         } catch {
             failure = error.localizedDescription
@@ -227,6 +271,7 @@ private final class GameSession {
         if selected != selection { selected = selection }
         if score != count { score = count }
         if clicks != frame.clicks { clicks = frame.clicks }
+        if silver != (frame.silver == true) { silver = frame.silver == true }
         let time = ChapterTime(ticks: frame.elapsedTicks, complete: frame.complete)
         if clock != time { clock = time }
         let tip = instructions(frame)
@@ -235,7 +280,9 @@ private final class GameSession {
             complete = true
             result = frame.scorecard
             if let result {
-                bestRuns[chapter] = CampaignProgress.record(result, for: chapter, in: .standard)
+                let best = CampaignProgress.record(result, for: chapter, in: .standard)
+                if best.isSilver { silverRuns[chapter] = best }
+                else { bestRuns[chapter] = best }
             }
             completedChapters.insert(chapter)
             UserDefaults.standard.set(Array(completedChapters), forKey: CampaignProgress.completions)
@@ -247,15 +294,17 @@ private final class GameSession {
         if !frame.feedback.isEmpty { return frame.feedback }
         let free = dogs.filter { !posted.contains($0) }
         if let waiting = dogs.first(where: { posted.contains($0) && selected.contains($0) }) {
+            if controller != nil, let dog = free.first {
+                return "Choose " + dog.capitalized + " with the right stick to leave " + waiting.capitalized + " here."
+            }
             let next = selected.count == 1 && free.count == 1 ? " Then select \(free[0].capitalized)." : ""
             return "Deselect \(waiting.capitalized) to leave him here." + next
         }
         if selected.isEmpty {
             return free.count == 1 ? "Select \(free[0].capitalized) to move him." : "Select a free dog to move."
         }
-        if selected.count > 1 {
-            return "Choose one dog at a time. Deselect a dog to leave him behind."
-        }
+        if controller != nil && frame.elapsedTicks == 0 { return stickHelp }
+        if selected.count > 1 && controller == nil { return "Deselect a dog to leave it behind." }
         if !posted.isEmpty, let dog = selected.first {
             if frame.sheep.isEmpty { return "Send \(dog.capitalized) to the remaining heart." }
             if frame.gaps.contains(where: { $0.guard == nil }) {
@@ -263,14 +312,25 @@ private final class GameSession {
             }
             if showPaw { return "Leave the guards in place. Keep moving \(dog.capitalized) behind the flock." }
         }
+        if chapter == 0 && controller != nil { return "Guide Ace to the heart by the haystack." }
         if chapter == 0 { return "Pinch the grass under the heart to send Ace to Shep." }
         if frame.regrouping && chapter == 12 {
             return "Look for the orange mark. Send Ace behind the stray to bring the pair together."
         }
         if chapter > 1 && frame.dogs.filter({ $0.state == "lost" }).count == 1 && frame.guidePoint == nil {
-            return "Pinch the grass under the heart to reach Shep."
+            return controller != nil ? "Steer to the heart to reach Shep." : "Pinch the grass under the heart to reach Shep."
         }
         return chapters[chapter].hint
+    }
+
+    var stickHelp: String {
+        if dogs.count == 1 {
+            return silver ? "Steer with the left stick. Earn silver sheep for finishing, time and dogs."
+                : "Steer with the left stick for silver sheep, or pinch a destination for gold."
+        }
+        let pair = dogs.count > 2 ? " or between two" : ""
+        let trio = dogs.count == 4 ? " Tilt gently for three." : ""
+        return "Left stick steers. Aim the right stick at a dog" + pair + "." + trio + " R3 or the top face button selects all."
     }
 }
 
@@ -323,7 +383,11 @@ private struct ControlPanel: View {
         if let card = game.result { ChapterResult(card: card) }
         HStack {
             Button { game.choose() } label: { Label("Chapters", systemImage: "book") }
-            Button(action, action: advance).tint(pastureGreen).foregroundStyle(.white)
+            Button(action: advance) {
+                if let pad = game.controller { Label(action, systemImage: pad.buttonA.sfSymbolsName ?? "a.circle") }
+                else { Text(action) }
+            }
+            .tint(pastureGreen).foregroundStyle(.white)
         }
     }
 
@@ -358,6 +422,9 @@ private struct ControlPanel: View {
             ForEach(game.dogs, id: \.self) { id in
                 let selected = game.selected.contains(id)
                 Button { game.toggle(id) } label: {
+                    if game.controller != nil, let direction = selectorDirection(id) {
+                        Image(systemName: direction).font(.caption)
+                    }
                     Label(id.capitalized, systemImage: game.posted.contains(id) ? "shield.fill" :
                           (selected ? "checkmark.circle.fill" : "pawprint.fill"))
                 }
@@ -367,8 +434,22 @@ private struct ControlPanel: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        Text(game.paused ? "Paused" : game.hint).font(.body)
+        Text(game.paused ? pauseHelp : game.hint).font(.body)
             .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.center)
+    }
+
+    private var pauseHelp: String {
+        game.controller == nil ? "Paused" : "Paused · Menu resumes. " + game.stickHelp
+    }
+
+    private func selectorDirection(_ id: String) -> String? {
+        guard let index = game.dogs.firstIndex(of: id) else { return nil }
+        switch game.dogs.count {
+        case 2: return ["arrow.left", "arrow.right"][index]
+        case 3: return ["arrow.up", "arrow.down.right", "arrow.down.left"][index]
+        case 4: return ["arrow.up", "arrow.right", "arrow.down", "arrow.left"][index]
+        default: return nil
+        }
     }
 
     @ViewBuilder private var chapterPicker: some View {
@@ -412,19 +493,21 @@ private struct ControlPanel: View {
         let item = game.chapters[chapter]
         let done = game.completedChapters.contains(chapter)
         let current = chapter == game.chapter
-        let best = game.bestRuns[chapter]
+        let records = [game.bestRuns[chapter], game.silverRuns[chapter]].compactMap { $0 }
+        let description = records.map { "Best run. " + $0.spoken }.joined(separator: " ")
         return Button { game.load(chapter) } label: {
             VStack(spacing: 2) {
                 HStack(spacing: 6) {
                     Text("\(chapter + 1)").monospacedDigit().foregroundStyle(.secondary)
                     Text(item.name).lineLimit(1).minimumScaleFactor(0.7)
-                    if done && best == nil { Image(systemName: "checkmark").font(.caption) }
+                    if done && records.isEmpty { Image(systemName: "checkmark").font(.caption) }
                 }
-                if let best {
+                ForEach(records.indices, id: \.self) { i in
+                    let best = records[i]
                     HStack(spacing: 8) {
-                        SheepGrade(count: best.sheep, size: 16)
+                        SheepGrade(count: best.sheep, size: 16, silver: best.isSilver)
                         Label(best.time.display, systemImage: "stopwatch")
-                        Label("\(best.clicks)", systemImage: "hand.tap.fill")
+                        if !best.isSilver { Label("\(best.clicks)", systemImage: "hand.tap.fill") }
                         Label("\(best.dogsUsed)", systemImage: "dog.fill")
                     }
                     .font(.caption).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
@@ -434,7 +517,7 @@ private struct ControlPanel: View {
         .tint(current ? pastureGreen : charcoal)
         .foregroundStyle(.white)
         .accessibilityLabel("Chapter \(chapter + 1), \(item.name), \(item.lesson)")
-        .accessibilityValue(best.map { "Best run. " + $0.spoken } ?? (done ? "Completed" : "Unfinished"))
+        .accessibilityValue(records.isEmpty ? (done ? "Completed" : "Unfinished") : description)
         .accessibilityAddTraits(current ? .isSelected : [])
     }
 }
@@ -442,9 +525,13 @@ private struct ControlPanel: View {
 private extension Scorecard {
     var clickText: String { clicks == 1 ? "1 click" : "\(clicks) clicks" }
     var dogText: String { dogsUsed == 1 ? "1 dog" : "\(dogsUsed) dogs" }
-    var spoken: String { "\(sheep) out of 3 golden sheep. \(time.spoken), \(clickText), \(dogText)." }
+    var spoken: String {
+        if isSilver { return "\(sheep) out of 3 silver sheep. \(time.spoken), \(dogText)." }
+        return "\(sheep) out of 3 golden sheep. \(time.spoken), \(clickText), \(dogText)."
+    }
     var goals: String {
         let team = parDogs == 1 ? "1 dog" : "\(parDogs) dogs"
+        if isSilver { return "Silver sheep     •     Time ≤ \(parSeconds)s     •     Team ≤ \(team)" }
         return "Time goal ≤ \(parSeconds)s     •     Team goal ≤ \(parClicks) clicks and \(team)"
     }
 }
@@ -454,11 +541,11 @@ private struct ChapterResult: View {
 
     var body: some View {
         HStack(spacing: 24) {
-            SheepGrade(count: card.sheep, size: 34)
+            SheepGrade(count: card.sheep, size: 34, silver: card.isSilver)
             VStack(spacing: 2) {
                 HStack(spacing: 22) {
                     Label(card.time.display, systemImage: "stopwatch")
-                    Label(card.clickText, systemImage: "hand.tap.fill")
+                    if !card.isSilver { Label(card.clickText, systemImage: "hand.tap.fill") }
                     Label(card.dogText, systemImage: "dog.fill")
                 }
                 .font(.headline).monospacedDigit()
@@ -468,14 +555,16 @@ private struct ChapterResult: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(card.spoken)
-        .accessibilityHint("One golden sheep for finishing, one for the time goal and one for meeting both team targets. " + card.goals)
+        .accessibilityHint((card.isSilver ? "One silver sheep each for finishing, time and dogs. " :
+            "One golden sheep for finishing, one for the time goal and one for meeting both team targets. ") + card.goals)
     }
 }
 
-// The pasture sheep keep their white fleeces. Only a scorecard earns gold.
+// Keep the pasture sheep white and color the fleece on the scorecard.
 private struct SheepGrade: View {
     let count: Int
     let size: CGFloat
+    let silver: Bool
 
     var body: some View {
         HStack(spacing: size / 8) {
@@ -486,19 +575,19 @@ private struct SheepGrade: View {
                     func block(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ color: Color) {
                         context.fill(Path(CGRect(x: x, y: y, width: w, height: h)), with: .color(color))
                     }
-                    let rim = Color(red: 167/255, green: 99/255, blue: 13/255)
-                    let amber = Color(red: 236/255, green: 163/255, blue: 27/255)
-                    let gold = Color(red: 1, green: 207/255, blue: 56/255)
-                    let glint = Color(red: 1, green: 242/255, blue: 162/255)
+                    let rim = silver ? Color(red: 0.25, green: 0.34, blue: 0.42) : Color(red: 167/255, green: 99/255, blue: 13/255)
+                    let shadow = silver ? Color(red: 0.55, green: 0.64, blue: 0.73) : Color(red: 236/255, green: 163/255, blue: 27/255)
+                    let fleece = silver ? Color(red: 0.81, green: 0.87, blue: 0.93) : Color(red: 1, green: 207/255, blue: 56/255)
+                    let glint = silver ? Color.white : Color(red: 1, green: 242/255, blue: 162/255)
                     let charcoal = Color(red: 56/255, green: 70/255, blue: 67/255)
                     let peach = Color(red: 1, green: 0.68, blue: 0.61)
                     block(5, 1, 10, 9, rim)
                     block(3, 3, 14, 7, rim)
                     block(1, 6, 18, 5, rim)
-                    block(2, 7, 16, 3, amber)
-                    block(4, 4, 12, 6, amber)
-                    block(4, 4, 12, 4, gold)
-                    block(6, 2, 8, 7, gold)
+                    block(2, 7, 16, 3, shadow)
+                    block(4, 4, 12, 6, shadow)
+                    block(4, 4, 12, 4, fleece)
+                    block(6, 2, 8, 7, fleece)
                     block(6, 2, 6, 1, glint)
                     block(4, 4, 3, 2, glint)
                     block(0, 9, 20, 5, charcoal)
@@ -526,9 +615,13 @@ private struct RunReadout: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Label("\(game.clicks)", systemImage: "hand.tap.fill")
-                .accessibilityLabel("Clicks")
-                .accessibilityValue("\(game.clicks)")
+            if game.silver {
+                Label("Silver", systemImage: "gamecontroller.fill").accessibilityLabel("Silver sheep")
+            } else {
+                Label("\(game.clicks)", systemImage: "hand.tap.fill")
+                    .accessibilityLabel("Clicks")
+                    .accessibilityValue("\(game.clicks)")
+            }
             Label(game.clock.display, systemImage: "stopwatch")
                 .accessibilityLabel("Elapsed time")
                 .accessibilityValue(game.clock.spoken)
