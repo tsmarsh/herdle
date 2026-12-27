@@ -20,3 +20,11 @@ jobs:
             CODE_SIGNING_ALLOWED=NO build
       - name: Check Apple TV game resources and controller support
         run: tvOS/check-bundle.sh "$RUNNER_TEMP/Herdle/Build/Products/Debug-appletvsimulator/Herdle.app"
+      - name: Build an unsigned Apple TV release
+        run: |
+          xcodebuild -project tvOS/Herdle.xcodeproj -scheme Herdle \
+            -destination 'generic/platform=tvOS' \
+            -configuration Release -derivedDataPath "$RUNNER_TEMP/Herdle" \
+            CODE_SIGNING_ALLOWED=NO build
+      - name: Check the device bundle
+        run: tvOS/check-bundle.sh "$RUNNER_TEMP/Herdle/Build/Products/Release-appletvos/Herdle.app"
