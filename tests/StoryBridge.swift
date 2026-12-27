@@ -125,7 +125,32 @@ struct StoryBridge {
         print("Chalk and Coal sorted both lambs with four pinches.")
         try checkNightWatch(game)
         try checkGamepad(game)
+        try checkRemote(game)
         print("JavaScriptCore decoded all 29 chapters, a divided pasture, lost dogs, guards, strays, predators, floodwater, clicks, time, chapter scorecards and animal cues.")
+    }
+
+    @MainActor static func checkRemote(_ game: Simulation) throws {
+        _ = try game.load(0)
+        func hold(_ x: Float, _ y: Float, _ ticks: Int) throws -> Frame {
+            for _ in 0..<ticks {
+                try game.steerRemote(x: x, y: y, seconds: 0.05)
+                _ = try game.step(0.05)
+            }
+            return try game.step(0)
+        }
+        _ = try hold(0, 0, 1)
+        let above = try hold(0, -1, 15)
+        guard above.dogs[0].y < 325 else { throw Failure("Up must move Ace toward the far edge.") }
+        try game.resetGamepad()
+        let resumed = try hold(1, 0, 5)
+        guard resumed.dogs[0].x == above.dogs[0].x else {
+            throw Failure("A held direction slipped through pause.")
+        }
+        _ = try hold(0, 0, 1)
+        let found = try hold(1, 0, 80)
+        guard found.complete, found.scorecard?.isSilver == true, found.scorecard?.sheep == 3,
+              found.clicks == 0 else { throw Failure("A remote rescue should earn silver sheep.") }
+        print("Remote directions found Shep, respected pause and earned three silver sheep.")
     }
 
     // Exercise Apple's real extended profile and the bundled JSCore adapter

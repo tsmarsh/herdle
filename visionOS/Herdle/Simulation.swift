@@ -249,6 +249,12 @@ final class Simulation {
                                  right.xAxis.value, -right.yAxis.value, all, seconds])
     }
 
+    // A remote has no pack stick. Its clickpad comes from UIKit in field
+    // coordinates, while direction, speed and scoring stay in GamepadSticks.
+    func steerRemote(x: Float, y: Float, seconds: Double) throws {
+        _ = try call("gamepad", [x, y, 0, 0, false, seconds])
+    }
+
     func resetGamepad() throws { _ = try call("resetGamepad", []) }
 
     private func read<T: Decodable>(_ method: String, _ arguments: [Any]) throws -> T {
