@@ -338,6 +338,9 @@ final class Pasture {
         for animal in ["sheep", "ace", "shep", "duke", "fido"] where prototypes[animal] == nil {
             prototypes[animal] = Parts(animal)
         }
+        if field.blackPen != nil && prototypes["blackSheep"] == nil {
+            prototypes["blackSheep"] = Parts("sheep", black: true)
+        }
     }
 
     func advance(_ seconds: Double, complete: Bool, reduceMotion: Bool) {
@@ -417,7 +420,8 @@ final class Pasture {
         }
         if frame.complete && !reduceMotion { finishedAt = time }
         func pose(_ animal: Animal, kind: String) {
-            if herd[animal.id] == nil, let parts = prototypes[kind] {
+            let model = animal.black == true ? "blackSheep" : kind
+            if herd[animal.id] == nil, let parts = prototypes[model] {
                 let motion = AnimalMotion(kind: kind, index: herd.count, chapter: chapter,
                                           replay: runs[chapter, default: 1] - 1)
                 herd[animal.id] = Puppet(parts, parent: root, motion: motion)
@@ -489,9 +493,12 @@ private extension Blocks {
             }
         }
         let p = field.pen
+        let pens = [field.pen, field.blackPen].compactMap { $0 }
         for i in 0..<300 {
             let x = random() * 1170, y = random() * 870
-            if x + 26 > p.x && x < p.x + p.width && y + 26 > p.y && y < p.y + p.height { continue }
+            if pens.contains(where: {
+                x + 26 > $0.x && x < $0.x + $0.width && y + 26 > $0.y && y < $0.y + $0.height
+            }) { continue }
             if chapter == 4 && y < 130 { continue }
             if field.water.contains(where: {
                 x + 28 > $0.x && x < $0.x + $0.width && y + 28 > $0.y && y < $0.y + $0.height
@@ -599,7 +606,8 @@ private extension Blocks {
                 }
             }
             if farmhouse { cottage(center + 45, chapter == 22 ? 246 : p.y - 154) }
-            fence(p, openRight: chapter == 5)
+            fence(p, black: field.blackPen == nil ? nil : false)
+            if let second = field.blackPen { fence(second, black: true) }
         }
     }
 
@@ -788,7 +796,32 @@ private extension Blocks {
         }
     }
 
-    mutating func fence(_ p: FieldRect, openRight: Bool) {
+    // A stepped fleece, contrasting face and two pink ears on both sides
+    // of the board. Put the sign on the far rail, away from the open gate.
+    mutating func sheepSign(_ x: Float, _ y: Float, black: Bool) {
+        let wool = black ? 0x302c3e : 0xfffdf0
+        let face = black ? 0xfffdf0 : 0x302c3e
+        box(x, y, 40, 12, 12, 58, 0x99532f)
+        box(x, y, 56, 110, 10, 33, 0x56392e)
+        box(x, y, 50, 82, 11, 58, 0x56392e)
+        box(x, y, 44, 60, 12, 73, 0x56392e)
+        box(x, y, 83, 46, 13, 43, 0x56392e)
+        box(x, y, 62, 100, 14, 21, face)
+        box(x, y, 56, 72, 15, 46, wool)
+        box(x, y, 50, 50, 16, 61, wool)
+        box(x, y, 83, 38, 17, 37, wool)
+        box(x, y, 58, 47, 18, 26, face)
+        box(x, y, 49, 30, 19, 16, face)
+        for side: Float in [-1, 1] {
+            box(x + side * 42, y, 67, 12, 20, 10, 0xffa796)
+            box(x + side * 14, y, 67, 9, 20, 10, wool)
+        }
+        box(x, y, 55, 12, 21, 6, wool)
+    }
+
+    mutating func fence(_ p: FieldRect, black: Bool?) {
+        let openRight = p.x + p.width / 2 < 600
+        let rail = black.map { $0 ? 0x383443 : 0xfffdf0 } ?? 0xdc914e
         let x = p.x + p.width / 2, y = p.y + p.height / 2
         let far = openRight ? p.x : p.x + p.width
         box(x, y, 0, p.width, p.height, 1, 0x498f46)
@@ -816,9 +849,9 @@ private extension Blocks {
             }
         }
         for z: Float in [8, 23] {
-            box(x, p.y, z, p.width, 6, 7, 0xdc914e)
-            box(x, p.y + p.height, z, p.width, 6, 7, 0xdc914e)
-            box(far, y, z, 6, p.height, 7, 0xdc914e)
+            box(x, p.y, z, p.width, 6, 7, rail)
+            box(x, p.y + p.height, z, p.width, 6, 7, rail)
+            box(far, y, z, 6, p.height, 7, rail)
         }
         for i in 0...4 {
             let post = p.x + Float(i) * p.width / 4
@@ -831,6 +864,10 @@ private extension Blocks {
                 box(far, row, 0, 12, 12, 37, 0xa45d34)
                 box(far, row, 37, 14, 14, 4, 0xffcf80)
             }
+        }
+        if let black {
+            sheepSign(x, p.y, black: black)
+            return
         }
         box(far, p.y, 41, 6, 6, 60, 0x99532f)
         box(far, p.y, 101, 10, 10, 9, 0xffcf80)
@@ -851,12 +888,15 @@ private struct Parts {
     let selection: ModelEntity?
     let destination: ModelEntity?
 
-    init(_ kind: String) {
+    init(_ kind: String, black: Bool = false) {
         let coats = ["ace": 0x302d37, "shep": 0xda813c, "duke": 0x90593b, "fido": 0x918fa2]
         let collars = ["ace": 0xff6865, "shep": 0x658cff, "duke": 0xffbc3c, "fido": 0xb172ff]
         let dog = kind != "sheep"
         let ink = 0x17141d, charcoal = 0x403646, pink = 0xff8b8c
-        let wool = 0xfff2d9, cream = 0xfffef7
+        let cream = 0xfffef7
+        let wool = black ? 0x383443 : 0xfff2d9
+        let curl = black ? 0x504b5d : cream
+        let mask = black ? 0xfffdf0 : charcoal
         let coat = coats[kind] ?? wool
         let base: Float = dog ? 24 : 18
         let spine = V3(0, 21, 0)
@@ -864,8 +904,8 @@ private struct Parts {
         var torso = Blocks(), face = Blocks()
         var hinges: [ModelEntity] = []
         torso.box(-3, 0, 11, 38, 27, dog ? 21 : 25, coat)
-        face.box(19, 0, base, 21, 27, 23, dog ? coat : charcoal)
-        face.box(32, 0, base + 2, 8, 14, 8, dog ? cream : charcoal)
+        face.box(19, 0, base, 21, 27, 23, dog ? coat : mask)
+        face.box(32, 0, base + 2, 8, 14, 8, dog ? cream : mask)
         face.box(36, 0, base + 7, 4, 7, 4, ink)
         for side: Float in [-1, 1] {
             face.box(30, side * 8, base + 9, 2, 5, 7, ink)
@@ -878,7 +918,7 @@ private struct Parts {
                 ear.box(18, side * 10, base + 23, 1, 5, 5, pink)
             } else {
                 face.box(30, side * 10, base + 5, 1.5, 4, 2.5, pink)
-                ear.box(18, side * 17, base + 13, 8, 10, 7, charcoal)
+                ear.box(18, side * 17, base + 13, 8, 10, 7, mask)
                 ear.box(22, side * 17, base + 15, 1, 7, 4, pink)
             }
             let model = ear.model("Ear", pivot: hinge)
@@ -912,13 +952,13 @@ private struct Parts {
             selection = ring.model("Selected dog")
             destination = target.model("Destination")
         } else {
-            torso.box(-23, 0, 19, 8, 11, 10, cream)
+            torso.box(-23, 0, 19, 8, 11, 10, curl)
             torso.box(-4, 0, 15, 32, 35, 19, wool)
-            torso.box(-4, 0, 32, 33, 30, 9, cream)
+            torso.box(-4, 0, 32, 33, 30, 9, curl)
             torso.box(-6, 0, 41, 22, 20, 5, wool)
-            face.box(17, 0, base + 19, 24, 30, 8, cream)
+            face.box(17, 0, base + 19, 24, 30, 8, curl)
             face.box(17, 0, base + 27, 15, 20, 5, wool)
-            face.box(28, 0, base + 17, 6, 11, 8, cream)
+            face.box(28, 0, base + 17, 6, 11, 8, curl)
             tail = nil
             selection = nil
             destination = nil

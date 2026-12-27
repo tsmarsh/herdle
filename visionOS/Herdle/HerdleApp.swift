@@ -102,6 +102,7 @@ private final class GameSession {
     private(set) var dogs: [String] = []
     private(set) var selected: Set<String> = []
     private(set) var score = ""
+    private(set) var penGuide: String?
     private(set) var clicks = 0
     private(set) var clock = ChapterTime(ticks: 0, complete: false)
     private(set) var hint = ""
@@ -161,6 +162,7 @@ private final class GameSession {
             sounds.stop()
             let field = try engine.load(index)
             chapter = field.chapter
+            penGuide = field.penGuide
             opening = chapter == 0
             showPaw = !optionalPaw
             pasture.load(field)
@@ -264,6 +266,10 @@ private final class GameSession {
         if frame.sheep.isEmpty {
             let total = frame.complete ? frame.penned : frame.dogs.count - names.count
             count = "\(frame.penned) / \(total) found"
+        } else if penGuide != nil {
+            let black = frame.sheep.filter { $0.black == true }
+            let home = black.filter { $0.state == "penned" }.count
+            count = "\(frame.penned - home)/\(frame.sheep.count - black.count) white · \(home)/\(black.count) black"
         } else {
             count = "\(frame.penned) / \(frame.sheep.count) penned"
         }
@@ -303,6 +309,7 @@ private final class GameSession {
         if selected.isEmpty {
             return free.count == 1 ? "Select \(free[0].capitalized) to move him." : "Select a free dog to move."
         }
+        if penGuide != nil { return chapters[chapter].hint }
         if controller != nil && frame.elapsedTicks == 0 { return stickHelp }
         if selected.count > 1 && controller == nil { return "Deselect a dog to leave it behind." }
         if !posted.isEmpty, let dog = selected.first {
@@ -401,6 +408,7 @@ private struct ControlPanel: View {
             Spacer()
             VStack(spacing: 2) {
                 Text(game.score).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+                    .accessibilityHint(game.penGuide ?? "")
                 RunReadout(game: game).font(.subheadline)
             }
             .layoutPriority(1)
@@ -560,7 +568,7 @@ private struct ChapterResult: View {
     }
 }
 
-// Keep the pasture sheep white and color the fleece on the scorecard.
+// Scorecard fleece reflects the control scheme, independent of the flock.
 private struct SheepGrade: View {
     let count: Int
     let size: CGFloat
