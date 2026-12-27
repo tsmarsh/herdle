@@ -154,11 +154,11 @@ export const passages = [
         name: 'The Honey Tree', lesson: 'Night Watch',
         hint: 'Keep three dogs near the bear. Leave the fourth free to guide both lambs into the pen.',
         title: 'Two little voices', action: 'Meet the lambs',
-        passage: 'The bear ambles off in search of honey. At first light, a black lamb and a white one peek through the same hole in the hedge. Their mums are calling from opposite pens.'
+        passage: 'The bear ambles off in search of honey. At first light, a black lamb and a white one peek through the same hole in the hedge. Their mums are calling from either side of a fence.'
     },
     {
         name: 'Chalk and Coal', lesson: 'Two flocks',
-        hint: 'Slip Ace between the lambs. Guide each one to the sign that matches its wool.',
+        hint: 'Two gates, one pen. Guide the white lamb to the white sign, then the black lamb to the black sign.',
         title: 'A kiss through the rails', action: 'Follow the bleats',
         passage: 'Each little nose finds its mum. Across the lane, two more friends are sticking together like burrs on a tail.'
     },

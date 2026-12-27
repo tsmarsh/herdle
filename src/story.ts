@@ -1,4 +1,4 @@
-import { Dog, Obstacle, Pen, Sheep, SheepState } from './entities.js';
+import { Dog, Obstacle, Pen, Sheep, SheepState, splitPen } from './entities.js';
 import { dogsNeeded, guardSpot, type Predator, type PredatorStart, spawnPredator, stepPredators } from './predators.js';
 import { stepFlock } from './flock.js';
 import { passages } from './passages.js';
@@ -134,17 +134,16 @@ export const lessons: Lesson[] = [
         obstacles: row(705, [285,405], 65),
         flock: [at(450, 640), at(615, 600)], pen: pasture(640)
     },
-    // Two flocks came down together. First cut between them in open
-    // grass, then drive along separate paths and finally leave a guard.
+    // Learn the two gates, cut between close neighbours, then post a guard.
     {
-        team: 1, dogStart: at(600, 630), sheepVoice: 'lamb',
-        flock: [at(685, 450)], blackFlock: [at(515, 450)],
-        pen: pasture(400), blackPen: pasture(400, true)
+        team: 1, dogStart: at(220, 365), sheepVoice: 'lamb',
+        flock: [at(495, 365)], blackFlock: [at(580, 535)],
+        ...splitPen(850, 300, 290, 300, 'horizontal', 'left', 'left')
     },
     {
         team: 1, dogStart: at(445, 450), obstacles: row(690, [450], 60),
         flock: [at(525, 390)], blackFlock: [at(525, 510)],
-        pen: pasture(250), blackPen: pasture(650)
+        ...splitPen(850, 300, 290, 300, 'horizontal', 'left', 'left')
     },
     {
         team: 2, watches: [at(445, 390)], water: [{x:545, y:342, width:225, height:100}],

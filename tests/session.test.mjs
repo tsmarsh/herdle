@@ -310,21 +310,24 @@ test('a direct order to the guard post at the Broken Ford is blocked by the broo
 test('the paw splits the lambs, then works behind the fleece still outside', () => {
     const settings = structuredClone(DEFAULT_CONFIG);
     settings.dogs[0].personality.distractibility = 0;
+    const pair = lesson(28, settings);
+    const [a, b] = pair.sheep;
+    const between = a.pos.add(b.pos).mul(.5);
+    assert.deepEqual(pair.journey.guidePoint, between);
+    const distance = a.pos.dist(b.pos);
+    assert.equal(send(pair, between).penned, 0);
+    assert.ok(a.pos.dist(b.pos) > distance + 100);
+    assert.equal(pair.journey.regrouping, false);
+
     const game = lesson(27, settings);
     const [white, black] = game.sheep;
     assert.deepEqual([white.black, black.black], [false, true]);
-    const between = white.pos.add(black.pos).mul(.5);
-    assert.deepEqual(game.journey.guidePoint, between);
-    const pair = white.pos.dist(black.pos);
-    assert.equal(send(game, between).penned, 0);
-    assert.ok(white.pos.dist(black.pos) > pair + 100);
-    assert.equal(game.journey.regrouping, false);
-    const first = send(game, { x:850, y:410 });
+    const first = send(game, game.field.pen.gate);
     assert.equal(first.penned, 1);
     assert.equal(first.complete, false);
     assert.equal(white.state, 'penned');
     assert.match(game.journey.feedback, /black sign/);
-    assert.ok(game.journey.guidePoint.x > black.pos.x, 'black sheep goes left');
+    assert.ok(game.journey.guidePoint.x < black.pos.x, 'the paw points back towards the second lane');
 });
 
 test('The Breakfast Bell needs a watch and a second dog near either gate after sorting', () => {
