@@ -49,7 +49,7 @@ Fields 21–23 put familiar skills together for the first time. In **The Quiet F
 
 In **Night Watch** (fields 24–26), a rustle wakes the dogs after they reach home. A **coyote** needs **one dog** nearby to hold it back, a **wolf** needs **two**, and a **bear** needs **three**. Take a moment to choose your guards. As soon as the first dog moves, the predator races towards the nearest loose sheep. Select the guards, tap the predator and leave those dogs on watch while another herds. Keep a clear line of sight between the dogs and the predator. If a guard leaves, the predator can move again. The field is complete when every sheep is penned and all predators are held.
 
-In **Two flocks** (fields 27–29), look at the sheep on each gate sign. Bring the white sheep to the white sign and the black sheep to the black sign. They still like to travel together. Slip a dog between them to split the flock, then circle behind one group at a time. A sheep stops at the wrong gate and you can guide it back out.
+In **Two flocks** (fields 27–29), one fence splits the pen in half. Look for the white and black sheep signs, then follow the matching arrows through the two openings. The sheep still like to travel together. Slip a dog between them to split the flock, then circle behind one group at a time. A sheep stops at the wrong gate and you can turn it back towards its own half.
 
 The gold paw steps back during practice and from field 21 onwards. To see it again, choose **Pause → Show gold paw** on web and Mac or **Hint** on Vision Pro.
 
@@ -68,14 +68,15 @@ Sheep react to every dog nearby. They keep a little space between themselves and
 Open **Chapters → Level designer** or visit [the designer](https://hurdle.tildarc.com/designer/). Start on **Clover Bend** and choose **Playtest**. Send Ace to the middle of the open gate to see how the flock moves. Choose **Edit** to return to the same starting positions.
 
 - Choose **Levels** to start a field, duplicate a draft, or edit a copy of any of the 29 story chapters under **Templates**. Edits and playtest scores leave the story and your chapter records untouched.
-- Pick an item and click or tap the field to place it. Drag to move it. Select a pen, patch of water or obstacle and drag a corner to resize it. Use the inspector to type exact dimensions. On a phone, tap the sliders to open the inspector. The pen opens towards the middle of the field.
+- Pick an item and click or tap the field to place it. Drag to move it. Select a pen, patch of water or obstacle and drag a corner to resize it. Use the inspector to type exact dimensions. On a phone, tap the sliders to open the inspector. A new pen opens towards the middle of the field. Select the pen to change the gate side.
 - Rocks, hedges and water join automatically when they touch another piece of the same type. Move, resize or delete the whole feature in one step. Use the eraser to trim one section or split a wall or pond.
 - With the pasture focused, use the arrow keys to aim or move a selected item. Press `[` to shrink selected terrain or a pen and `]` to grow it. Press **Enter** to place, select or send a dog, and **Delete** to remove a selection. Use **Ctrl/⌘ Z** to undo and **Ctrl/⌘ Shift Z** to redo.
-- Place up to twelve sheep in a herding field. Start with white sheep and a pen. To make a sorting puzzle, add a black sheep and a black pen. Give each group its own space outside the pens. Leave a dog free to drive if you add guards. For a reunion, give each lost dog a rescuer. A trail suggests a route for the lead dog. Chase points send a single lost dog on to the next meeting spot.
+- Place up to twelve sheep in a herding field. Start with white sheep and a pen. Adding the first black sheep splits the pen in two. Select the pen to move or resize both halves together. Leave a dog free to drive if you add guards. For a reunion, give each lost dog a rescuer. A trail suggests a route for the lead dog. Chase points send a single lost dog on to the next meeting spot.
+- Choose a horizontal divider for white above black, or a vertical divider for white on the left and black on the right. Pick an outside edge for each gate. Both can open on the same side. Leave room outside each opening for a dog to work.
 - Add a coyote, wolf or bear to a herding field. The paw count shows how many dogs to keep nearby. Select a predator to change its species or starting position in the inspector.
 - Choose the weather, flock temperament, first sheep’s voice and gold targets. The designer checks starting positions and missing pieces. Play the field to check that the routes work and the targets feel fair.
 
-Drafts save in this browser. **Export** downloads a JSON file to keep or share. Choose **Levels → Import** to open it in another browser. Importing a level creates a draft. It does not publish it.
+Drafts save in this browser. **Export** downloads a JSON file to keep or share. Choose **Levels → Import** to open it in another browser. Importing a level creates a draft. It does not publish it. When you open an older field with two pens, the designer uses the white pen’s size and position for the divided pen. Check the new approaches before playing.
 
 ## Mac
 
