@@ -94,6 +94,56 @@ test('a drag keeps its team and clock through recentring and never counts clicks
     assert.equal(shep.waiting, true);
 });
 
+test('the pack stick hands off a held turn without braking the dogs that stay', () => {
+    const game = createSession(25);
+    const [ace, shep, duke, fido] = game.dogs;
+    shep.selected = true;
+    game.steer(.4, .3);
+    assert.equal(game.takeVoice(), 'ace-ack');
+    wait(game, .5);
+    const parked = ace.pos, speed = shep.vel, stride = shep.animTime;
+    assert.ok(speed.mag() > 0 && stride > 0);
+    ace.selected = false;
+    duke.selected = fido.selected = true;
+    assert.ok(game.steer(.4, .3, true));
+    assert.deepEqual(shep.vel, speed);
+    assert.equal(shep.animTime, stride);
+    assert.ok(ace.waiting);
+    assert.equal(game.takeVoice(), null);
+    const result = wait(game, .1);
+    assert.deepEqual(ace.pos, parked);
+    for (const dog of [shep, duke, fido]) {
+        assert.ok(dog.vel.x > 0 && Math.abs(dog.vel.y / dog.vel.x - .75) < .001);
+    }
+    assert.equal(result.dogsUsed, 4);
+    assert.equal(result.clicks, 0);
+    assert.equal(result.elapsedTicks, 36);
+    game.stopSteering();
+    assert.ok(game.dogs.every(d => d.waiting && !d.vel.mag()));
+});
+
+test('selecting at rest never commands new dogs, and a lost friend cannot take over', () => {
+    const game = createSession(8);
+    const [ace, shep, duke] = game.dogs;
+    assert.equal(game.steer(0, 0, true), false);
+    assert.equal(game.step(0).silver, undefined);
+    game.steer(1, 0);
+    wait(game, .25);
+    game.steer(0, 0);
+    ace.selected = false;
+    shep.selected = true;
+    assert.equal(game.steer(0, 0, true), false);
+    assert.equal(game.step(0).dogsUsed, 1);
+    assert.ok(game.steer(1, 0));
+    wait(game, .25);
+    assert.ok(ace.waiting && !shep.waiting);
+    shep.selected = false;
+    duke.selected = true;
+    assert.equal(game.steer(1, 0, true), false);
+    assert.ok(shep.waiting && duke.waiting);
+    assert.equal(game.step(0).dogsUsed, 2);
+});
+
 test('a drag takes over a tap, and the next tap resumes destination movement', () => {
     const game = createSession(0);
     const [ace] = game.dogs;

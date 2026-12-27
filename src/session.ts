@@ -66,19 +66,24 @@ export function createLessonSession({
     let steering: Dog[] = [];
     let warnedAtBank = false;
 
-    function steer(x: number, y: number): boolean {
+    function steer(x: number, y: number, retarget = false): boolean {
         const length = Math.hypot(x, y);
         if (complete || !Number.isFinite(length)) return false;
-        if (!steering.length) {
-            if (!length) return false;
-            steering = dogs.filter(dog => dog.selected && !journey.lostDogs.includes(dog));
+        if (!steering.length || retarget) {
+            // Switching dogs during a drag plants only the dogs left behind.
+            // At rest, wait for actual movement before commanding the new pack.
+            const starting = !steering.length;
+            const next = length ? dogs.filter(dog => dog.selected && !journey.lostDogs.includes(dog)) : [];
+            for (const dog of steering) if (!next.includes(dog)) dog.steer();
+            steering = next;
             if (!steering.length) return false;
-            // Only an accepted stick movement switches the whole run to silver.
-            silver = true;
-            clicks = 0;
+            if (starting) {
+                silver = true;
+                clicks = 0;
+                warnedAtBank = false;
+                voices.order(steering[0], !!steering[0].destination, elapsedTicks);
+            }
             for (const dog of steering) commanded.add(dog);
-            warnedAtBank = false;
-            voices.order(steering[0], !!steering[0].destination, elapsedTicks);
         }
         const direction = new Vector(x, y).div(Math.max(1, length));
         for (const dog of steering) journey.steer(dog, direction);

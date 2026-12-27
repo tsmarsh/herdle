@@ -1306,22 +1306,27 @@ var Herdle = (() => {
     const commanded = /* @__PURE__ */ new Set();
     let steering2 = [];
     let warnedAtBank = false;
-    function steer(x, y) {
+    function steer(x, y, retarget = false) {
       const length = Math.hypot(x, y);
       if (complete || !Number.isFinite(length))
         return false;
-      if (!steering2.length) {
-        if (!length)
-          return false;
-        steering2 = dogs.filter((dog) => dog.selected && !journey.lostDogs.includes(dog));
+      if (!steering2.length || retarget) {
+        const starting = !steering2.length;
+        const next = length ? dogs.filter((dog) => dog.selected && !journey.lostDogs.includes(dog)) : [];
+        for (const dog of steering2)
+          if (!next.includes(dog))
+            dog.steer();
+        steering2 = next;
         if (!steering2.length)
           return false;
-        silver = true;
-        clicks = 0;
+        if (starting) {
+          silver = true;
+          clicks = 0;
+          warnedAtBank = false;
+          voices.order(steering2[0], !!steering2[0].destination, elapsedTicks);
+        }
         for (const dog of steering2)
           commanded.add(dog);
-        warnedAtBank = false;
-        voices.order(steering2[0], !!steering2[0].destination, elapsedTicks);
       }
       const direction = new Vector(x, y).div(Math.max(1, length));
       for (const dog of steering2)
