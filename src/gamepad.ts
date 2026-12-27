@@ -39,8 +39,8 @@ export class GamepadSticks {
             return { x: 0, y: 0 };
         }
         const result: Input = { x, y };
-        if (all || this.allHeld || centered || count < 2) {
-            if (all && !this.allHeld && count > 1) result.selection = packAt(count, 0, 0);
+        if (all || this.allHeld || centered || count < 1) {
+            if (all && !this.allHeld && count > 0) result.selection = packAt(count, 0, 0);
             // Clicking a tilted stick must keep everyone selected as it returns.
             this.allHeld = all || (this.allHeld && !centered);
             this.latched = this.candidate = undefined;
@@ -49,7 +49,8 @@ export class GamepadSticks {
 
         const group = packAt(count, rx, ry);
         // A vertical flick on the two-dog horizontal track passes through All.
-        if (group.length === count || same(this.latched, group)) {
+        // A solo dog can still be deselected with a tap. Any direction recalls it.
+        if ((count > 1 && group.length === count) || same(this.latched, group)) {
             this.candidate = undefined;
             return result;
         }

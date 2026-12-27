@@ -1465,15 +1465,15 @@ var Herdle = (() => {
         return { x: 0, y: 0 };
       }
       const result = { x, y };
-      if (all || this.allHeld || centered || count < 2) {
-        if (all && !this.allHeld && count > 1)
+      if (all || this.allHeld || centered || count < 1) {
+        if (all && !this.allHeld && count > 0)
           result.selection = packAt(count, 0, 0);
         this.allHeld = all || this.allHeld && !centered;
         this.latched = this.candidate = void 0;
         return result;
       }
       const group = packAt(count, rx, ry);
-      if (group.length === count || same(this.latched, group)) {
+      if (count > 1 && group.length === count || same(this.latched, group)) {
         this.candidate = void 0;
         return result;
       }

@@ -278,3 +278,19 @@ test('All excludes lost dogs, and only driving with a stick switches a rescue to
     assert.equal(state.scorecard.dogsUsed, 1);
     assert.equal(state.scorecard.clicks, 0);
 });
+
+test('All or a right-stick flick recalls a solo dog deselected by pinch, with no score cost', () => {
+    const { api, frame } = openGame();
+    api.load(0);
+    for (const [tilt, all] of [[0, true], [1, false]]) {
+        api.toggle('ace');
+        api.gamepad(0, 0, 0, 0, false, .05);
+        assert.deepEqual(frame().dogs.map(d => d.selected), [false, false]);
+        api.gamepad(0, 0, tilt, 0, all, .05);
+        const ready = frame(.05);
+        assert.deepEqual(ready.dogs.map(d => d.selected), [true, false]);
+        assert.equal(ready.elapsedTicks, 0);
+        assert.equal(ready.dogsUsed, 0);
+        assert.equal(ready.silver, undefined);
+    }
+});
