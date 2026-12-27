@@ -4,6 +4,8 @@ import { stepFlock } from './flock.js';
 import { passages } from './passages.js';
 import Vector from './vector.js';
 
+const bankWarning = 'Deep water! Take the dry path below the bank.';
+
 export type Weather = 'storm' | 'rain' | 'clearing' | 'clear';
 export interface Water { x: number; y: number; width: number; height: number }
 
@@ -186,6 +188,7 @@ export class Journey {
     readonly lostDogs: Dog[];
     readonly predators: Predator[];
     private notice = '';
+    private slidingAtBank?: Dog;
     private trailIndex = 0;
     private chase = 0;
     private started = false;
@@ -208,10 +211,11 @@ export class Journey {
     }
 
     get guards(): (Dog | undefined)[] {
-        return this.gaps.map(gap => this.dogs.find(d => !d.destination && d.pos.dist(gap) < 74));
+        return this.gaps.map(gap => this.dogs.find(d => d.waiting && d.pos.dist(gap) < 74));
     }
 
     get feedback(): string {
+        if (this.slidingAtBank) return bankWarning;
         if (this.notice) return this.notice;
         const loose = this.predators.find(p => !p.held);
         if (loose) {
@@ -267,11 +271,17 @@ export class Journey {
     rescuer(friend: Dog): Dog | undefined {
         if (friend.destination) return;
         return this.dogs.find(d => !this.lostDogs.includes(d) &&
-            (this.lostDogs.length === 1 || !d.destination) && d.pos.dist(friend.pos) < 90);
+            (this.lostDogs.length === 1 || d.waiting) && d.pos.dist(friend.pos) < 90);
     }
 
     get arrived(): number {
         return this.lostDogs.filter(friend => this.rescuer(friend)).length;
+    }
+
+    steer(dog: Dog, direction: Vector) {
+        this.notice = '';
+        this.started = true;
+        dog.steer(direction);
     }
 
     order(dog: Dog, point: Vector) {
@@ -293,17 +303,33 @@ export class Journey {
     }
 
     // At a fixed 60 Hz even the fastest dog travels less than its radius per tick.
-    // Roll back the last stride rather than letting a blocked order slide along the bank.
-    checkBank(dog: Dog, previous: Vector) {
+    checkBank(dog: Dog, previous: Vector, steering = false) {
         const r = dog.radius;
-        if (!this.lesson.water?.some(({x,y,width,height}) =>
-            dog.pos.x > x-r && dog.pos.x < x+width+r && dog.pos.y > y-r && dog.pos.y < y+height+r)) return false;
-        // Turn back so a fresh order can take the dog off the bank immediately.
+        const wet = (p: Vector) => this.field.water.some(({x,y,width,height}) =>
+            p.x > x-r && p.x < x+width+r && p.y > y-r && p.y < y+height+r);
+        if (!wet(dog.pos)) {
+            if (this.slidingAtBank === dog) this.slidingAtBank = undefined;
+            return false;
+        }
+        if (steering) {
+            this.slidingAtBank = dog;
+            // Slide along the dry edge, checking the entire shoreline so
+            // an adjoining pool or rock still blocks a turn at a corner.
+            const dry = (p: Vector) => !wet(p) &&
+                this.field.obstacles.every(o => p.dist(o.pos) >= r + o.radius);
+            const alongX = at(dog.pos.x, previous.y);
+            const alongY = at(previous.x, dog.pos.y);
+            dog.pos = dry(alongX) ? alongX : dry(alongY) ? alongY : previous;
+            if (dog.pos.x === previous.x) dog.vel.x = 0;
+            if (dog.pos.y === previous.y) dog.vel.y = 0;
+            return true;
+        }
+        this.notice = bankWarning;
+        // Cancel a blocked tap and face the way back for the next order.
         dog.heading = Math.atan2(previous.y - dog.pos.y, previous.x - dog.pos.x);
         dog.pos = previous;
         dog.destination = null;
         dog.vel = new Vector();
-        this.notice = 'Deep water! Take the dry path below the bank.';
         return true;
     }
 

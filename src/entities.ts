@@ -45,6 +45,7 @@ export class Pen {
 
 export class Dog extends Entity {
     public destination: Vector | null = null;
+    private stick?: Vector;
     public selected: boolean = false;
     public personality: DogPersonality;
     public heading: number = 0;
@@ -56,6 +57,21 @@ export class Dog extends Entity {
         this.maxSpeed = 200 * personality.speed;
     }
 
+    get waiting() {
+        return !this.destination && !this.stick?.mag();
+    }
+
+    steer(direction?: Vector) {
+        this.destination = null;
+        // Releasing or centring the stick plants the dog's feet, even on
+        // a narrow crossing. A tap cancelled by another tap still coasts.
+        if (!this.stick || !direction?.mag()) {
+            this.vel = new Vector();
+            this.animTime = 0;
+        }
+        this.stick = direction;
+    }
+
     setDestination(x: number, y: number): void {
         if (this.destination) {
             this.destination = null;
@@ -65,7 +81,14 @@ export class Dog extends Entity {
     }
 
     updateDog(dt: number, obstacles: Obstacle[], canvasWidth: number, canvasHeight: number): void {
-        if (this.destination) {
+        const previous = this.pos;
+        if (this.stick) {
+            // Ease into a turn over a few 60 Hz ticks. Unlike a destination
+            // order, reversing the stick never sends the dog in a wide arc.
+            const desired = this.stick.mul(this.maxSpeed);
+            this.vel = this.vel.add(desired.sub(this.vel).mul(.6));
+            this.pos = this.pos.add(this.vel.mul(dt));
+        } else if (this.destination) {
             const toTarget = this.destination.sub(this.pos);
             const dist = toTarget.mag();
 
@@ -103,14 +126,6 @@ export class Dog extends Entity {
             this.pos = this.pos.add(this.vel.mul(dt));
         }
 
-        // Update angle and animation from velocity
-        if (this.vel.mag() > 5) {
-            this.angle = Math.atan2(this.vel.y, this.vel.x);
-            this.animTime += dt * (this.vel.mag() / 20);
-        } else {
-            this.animTime = 0;
-        }
-
         // Slide around obstacles
         for (const obs of obstacles) {
             const dist = this.pos.dist(obs.pos);
@@ -124,6 +139,16 @@ export class Dog extends Entity {
         // Canvas bounds
         this.pos.x = Math.max(this.radius, Math.min(canvasWidth - this.radius, this.pos.x));
         this.pos.y = Math.max(this.radius, Math.min(canvasHeight - this.radius, this.pos.y));
+
+        // A dog pressing against a wall must not drive the flock at a run.
+        if (this.stick) this.vel = this.pos.sub(previous).div(dt);
+        if (this.vel.mag() > 5) {
+            this.angle = Math.atan2(this.vel.y, this.vel.x);
+            if (this.stick) this.heading = this.angle;
+            this.animTime += dt * (this.vel.mag() / 20);
+        } else {
+            this.animTime = 0;
+        }
     }
 }
 

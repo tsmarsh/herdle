@@ -127,6 +127,7 @@ var Herdle = (() => {
       __publicField(this, "name");
       __publicField(this, "key");
       __publicField(this, "destination", null);
+      __publicField(this, "stick");
       __publicField(this, "selected", false);
       __publicField(this, "personality");
       __publicField(this, "heading", 0);
@@ -137,6 +138,17 @@ var Herdle = (() => {
       this.personality = personality;
       this.maxSpeed = 200 * personality.speed;
     }
+    get waiting() {
+      return !this.destination && !this.stick?.mag();
+    }
+    steer(direction) {
+      this.destination = null;
+      if (!this.stick || !direction?.mag()) {
+        this.vel = new Vector();
+        this.animTime = 0;
+      }
+      this.stick = direction;
+    }
     setDestination(x, y) {
       if (this.destination) {
         this.destination = null;
@@ -145,7 +157,12 @@ var Herdle = (() => {
       }
     }
     updateDog(dt, obstacles, canvasWidth, canvasHeight) {
-      if (this.destination) {
+      const previous = this.pos;
+      if (this.stick) {
+        const desired = this.stick.mul(this.maxSpeed);
+        this.vel = this.vel.add(desired.sub(this.vel).mul(0.6));
+        this.pos = this.pos.add(this.vel.mul(dt));
+      } else if (this.destination) {
         const toTarget = this.destination.sub(this.pos);
         const dist = toTarget.mag();
         if (dist < 8) {
@@ -174,12 +191,6 @@ var Herdle = (() => {
         this.vel = this.vel.mul(0.85);
         this.pos = this.pos.add(this.vel.mul(dt));
       }
-      if (this.vel.mag() > 5) {
-        this.angle = Math.atan2(this.vel.y, this.vel.x);
-        this.animTime += dt * (this.vel.mag() / 20);
-      } else {
-        this.animTime = 0;
-      }
       for (const obs of obstacles) {
         const dist = this.pos.dist(obs.pos);
         const combinedRadius = this.radius + obs.radius;
@@ -190,6 +201,16 @@ var Herdle = (() => {
       }
       this.pos.x = Math.max(this.radius, Math.min(canvasWidth - this.radius, this.pos.x));
       this.pos.y = Math.max(this.radius, Math.min(canvasHeight - this.radius, this.pos.y));
+      if (this.stick)
+        this.vel = this.pos.sub(previous).div(dt);
+      if (this.vel.mag() > 5) {
+        this.angle = Math.atan2(this.vel.y, this.vel.x);
+        if (this.stick)
+          this.heading = this.angle;
+        this.animTime += dt * (this.vel.mag() / 20);
+      } else {
+        this.animTime = 0;
+      }
     }
   };
   var SheepState;
@@ -297,7 +318,7 @@ var Herdle = (() => {
       p.pos = next;
       p.moving = true;
     }
-    return dogs.filter((d) => d.destination || !guards.get(d)?.held);
+    return dogs.filter((d) => !d.waiting || !guards.get(d)?.held);
   }
   function startles(p, sheep, field) {
     return !p.held && p.pos.dist(sheep.pos) < 120 && clear(p.pos, sheep.pos, field);
@@ -643,6 +664,7 @@ var Herdle = (() => {
   ];
 
   // dist/story.js
+  var bankWarning = "Deep water! Take the dry path below the bank.";
   function at(x, y) {
     return new Vector(x, y);
   }
@@ -845,6 +867,7 @@ var Herdle = (() => {
       __publicField(this, "lostDogs");
       __publicField(this, "predators");
       __publicField(this, "notice", "");
+      __publicField(this, "slidingAtBank");
       __publicField(this, "trailIndex", 0);
       __publicField(this, "chase", 0);
       __publicField(this, "started", false);
@@ -868,9 +891,11 @@ var Herdle = (() => {
       return (this.changedWatch ? this.lesson.nextWatch : this.lesson.watches) ?? [];
     }
     get guards() {
-      return this.gaps.map((gap) => this.dogs.find((d) => !d.destination && d.pos.dist(gap) < 74));
+      return this.gaps.map((gap) => this.dogs.find((d) => d.waiting && d.pos.dist(gap) < 74));
     }
     get feedback() {
+      if (this.slidingAtBank)
+        return bankWarning;
       if (this.notice)
         return this.notice;
       const loose = this.predators.find((p) => !p.held);
@@ -924,10 +949,15 @@ var Herdle = (() => {
     rescuer(friend) {
       if (friend.destination)
         return;
-      return this.dogs.find((d) => !this.lostDogs.includes(d) && (this.lostDogs.length === 1 || !d.destination) && d.pos.dist(friend.pos) < 90);
+      return this.dogs.find((d) => !this.lostDogs.includes(d) && (this.lostDogs.length === 1 || d.waiting) && d.pos.dist(friend.pos) < 90);
     }
     get arrived() {
       return this.lostDogs.filter((friend) => this.rescuer(friend)).length;
+    }
+    steer(dog, direction) {
+      this.notice = "";
+      this.started = true;
+      dog.steer(direction);
     }
     order(dog, point) {
       this.notice = "";
@@ -948,16 +978,31 @@ var Herdle = (() => {
         this.started = true;
     }
     // At a fixed 60 Hz even the fastest dog travels less than its radius per tick.
-    // Roll back the last stride rather than letting a blocked order slide along the bank.
-    checkBank(dog, previous) {
+    checkBank(dog, previous, steering2 = false) {
       const r = dog.radius;
-      if (!this.lesson.water?.some(({ x, y, width: width3, height: height3 }) => dog.pos.x > x - r && dog.pos.x < x + width3 + r && dog.pos.y > y - r && dog.pos.y < y + height3 + r))
+      const wet = (p) => this.field.water.some(({ x, y, width: width3, height: height3 }) => p.x > x - r && p.x < x + width3 + r && p.y > y - r && p.y < y + height3 + r);
+      if (!wet(dog.pos)) {
+        if (this.slidingAtBank === dog)
+          this.slidingAtBank = void 0;
         return false;
+      }
+      if (steering2) {
+        this.slidingAtBank = dog;
+        const dry = (p) => !wet(p) && this.field.obstacles.every((o) => p.dist(o.pos) >= r + o.radius);
+        const alongX = at(dog.pos.x, previous.y);
+        const alongY = at(previous.x, dog.pos.y);
+        dog.pos = dry(alongX) ? alongX : dry(alongY) ? alongY : previous;
+        if (dog.pos.x === previous.x)
+          dog.vel.x = 0;
+        if (dog.pos.y === previous.y)
+          dog.vel.y = 0;
+        return true;
+      }
+      this.notice = bankWarning;
       dog.heading = Math.atan2(previous.y - dog.pos.y, previous.x - dog.pos.x);
       dog.pos = previous;
       dog.destination = null;
       dog.vel = new Vector();
-      this.notice = "Deep water! Take the dry path below the bank.";
       return true;
     }
     update(dt) {
@@ -1257,9 +1302,38 @@ var Herdle = (() => {
     let remainder = 0, complete = false;
     let clicks = 0, elapsedTicks = 0;
     const commanded = /* @__PURE__ */ new Set();
+    let steering2 = [];
+    let warnedAtBank = false;
+    function steer(x, y) {
+      const length = Math.hypot(x, y);
+      if (complete || !Number.isFinite(length))
+        return false;
+      if (!steering2.length) {
+        if (!length)
+          return false;
+        steering2 = dogs.filter((dog) => dog.selected && !journey.lostDogs.includes(dog));
+        if (!steering2.length)
+          return false;
+        for (const dog of steering2)
+          commanded.add(dog);
+        clicks++;
+        warnedAtBank = false;
+        voices.order(steering2[0], !!steering2[0].destination, elapsedTicks);
+      }
+      const direction = new Vector(x, y).div(Math.max(1, length));
+      for (const dog of steering2)
+        journey.steer(dog, direction);
+      return true;
+    }
+    function stopSteering() {
+      for (const dog of steering2)
+        dog.steer();
+      steering2.length = 0;
+    }
     function move3(x, y) {
       if (complete || !(x >= 0 && x <= width2 && y >= 0 && y <= height2))
         return [];
+      stopSteering();
       const point = new Vector(x, y);
       const sent = [];
       let ordered = false;
@@ -1291,10 +1365,18 @@ var Herdle = (() => {
         for (const dog of dogs) {
           const previous = dog.pos;
           dog.updateDog(tick, field.obstacles, width2, height2);
-          if (field.water.length && journey.checkBank(dog, previous))
-            voices.water(dog, elapsedTicks);
+          if (field.water.length) {
+            const manual = steering2.includes(dog);
+            if (journey.checkBank(dog, previous, manual) && !(manual && warnedAtBank)) {
+              voices.water(dog, elapsedTicks);
+              if (manual)
+                warnedAtBank = true;
+            }
+          }
         }
         complete = journey.update(tick);
+        if (complete)
+          stopSteering();
         if (clicks) {
           voices.update(journey, elapsedTicks);
           droppings.update();
@@ -1309,7 +1391,7 @@ var Herdle = (() => {
       const scorecard = complete ? scoreRun(par, { elapsedTicks, clicks, dogsUsed }) : null;
       return { penned, complete, clicks, elapsedTicks, dogsUsed, scorecard };
     }
-    return { field, chapter, journey, dogs, sheep, move: move3, step: step2, takeVoice: () => voices.take(), takeDroppings: droppings.take };
+    return { field, chapter, journey, dogs, sheep, move: move3, steer, stopSteering, step: step2, takeVoice: () => voices.take(), takeDroppings: droppings.take };
   }
 
   // dist/simulation.js

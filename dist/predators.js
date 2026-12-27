@@ -105,7 +105,7 @@ export function stepPredators(predators, dogs, sheep, field, dt) {
         p.moving = true;
     }
     // A dog settled on watch lets the flock pass without scattering it.
-    return dogs.filter(d => d.destination || !guards.get(d)?.held);
+    return dogs.filter(d => !d.waiting || !guards.get(d)?.held);
 }
 export function startles(p, sheep, field) {
     return !p.held && p.pos.dist(sheep.pos) < 120 && clear(p.pos, sheep.pos, field);

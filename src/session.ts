@@ -62,8 +62,36 @@ export function createLessonSession({
     let clicks = 0, elapsedTicks = 0;
     const commanded = new Set<Dog>();
 
+    let steering: Dog[] = [];
+    let warnedAtBank = false;
+
+    function steer(x: number, y: number): boolean {
+        const length = Math.hypot(x, y);
+        if (complete || !Number.isFinite(length)) return false;
+        if (!steering.length) {
+            if (!length) return false;
+            steering = dogs.filter(dog => dog.selected && !journey.lostDogs.includes(dog));
+            if (!steering.length) return false;
+            // The first movement captures the pack for the entire gesture.
+            // Recentring and changing direction don't cost another order.
+            for (const dog of steering) commanded.add(dog);
+            clicks++;
+            warnedAtBank = false;
+            voices.order(steering[0], !!steering[0].destination, elapsedTicks);
+        }
+        const direction = new Vector(x, y).div(Math.max(1, length));
+        for (const dog of steering) journey.steer(dog, direction);
+        return true;
+    }
+
+    function stopSteering(): void {
+        for (const dog of steering) dog.steer();
+        steering.length = 0;
+    }
+
     function move(x: number, y: number): Dog[] {
         if (complete || !(x >= 0 && x <= width && y >= 0 && y <= height)) return [];
+        stopSteering();
         const point = new Vector(x, y);
         const sent: Dog[] = [];
         let ordered = false;
@@ -93,9 +121,16 @@ export function createLessonSession({
             for (const dog of dogs) {
                 const previous = dog.pos;
                 dog.updateDog(tick, field.obstacles, width, height);
-                if (field.water.length && journey.checkBank(dog, previous)) voices.water(dog, elapsedTicks);
+                if (field.water.length) {
+                    const manual = steering.includes(dog);
+                    if (journey.checkBank(dog, previous, manual) && !(manual && warnedAtBank)) {
+                        voices.water(dog, elapsedTicks);
+                        if (manual) warnedAtBank = true;
+                    }
+                }
             }
             complete = journey.update(tick);
+            if (complete) stopSteering();
             if (clicks) {
                 voices.update(journey, elapsedTicks);
                 droppings.update();
@@ -110,5 +145,5 @@ export function createLessonSession({
         return { penned, complete, clicks, elapsedTicks, dogsUsed, scorecard };
     }
 
-    return { field, chapter, journey, dogs, sheep, move, step, takeVoice: () => voices.take(), takeDroppings: droppings.take };
+    return { field, chapter, journey, dogs, sheep, move, steer, stopSteering, step, takeVoice: () => voices.take(), takeDroppings: droppings.take };
 }

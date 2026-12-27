@@ -118,7 +118,7 @@ export function stepPredators(predators: Predator[], dogs: Dog[], sheep: Sheep[]
         p.moving = true;
     }
     // A dog settled on watch lets the flock pass without scattering it.
-    return dogs.filter(d => d.destination || !guards.get(d)?.held);
+    return dogs.filter(d => !d.waiting || !guards.get(d)?.held);
 }
 
 export function startles(p: Predator, sheep: Sheep, field: Field) {
