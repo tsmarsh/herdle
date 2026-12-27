@@ -145,7 +145,7 @@ private struct Story: View {
                             .font(.system(size: 27, weight: .semibold))
                     }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(card.sheep) out of 3 silver sheep, \(card.time.spoken), \(card.dogsUsed) dogs")
+                    .accessibilityLabel("\(card.sheep) out of 3 silver sheep, \(card.time.spoken), \(card.dogsUsed) \(card.dogsUsed == 1 ? "dog" : "dogs")")
                 } else {
                     VStack(alignment: .leading, spacing: 14) {
                         if game.gamepad {
