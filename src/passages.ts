@@ -153,7 +153,25 @@ export const passages = [
     {
         name: 'The Honey Tree', lesson: 'Night Watch',
         hint: 'Keep three dogs near the bear. Leave the fourth free to guide both lambs into the pen.',
+        title: 'Two little voices', action: 'Meet the lambs',
+        passage: 'The bear ambles off in search of honey. At first light, a black lamb and a white one peek through the same hole in the hedge. Their mums are calling from opposite pens.'
+    },
+    {
+        name: 'Chalk and Coal', lesson: 'Two flocks',
+        hint: 'Slip Ace between the lambs. Guide each one to the sign that matches its wool.',
+        title: 'A kiss through the rails', action: 'Follow the bleats',
+        passage: 'Each little nose finds its mum. Across the lane, two more friends are sticking together like burrs on a tail.'
+    },
+    {
+        name: 'Between Friends', lesson: 'Two flocks',
+        hint: 'Run between the pair. Circle back to guide one sheep at a time around the rock.',
+        title: 'A breakfast bell', action: 'Wake Shep',
+        passage: 'The old bell rings. Two flocks hurry to breakfast, jostling for a place beside the water. Ace needs a paw keeping them apart.'
+    },
+    {
+        name: 'The Breakfast Bell', lesson: 'Two flocks',
+        hint: 'Send Ace between the pair to the shield. Take Shep along each dry bank to sort the flocks.',
         title: 'Home at last', action: 'Play again',
-        passage: 'The bear ambles off in search of honey. Every sheep has grass and water. Ace, Shep, Duke and Fido curl up by the fire. When the rain starts again, nobody stirs.'
+        passage: 'Four woolly noses dip into the troughs. Ace, Shep, Duke and Fido curl up by the fire. When the rain starts again, nobody stirs.'
     }
 ];

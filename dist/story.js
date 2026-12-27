@@ -105,6 +105,23 @@ export const lessons = [
         team: 4, sheepVoice: 'lamb', predators: [{ kind: 'bear', x: 455, y: 110 }],
         obstacles: row(705, [285, 405], 65),
         flock: [at(450, 640), at(615, 600)], pen: pasture(640)
+    },
+    // Two flocks came down together. First cut between them in open
+    // grass, then drive along separate paths and finally leave a guard.
+    {
+        team: 1, dogStart: at(600, 515), sheepVoice: 'lamb',
+        flock: [at(670, 450)], blackFlock: [at(530, 450)],
+        pen: pasture(400), blackPen: pasture(400, true)
+    },
+    {
+        team: 1, dogStart: at(445, 450), obstacles: row(690, [450], 60),
+        flock: [at(525, 390)], blackFlock: [at(525, 510)],
+        pen: pasture(250), blackPen: pasture(650)
+    },
+    {
+        team: 2, watches: [at(445, 390)], water: [{ x: 545, y: 342, width: 225, height: 100 }],
+        flock: [at(315, 320), at(700, 218)], blackFlock: [at(315, 460), at(755, 533)],
+        pen: pasture(210), blackPen: pasture(595)
     }
 ];
 export const chapters = passages.map(p => p.name);
@@ -221,7 +238,8 @@ export class Journey {
         if (this.predators.length) {
             const kind = this.predators[0].kind;
             const held = this.predators.length > 1 ? 'Predators' : kind[0].toUpperCase() + kind.slice(1);
-            return held + ' held. Keep the guards close and guide the flock home.';
+            return held + (this.blackPen ? ' held. Guide each sheep to its matching sign.' :
+                ' held. Keep the guards close and guide the flock home.');
         }
         if (this.lesson.timid && this.sheep.some(s => s.state === SheepState.SPOOKED)) {
             return 'The lamb is startled. Keep Shep back and give Fido room to work.';
@@ -245,6 +263,13 @@ export class Journey {
             return;
         // Work on one fleece at a time. A mixed pair should never get the
         // old regrouping cue to bring the strays back together.
+        if (this.blackPen) {
+            for (const ewe of loose) {
+                const friend = loose.find(s => s.black !== ewe.black && ewe.pos.dist(s.pos) < 160);
+                if (friend)
+                    return ewe.pos.add(friend.pos).mul(.5);
+            }
+        }
         const first = loose[0];
         const stray = this.blackPen ? undefined : loose[1];
         const apart = this.regrouping;
@@ -390,7 +415,8 @@ export class Journey {
         }
         if (!this.dogs.some(d => !guards.includes(d) &&
             (d.pos.dist(gate(pen)) < 220 || (blackPen && d.pos.dist(gate(blackPen)) < 220)))) {
-            this.notice = 'Leave the guards on watch. Bring the free dog to the pen gate.';
+            this.notice = blackPen ? 'Leave a dog on watch. Bring the free dog to either gate.'
+                : 'Leave the guards on watch. Bring the free dog to the pen gate.';
             return false;
         }
         return true;

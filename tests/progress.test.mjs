@@ -20,6 +20,8 @@ test('an old selection outside the story resumes at the first unfinished lesson'
     legacy['herdle-chapters'] = Array.from({length: 23}, (_, i) => i);
     assert.equal(restore(legacy).current, 23);
     legacy['herdle-chapters'].push(23, 24, 25);
+    assert.equal(restore(legacy).current, 26);
+    legacy['herdle-chapters'].push(26, 27, 28);
     assert.equal(restore(legacy).current, 0);
 });
 

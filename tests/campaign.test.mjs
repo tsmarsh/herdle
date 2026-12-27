@@ -22,6 +22,7 @@ for (const [chapter, name] of chapters.entries()) {
                 assert.equal(game.step(0).complete, false, 'unexpected shortcut');
                 const [sent] = game.move(x, y);
                 assert.equal(sent.id, id);
+                let settled = 0;
                 for (let tick = 0; tick < 160; tick++) {
                     const score = game.step(.05);
                     if (!reacted && sheep[0]?.state === 'flocking') {
@@ -39,13 +40,19 @@ for (const [chapter, name] of chapters.entries()) {
                         }
                     }
                     if (score.complete) break;
+                    // Don't stand still for eight seconds between backup dogs
+                    // while a predator is still closing on the flock.
+                    if (journey.predators.length && !sent.destination && ++settled >= 10) break;
                 }
             }
         }
+        if (journey.predators.length) {
+            for (let i = 0; i < 160 && !game.step(0).complete; i++) game.step(.05);
+        }
         assert.equal(game.step(0).complete, true);
-        assert.ok(sheep.every(s => s.state === 'penned' && field.pen.contains(s)));
+        assert.ok(sheep.every(s => s.state === 'penned' && (s.black ? field.blackPen : field.pen).contains(s)));
         if (chapter >= 4 && chapter <= 7) assert.ok(reacted, 'Ace starts the sheep moving');
-        if (sheep.length === 2) assert.ok(gathered, 'the pair came together outside the pen');
+        if (sheep.length === 2 && !field.blackPen) assert.ok(gathered, 'the pair came together outside the pen');
         if (opening.length === 3) {
             assert.notDeepEqual(journey.gaps[1], opening[1]);
             assert.deepEqual(journey.guards.map(d => d?.id), ['ace', 'shep', 'duke']);

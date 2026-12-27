@@ -46,6 +46,9 @@ const targets: [number, number, number][] = [
     [20, 5, 2],  // A Rustle in the Grass
     [32, 8, 3],  // Moonlit Brook
     [45, 12, 4], // The Honey Tree
+    [22, 6, 1],  // Chalk and Coal
+    [42, 12, 1], // Between Friends
+    [60, 16, 2], // The Breakfast Bell
 ];
 
 export function chapterPar(chapter: number): Par {
