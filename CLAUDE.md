@@ -70,3 +70,5 @@ The simulator loads the 29 chapters of The Way Home directly by zero-based index
 ## tvOS
 
 Open `tvOS/Herdle.xcodeproj` and use the Herdle scheme with tvOS 26 or later. The project builds the shared Swift simulation, RealityKit pasture, animal animation, sounds and bundled JavaScript directly from their existing locations. Keep TV presentation and input in `tvOS/Herdle/`. Keep the Vision Pro build working when editing the shared scene. The simulator and unsigned device builds both run `tvOS/check-bundle.sh` against the compiled app.
+
+To check TV input and session state, boot an Apple TV simulator and run `tvOS/check-session.sh <simulator-UDID>` from the repository root. Use `xcrun simctl list devices booted` to find the identifier. The check uses a separate executable so it can exercise chapter loading, pause, selection and controller handoff without changing the installed game’s saves.
