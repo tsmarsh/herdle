@@ -79,11 +79,13 @@ h1 svg { width: 1.14em; height: 1.08em; stroke: none; transform: rotate(-7deg) }
     font-family: ui-rounded, system-ui, sans-serif; font-size: 18px;
 }
 .attempt > span { display: flex; align-items: center; gap: 6px }
-.attempt > span + span { padding-left: 12px; border-left: 1px solid #ccd3b9 }
+.attempt > [role="timer"] { padding-left: 12px; border-left: 1px solid #ccd3b9 }
 .attempt svg {
     width: 1.15em; height: 1.15em; color: var(--green);
     fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linejoin: round; stroke-linecap: round;
 }
+#silver-mode { color: #40566b; font: 600 .95em Fredoka, sans-serif }
+#silver-mode svg { color: inherit; stroke: none; width: 1.35em; height: 1.22em }
 #stopwatch { min-width: 5ch }
 #config-btn { padding: 0; width: 48px }
 footer { bottom: max(20px, env(safe-area-inset-bottom)); flex-direction: column; gap: 12px }
@@ -143,11 +145,13 @@ h3 { margin: 20px 0 8px; font-weight: 600 }
     font-variant-numeric: tabular-nums;
 }
 .lesson .done .level-number { background: var(--green); color: white }
-.best-score { flex: 1; display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center }
-.best-score small { grid-column: 1 / -1; color: var(--green); font-weight: 500; font-size: 14px }
+.best-score { flex: 1; display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; align-items: center }
+.best-score > strong { grid-column: 1 / -1; font-weight: inherit }
+.best-score small { color: var(--green); font-weight: 500; font-size: 14px; text-wrap: balance }
 .sheep-rating { display: inline-flex; gap: .16em; vertical-align: middle }
 .sheep-rating svg { width: 1.1em; height: 1em; color: #c9ccb7 }
 .sheep-rating .earned { color: #a7630d; filter: drop-shadow(0 1px 0 #a7630d33) }
+.sheep-rating.silver .earned { color: #40566b; filter: drop-shadow(0 1px 0 #40566b33) }
 .done-mark { margin-left: auto; color: var(--green) }
 .lesson-fields .level-card:only-child, .lesson-fields .level-card:nth-child(3) { grid-column: 1 / -1 }
 .dog-configs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
@@ -170,7 +174,7 @@ input { display: block; width: 100%; accent-color: var(--green); margin: 6px 0 }
     .score svg { width: 24px }
     .attempt { padding: 0 10px; gap: 9px; font-size: 16px }
     .attempt > span { gap: 4px }
-    .attempt > span + span { padding-left: 9px }
+    .attempt > [role="timer"] { padding-left: 9px }
     .tools, #hud { gap: 7px }
     .dog { padding: 5px 9px; gap: 6px; font-size: 17px }
     .dog svg { width: 27px; height: 27px }
@@ -269,7 +273,7 @@ body[data-weather="clearing"] .sky {
     #levels { padding-inline: 8px }
     .score { padding-inline: 7px }
     .attempt { padding-inline: 7px; gap: 6px; font-size: 15px }
-    .attempt > span + span { padding-left: 6px }
+    .attempt > [role="timer"] { padding-left: 6px }
 }
 @media (max-width: 539px) {
     header { grid-template-columns: repeat(4, auto); gap: 12px 0; justify-content: space-between }

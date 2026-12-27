@@ -19,13 +19,16 @@ function stopwatch(ticks, complete) {
         : Math.floor(ticks % 60 / 6);
     return clock(Math.floor(ticks / 60)) + '.' + fraction;
 }
-function rating(sheep) {
+function rating({ sheep, silver }) {
     const icons = document.createElement('span');
     icons.className = 'sheep-rating';
+    if (silver)
+        icons.classList.add('silver');
     icons.setAttribute('role', 'img');
-    icons.setAttribute('aria-label', sheep + ' out of 3 sheep');
+    icons.setAttribute('aria-label', sheep + ' out of 3 ' + (silver ? 'silver' : 'golden') + ' sheep');
+    const earned = silver ? '#silver-sheep' : '#golden-sheep';
     for (let i = 0; i < 3; i++) {
-        const symbol = i < sheep ? '#golden-sheep' : '#sheep-slot';
+        const symbol = i < sheep ? earned : '#sheep-slot';
         icons.insertAdjacentHTML('beforeend', '<svg aria-hidden="true"><use href="' + symbol + '"/></svg>');
         if (i < sheep)
             icons.lastElementChild.classList.add('earned');
@@ -33,7 +36,13 @@ function rating(sheep) {
     return icons;
 }
 function showScorecard(score) {
-    element('result-rating').replaceChildren(rating(score.sheep));
+    const silver = !!score.silver;
+    element('rating-heading').textContent = silver ? 'Silver sheep' : 'Rating';
+    element('rating-guide').textContent = silver
+        ? 'One silver sheep for finishing, one for the time target and one for the dog target.'
+        : 'One golden sheep for finishing, one for the time target and one for meeting both click and dog targets.';
+    element('clicks-heading').hidden = element('result-clicks').hidden = element('goal-clicks').hidden = silver;
+    element('result-rating').replaceChildren(rating(score));
     element('result-time').textContent = stopwatch(score.elapsedTicks, true);
     element('result-clicks').textContent = String(score.clicks);
     element('result-dogs').textContent = String(score.dogsUsed);
@@ -67,6 +76,7 @@ class Game {
     config = loadConfig();
     completedChapters;
     best;
+    silver;
     sound = new SoundEngine();
     audioEnabled = false;
     joystick;
@@ -125,9 +135,10 @@ class Game {
         });
         window.addEventListener('focus', () => this.updateAudio());
         window.addEventListener('blur', () => this.updateAudio());
-        const { current, finished, best } = restoreJourney(key => localStorage.getItem(key));
+        const { current, finished, best, silver } = restoreJourney(key => localStorage.getItem(key));
         this.completedChapters = finished;
         this.best = best;
+        this.silver = silver;
         this.loadChapter(current);
         document.fonts.ready.then(() => this.resize());
         requestAnimationFrame((t) => this.loop(t));
@@ -137,7 +148,7 @@ class Game {
     }
     saveJourney(current) {
         try {
-            localStorage.setItem(progressKey, encodeJourney(current, this.completedChapters, this.best));
+            localStorage.setItem(progressKey, encodeJourney(current, this.completedChapters, this.best, this.silver));
         }
         catch {
             element('save-warning').textContent = 'Progress could not be saved on this device.';
@@ -218,7 +229,7 @@ class Game {
         const story = !element('story-card').hidden && element('story-title').textContent;
         document.title = (document.querySelector('dialog[open] h2')?.textContent || story || this.chapterTitle) + ' · Herdle';
     }
-    updateScore({ penned, clicks, elapsedTicks, complete }) {
+    updateScore({ penned, clicks, elapsedTicks, complete, silver }) {
         const { journey, sheep } = this.session;
         let score = penned + ' / ' + sheep.length;
         let label = ' sheep penned';
@@ -231,6 +242,11 @@ class Game {
         if (element('score-label').textContent !== label) {
             element('score-label').textContent = label;
             element('score-icon').setAttribute('href', sheep.length ? '#sheep' : '#dog');
+        }
+        if (element('click-counter').hidden !== !!silver) {
+            element('click-counter').hidden = !!silver;
+            element('silver-mode').hidden = !silver;
+            element('score-mode').textContent = silver ? 'Silver sheep for finishing, time and dogs.' : '';
         }
         const time = stopwatch(elapsedTicks, complete);
         if (element('clicks').textContent !== String(clicks))
@@ -456,23 +472,32 @@ class Game {
             const done = this.completedChapters.has(i);
             let description = 'Chapter ' + (i + 1) + '. ' + name + (done ? '. Complete' : '');
             const best = this.best.get(i);
+            const silver = this.silver.get(i);
             if (done)
                 card.classList.add('done');
             card.append(label);
-            if (best) {
+            if (best || silver) {
                 const details = document.createElement('span');
                 details.className = 'best-score';
-                const stats = document.createElement('small');
-                stats.textContent = 'Best ' + stopwatch(best.elapsedTicks, true) +
-                    ' · ' + best.clicks + (best.clicks === 1 ? ' click' : ' clicks') +
-                    ' · ' + best.dogsUsed + (best.dogsUsed === 1 ? ' dog' : ' dogs');
-                details.append(name, rating(best.sheep), stats);
+                const title = document.createElement('strong');
+                title.textContent = name;
+                details.append(title);
+                for (const run of [best, silver]) {
+                    if (!run)
+                        continue;
+                    const icons = rating(run);
+                    const stats = document.createElement('small');
+                    stats.textContent = 'Best ' + stopwatch(run.elapsedTicks, true) +
+                        (run.silver ? '' : ' · ' + run.clicks + (run.clicks === 1 ? ' click' : ' clicks')) +
+                        ' · ' + run.dogsUsed + (run.dogsUsed === 1 ? ' dog' : ' dogs');
+                    details.append(icons, stats);
+                    description += '. ' + icons.getAttribute('aria-label') + '. ' + stats.textContent;
+                }
                 card.append(details);
-                description += '. ' + best.sheep + ' out of 3 sheep. ' + stats.textContent;
             }
             else
                 card.append(name);
-            if (done && !best) {
+            if (done && !best && !silver) {
                 const check = document.createElement('span');
                 check.className = 'done-mark';
                 check.textContent = '✓';
@@ -554,8 +579,9 @@ class Game {
         if (!score.scorecard)
             return this.updateHint();
         showScorecard(score.scorecard);
-        if (betterScore(score.scorecard, this.best.get(chapter)))
-            this.best.set(chapter, score.scorecard);
+        const records = score.scorecard.silver ? this.silver : this.best;
+        if (betterScore(score.scorecard, records.get(chapter)))
+            records.set(chapter, score.scorecard);
         this.completedChapters.add(chapter);
         this.saveJourney(this.nextChapter());
         this.showStory(passages[chapter]);

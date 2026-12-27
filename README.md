@@ -15,9 +15,14 @@ Serve the project directory over HTTP, for example with `npx serve .`, and open 
 - Use the chapter menu to revisit any field in **The Way Home**. The game saves completed chapters and where to resume on this device.
 - Press **P** to pause, resume with the button or restart the field. Open settings with **Escape** or the gear button to adjust dog personalities and sheep behavior.
 
-Your first dog order starts the stopwatch. Each order counts as one click, even when you send several dogs together. A continuous joystick drag counts once, even when you turn around or return to the center. Tapping to redirect or cancel a destination counts as another order. Selecting dogs and moving the camera are free. The clock pauses with the game and stops when you finish the field. Restarting or opening another field resets both counters.
+Your first dog order starts the stopwatch. The clock pauses with the game and stops when you finish the field. A dog counts once, the first time you give it an order. Selecting dogs and moving the camera are free.
 
-Each field awards up to **three golden sheep**. Earn one for finishing, one for meeting the time target and one for staying within both the click and dog targets. A dog counts once when you give it an order, however many times you send it. The chapter menu keeps your best run on this device. Ties go to the fastest run, then to fewer clicks and finally fewer dogs. Earlier completions keep their checkmark until you replay them for a score.
+Each field awards up to **three sheep**. Earn one for finishing, one for meeting the time target and one for meeting the handling target.
+
+- **Golden sheep** — Use taps, clicks or keyboard destinations. Stay within both the click and dog targets for the third sheep. Each order counts as one click, even when you send several dogs together. Redirecting or cancelling a destination also counts.
+- **Silver sheep** — Steer with the joystick. The click counter disappears and only the dog target applies to the third sheep. You can still tap to move. Restart or open another field to try for gold again.
+
+The chapter menu keeps your best golden and silver runs separately on this device. Ties go to the fastest run, then to fewer clicks for gold and finally fewer dogs. Earlier completions keep their checkmark until you replay them for a score.
 
 ## The Way Home
 

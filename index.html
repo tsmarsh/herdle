@@ -31,6 +31,16 @@
             <path fill="white" d="M6 10h2v2H6zm6 0h2v2h-2z"/>
             <path fill="#eca31b" d="M8 13h4v2H8z"/>
         </symbol>
+        <symbol id="silver-sheep" viewBox="0 0 20 18">
+            <use href="#sheep-slot"/>
+            <path fill="#8ca4b9" d="M6 1h8v2h2v3h2v3h-3v3H5V9H2V6h2V3h2z"/>
+            <path fill="#cfdfec" d="M6 1h8v2h2v4h-3v2H7V7H4V3h2z"/>
+            <path fill="#ffffff" d="M6 1h6v2H8v2H4V3h2zm7 4h2v2h-2z"/>
+            <path fill="#324454" d="M4 8h3v2h6V8h3v5h-2v2h-1v2H7v-2H6v-2H4z"/>
+            <path fill="#cfdfec" d="M1 10h3v2H1zm15 0h3v2h-3z"/>
+            <path fill="white" d="M6 10h2v2H6zm6 0h2v2h-2z"/>
+            <path fill="#8ca4b9" d="M8 13h4v2H8z"/>
+        </symbol>
         <symbol id="dog" viewBox="0 0 18 18">
             <path fill="currentColor" d="M1 0h4v2h2v2h4V2h2V0h4v12h-2v3h-2v2H5v-2H3v-3H1z"/>
             <path fill="#f89c83" d="M2 2h2v2h1v2H2zm14 0h-2v2h-1v2h3z"/>
@@ -67,17 +77,22 @@
                     <svg aria-hidden="true"><use id="score-icon" href="#sheep"/></svg>
                     <span id="score"></span><span id="score-label" class="sr-only"> sheep penned</span>
                 </div>
-                <div class="attempt" title="Each dog order counts as one click. The first starts the stopwatch.">
-                    <span>
+                <div class="attempt" title="The first dog order starts the stopwatch.">
+                    <span id="click-counter">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8l4.4 13 2.4-5.7 5.9-2.4zM5 5 3 3M7.8 4V1.5M4 8H1.5M11 5l2-2M5 11l-2 2"/></svg>
                         <span class="sr-only">Clicks</span>
                         <span id="clicks"></span>
+                    </span>
+                    <span id="silver-mode" hidden>
+                        <svg aria-hidden="true"><use href="#silver-sheep"/></svg>
+                        Silver
                     </span>
                     <span role="timer" aria-label="Elapsed time">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="8.25"/><path d="M10 2h4M12 2v3M18 7.5l2-2M12 9v4.5l3 1.5"/></svg>
                         <span id="stopwatch"></span>
                     </span>
                 </div>
+                <span id="score-mode" role="status" class="sr-only"></span>
                 <button id="pause" aria-label="Pause" aria-haspopup="dialog" title="Pause or restart (P)">
                     <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><rect x="2" width="5" height="18" rx="2"/><rect x="11" width="5" height="18" rx="2"/></svg>
                 </button>
@@ -95,8 +110,8 @@
                     <h2 id="story-title"></h2>
                     <p id="story-passage"></p>
                     <table id="story-result" hidden>
-                        <caption class="sr-only">One golden sheep for finishing, one for the time target and one for meeting both click and dog targets.</caption>
-                        <thead><tr><th scope="col">Rating</th><th scope="col">Time</th><th scope="col">Clicks</th><th scope="col">Dogs</th></tr></thead>
+                        <caption id="rating-guide" class="sr-only"></caption>
+                        <thead><tr><th scope="col" id="rating-heading">Rating</th><th scope="col">Time</th><th scope="col" id="clicks-heading">Clicks</th><th scope="col">Dogs</th></tr></thead>
                         <tbody>
                             <tr>
                                 <th scope="row" id="result-rating"></th>
@@ -118,7 +133,7 @@
         </footer>
         <dialog id="paused" aria-labelledby="pause-title">
             <h2 id="pause-title">Paused</h2>
-            <p id="stick-help" hidden>Drag the stick farther to run. Lift your thumb to stop. Each drag counts as one click.</p>
+            <p id="stick-help" hidden>Drag farther to run. Lift your thumb to stop. Steering with the stick switches this run to silver sheep, scored on time and dogs. Tap the field throughout for gold.</p>
             <button id="resume" autofocus>Resume</button>
             <button id="restart">Restart</button>
             <button id="show-hint" hidden>Show gold paw</button>
