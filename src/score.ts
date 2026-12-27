@@ -1,4 +1,5 @@
 interface Run {
+    silver?: boolean;
     elapsedTicks: number;
     clicks: number;
     dogsUsed: number;
@@ -57,18 +58,19 @@ export function scoreChapter(chapter: number, run: Run): Scorecard {
 }
 
 // Every finish earns a sheep. Speed and economical handling are independent.
-export function scoreRun(par: Par, { elapsedTicks, clicks, dogsUsed }: Run): Scorecard {
+export function scoreRun(par: Par, { elapsedTicks, clicks, dogsUsed, silver }: Run): Scorecard {
     const { seconds: parSeconds, clicks: parClicks, dogs: parDogs } = par;
     const quick = elapsedTicks <= parSeconds * 60;
-    const efficient = clicks <= parClicks && dogsUsed <= parDogs;
+    const efficient = dogsUsed <= parDogs && (silver || clicks <= parClicks);
     const sheep = 1 + Number(quick) + Number(efficient);
-    return { sheep, elapsedTicks, clicks, dogsUsed, parSeconds, parClicks, parDogs };
+    const card = { sheep, elapsedTicks, clicks, dogsUsed, parSeconds, parClicks, parDogs };
+    return silver ? { ...card, silver, clicks: 0 } : card;
 }
 
 export function betterScore(candidate: Scorecard, best?: Scorecard): boolean {
     if (!best) return true;
     if (candidate.sheep !== best.sheep) return candidate.sheep > best.sheep;
     if (candidate.elapsedTicks !== best.elapsedTicks) return candidate.elapsedTicks < best.elapsedTicks;
-    if (candidate.clicks !== best.clicks) return candidate.clicks < best.clicks;
+    if (!candidate.silver && candidate.clicks !== best.clicks) return candidate.clicks < best.clicks;
     return candidate.dogsUsed < best.dogsUsed;
 }

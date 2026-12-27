@@ -30,6 +30,7 @@ test('a resting stick, invalid input and a lost dog alone cannot start the clock
     assert.equal(game.steer(1, 0), false);
     const score = wait(game, 1);
     assert.equal(score.elapsedTicks, 0);
+    assert.equal(score.silver, undefined);
     assert.equal(score.clicks, 0);
     assert.equal(score.dogsUsed, 0);
     assert.equal(game.takeVoice(), null);
@@ -60,7 +61,7 @@ test('stick travel scales speed, reverses promptly and stops exactly on release'
     assert.equal(ace.destination, null);
 });
 
-test('a drag keeps its team and costs one order even after returning to centre', () => {
+test('a drag keeps its team and clock through recentring and never counts clicks', () => {
     const game = createSession(8);
     const [ace, shep, duke] = game.dogs;
     shep.selected = duke.selected = true;
@@ -81,12 +82,13 @@ test('a drag keeps its team and costs one order even after returning to centre',
     assert.deepEqual(duke.pos, lost);
     assert.equal(game.takeVoice(), null);
     const score = game.step(0);
-    assert.equal(score.clicks, 1);
+    assert.equal(score.silver, true);
+    assert.equal(score.clicks, 0);
     assert.equal(score.dogsUsed, 2);
     assert.equal(score.elapsedTicks, 120);
     game.stopSteering();
     game.steer(0, -1);
-    assert.equal(game.step(0).clicks, 2);
+    assert.equal(game.step(0).clicks, 0);
     assert.equal(game.step(0).dogsUsed, 2);
     assert.equal(ace.waiting, false);
     assert.equal(shep.waiting, true);
@@ -100,7 +102,11 @@ test('a drag takes over a tap, and the next tap resumes destination movement', (
     wait(game, .5);
     assert.equal(game.steer(0, 0), false);
     assert.ok(ace.destination);
+    assert.equal(game.step(0).silver, undefined);
+    assert.equal(game.step(0).clicks, 1);
     game.steer(0, 1);
+    assert.equal(game.step(0).silver, true);
+    assert.equal(game.step(0).clicks, 0);
     assert.equal(game.takeVoice(), 'ace-redirect');
     wait(game, .5);
     assert.equal(ace.destination, null);
@@ -108,7 +114,26 @@ test('a drag takes over a tap, and the next tap resumes destination movement', (
     game.move(920, 300);
     game.stopSteering(); // A late touch cancellation cannot revoke that tap.
     assert.ok(ace.destination);
-    assert.ok(wait(game, 7).complete);
+    const won = wait(game, 7);
+    assert.equal(won.scorecard.silver, true);
+    assert.equal(won.scorecard.clicks, 0);
+    assert.equal(won.scorecard.dogsUsed, 1);
+    assert.ok(won.scorecard.elapsedTicks > 60);
+
+    const replay = createSession(0);
+    replay.move(920, 300);
+    const gold = wait(replay, 7).scorecard;
+    assert.equal(gold.silver, undefined);
+    assert.equal(gold.clicks, 1);
+    assert.equal(gold.sheep, 3);
+});
+
+test('a startled lamb still bleats and leaves a pile when Shep is steered', () => {
+    const game = createSession(14, undefined, () => 0);
+    game.steer(1, 0);
+    wait(game, 1.5);
+    assert.equal(game.takeVoice(), 'lamb-alarm');
+    assert.equal(game.takeDroppings().length, 1);
 });
 
 test('the hedge blocks Ace, then one continuous drag around its end finds Shep', () => {
@@ -122,7 +147,8 @@ test('the hedge blocks Ace, then one continuous drag around its end finds Shep',
     approach(game, ace, shep.pos.x, shep.pos.y);
     const won = game.step(0);
     assert.equal(won.scorecard.sheep, 3);
-    assert.equal(won.clicks, 1);
+    assert.equal(won.scorecard.silver, true);
+    assert.equal(won.clicks, 0);
     assert.equal(game.steer(1, 0), false);
     assert.deepEqual(wait(game, 1), won);
     assert.equal(ace.vel.mag(), 0);
@@ -160,7 +186,8 @@ test('a designer playtest lets Ace hold the coyote while Shep guides the lamb ho
     const won = game.step(0);
     assert.equal(won.scorecard.sheep, 3);
     assert.equal(won.dogsUsed, 2);
-    assert.equal(won.clicks, 2);
+    assert.equal(won.scorecard.silver, true);
+    assert.equal(won.clicks, 0);
     assert.equal(shep.vel.mag(), 0);
 });
 

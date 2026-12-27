@@ -15,6 +15,25 @@ test('Soft Paws rewards the finish, time and handling separately, including exac
     assert.equal(run(841, 5, 2).sheep, 1, 'every rescue counts');
 });
 
+test('silver sheep reward time and dogs independently, regardless of orders', () => {
+    const run = (elapsedTicks, dogsUsed) => scoreChapter(14, {elapsedTicks, clicks:99, dogsUsed, silver:true});
+    const perfect = run(840, 1);
+    assert.equal(perfect.silver, true);
+    assert.equal(perfect.sheep, 3);
+    assert.equal(perfect.clicks, 0);
+    assert.equal(run(841, 1).sheep, 2);
+    assert.equal(run(840, 2).sheep, 2);
+    assert.equal(run(841, 2).sheep, 1);
+});
+
+test('equally quick silver finishes break ties with the smaller team', () => {
+    const solo = scoreChapter(10, {elapsedTicks:600, clicks:0, dogsUsed:1, silver:true});
+    const pair = {...solo, dogsUsed:2};
+    assert.ok(betterScore({...solo, clicks:4}, pair));
+    assert.ok(!betterScore(pair, {...solo, clicks:4}));
+    assert.ok(!betterScore({...solo, elapsedTicks:601}, pair));
+});
+
 test('a best is one whole run ranked by sheep, time, clicks and finally dogs', () => {
     const runs = [[600, 3, 1], [600, 3, 2], [600, 4, 1], [601, 2, 1], [500, 6, 2]]
         .map(([elapsedTicks, clicks, dogsUsed]) => scoreChapter(10, {elapsedTicks, clicks, dogsUsed}));

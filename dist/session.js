@@ -45,6 +45,7 @@ export function createLessonSession({ chapter = -1, lesson, starts, field, par, 
     const droppings = trackDroppings(sheep, field, roll);
     let remainder = 0, complete = false;
     let clicks = 0, elapsedTicks = 0;
+    let silver;
     const commanded = new Set();
     let steering = [];
     let warnedAtBank = false;
@@ -58,11 +59,11 @@ export function createLessonSession({ chapter = -1, lesson, starts, field, par, 
             steering = dogs.filter(dog => dog.selected && !journey.lostDogs.includes(dog));
             if (!steering.length)
                 return false;
-            // The first movement captures the pack for the entire gesture.
-            // Recentring and changing direction don't cost another order.
+            // Only an accepted stick movement switches the whole run to silver.
+            silver = true;
+            clicks = 0;
             for (const dog of steering)
                 commanded.add(dog);
-            clicks++;
             warnedAtBank = false;
             voices.order(steering[0], !!steering[0].destination, elapsedTicks);
         }
@@ -97,7 +98,7 @@ export function createLessonSession({ chapter = -1, lesson, starts, field, par, 
             }
         }
         // One field command can direct the whole pack or cancel a previous order.
-        if (ordered)
+        if (ordered && !silver)
             clicks++;
         return sent;
     }
@@ -108,7 +109,7 @@ export function createLessonSession({ chapter = -1, lesson, starts, field, par, 
         remainder += Math.min(seconds, .05);
         while (!complete && remainder >= tick) {
             remainder -= tick;
-            if (clicks > 0)
+            if (commanded.size)
                 elapsedTicks++;
             for (const dog of dogs) {
                 const previous = dog.pos;
@@ -125,7 +126,7 @@ export function createLessonSession({ chapter = -1, lesson, starts, field, par, 
             complete = journey.update(tick);
             if (complete)
                 stopSteering();
-            if (clicks) {
+            if (commanded.size) {
                 voices.update(journey, elapsedTicks);
                 droppings.update();
             }
@@ -136,8 +137,8 @@ export function createLessonSession({ chapter = -1, lesson, starts, field, par, 
                 penned++;
         }
         const dogsUsed = commanded.size;
-        const scorecard = complete ? scoreRun(par, { elapsedTicks, clicks, dogsUsed }) : null;
-        return { penned, complete, clicks, elapsedTicks, dogsUsed, scorecard };
+        const scorecard = complete ? scoreRun(par, { elapsedTicks, clicks, dogsUsed, silver }) : null;
+        return { penned, complete, clicks, elapsedTicks, dogsUsed, scorecard, silver };
     }
     return { field, chapter, journey, dogs, sheep, move, steer, stopSteering, step, takeVoice: () => voices.take(), takeDroppings: droppings.take };
 }

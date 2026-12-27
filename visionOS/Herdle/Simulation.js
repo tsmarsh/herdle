@@ -1176,12 +1176,13 @@ var Herdle = (() => {
     const [seconds, clicks, dogs] = targets[chapter];
     return { seconds, clicks, dogs };
   }
-  function scoreRun(par, { elapsedTicks, clicks, dogsUsed }) {
+  function scoreRun(par, { elapsedTicks, clicks, dogsUsed, silver }) {
     const { seconds: parSeconds, clicks: parClicks, dogs: parDogs } = par;
     const quick = elapsedTicks <= parSeconds * 60;
-    const efficient = clicks <= parClicks && dogsUsed <= parDogs;
+    const efficient = dogsUsed <= parDogs && (silver || clicks <= parClicks);
     const sheep = 1 + Number(quick) + Number(efficient);
-    return { sheep, elapsedTicks, clicks, dogsUsed, parSeconds, parClicks, parDogs };
+    const card = { sheep, elapsedTicks, clicks, dogsUsed, parSeconds, parClicks, parDogs };
+    return silver ? { ...card, silver, clicks: 0 } : card;
   }
 
   // dist/voices.js
@@ -1301,6 +1302,7 @@ var Herdle = (() => {
     const droppings = trackDroppings(sheep, field, roll);
     let remainder = 0, complete = false;
     let clicks = 0, elapsedTicks = 0;
+    let silver;
     const commanded = /* @__PURE__ */ new Set();
     let steering2 = [];
     let warnedAtBank = false;
@@ -1314,9 +1316,10 @@ var Herdle = (() => {
         steering2 = dogs.filter((dog) => dog.selected && !journey.lostDogs.includes(dog));
         if (!steering2.length)
           return false;
+        silver = true;
+        clicks = 0;
         for (const dog of steering2)
           commanded.add(dog);
-        clicks++;
         warnedAtBank = false;
         voices.order(steering2[0], !!steering2[0].destination, elapsedTicks);
       }
@@ -1350,7 +1353,7 @@ var Herdle = (() => {
           sent.push(dog);
         }
       }
-      if (ordered)
+      if (ordered && !silver)
         clicks++;
       return sent;
     }
@@ -1360,7 +1363,7 @@ var Herdle = (() => {
       remainder += Math.min(seconds, 0.05);
       while (!complete && remainder >= tick) {
         remainder -= tick;
-        if (clicks > 0)
+        if (commanded.size)
           elapsedTicks++;
         for (const dog of dogs) {
           const previous = dog.pos;
@@ -1377,7 +1380,7 @@ var Herdle = (() => {
         complete = journey.update(tick);
         if (complete)
           stopSteering();
-        if (clicks) {
+        if (commanded.size) {
           voices.update(journey, elapsedTicks);
           droppings.update();
         }
@@ -1388,8 +1391,8 @@ var Herdle = (() => {
           penned++;
       }
       const dogsUsed = commanded.size;
-      const scorecard = complete ? scoreRun(par, { elapsedTicks, clicks, dogsUsed }) : null;
-      return { penned, complete, clicks, elapsedTicks, dogsUsed, scorecard };
+      const scorecard = complete ? scoreRun(par, { elapsedTicks, clicks, dogsUsed, silver }) : null;
+      return { penned, complete, clicks, elapsedTicks, dogsUsed, scorecard, silver };
     }
     return { field, chapter, journey, dogs, sheep, move: move3, steer, stopSteering, step: step2, takeVoice: () => voices.take(), takeDroppings: droppings.take };
   }
