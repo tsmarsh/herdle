@@ -5,6 +5,8 @@ import Vector from './vector.js';
 export const predatorKinds = ['coyote', 'wolf', 'bear'] as const;
 export type PredatorKind = typeof predatorKinds[number];
 export const guardRadius = 160;
+export const startleRadius = 205;
+const sprint = { coyote: 165, wolf: 255, bear: 220 };
 export function isPredator(kind: string): kind is PredatorKind {
     return predatorKinds.some(name => name === kind);
 }
@@ -16,6 +18,7 @@ export interface PredatorStart { kind: PredatorKind; x: number; y: number }
 export interface Predator {
     kind: PredatorKind;
     pos: Vector;
+    intercept: Vector;
     angle: number;
     moving: boolean;
     guardedBy: number;
@@ -23,10 +26,11 @@ export interface Predator {
 }
 
 export function spawnPredator({kind, x, y}: PredatorStart): Predator {
-    return { kind, pos: new Vector(x, y), angle: 1.9, moving: false, guardedBy: 0, held: false };
+    const pos = new Vector(x, y);
+    return { kind, pos, intercept: pos, angle: 1.9, moving: false, guardedBy: 0, held: false };
 }
 
-interface Field { pen: Pen; obstacles: Obstacle[]; water: Water[] }
+interface Field { pen: Pen; blackPen?: Pen; obstacles: Obstacle[]; water: Water[] }
 
 // Test the whole sight line, including the extra room needed for a stride.
 // Rectangle and segment are separate if their projections miss on either
@@ -45,14 +49,14 @@ function clear(a: Vector, b: Vector, field: Field, radius = 0) {
         return Math.abs(dx) < w + Math.abs(v.x) / 2 && Math.abs(dy) < h + Math.abs(v.y) / 2 &&
             (!length2 || Math.abs(dx * v.y - dy * v.x) < w * Math.abs(v.y) + h * Math.abs(v.x));
     }
-    return !crosses(field.pen) && !field.water.some(crosses);
+    return !crosses(field.pen) && !(field.blackPen && crosses(field.blackPen)) && !field.water.some(crosses);
 }
 
 // A tap on the animal itself gives each selected dog a place to stand.
 // Reserve the other dogs' destinations, including orders from this same tap.
 export function guardSpot(predator: Predator, dog: Dog, dogs: Dog[], field: Field) {
-    const center = predator.pos;
-    for (const radius of [110, 72]) {
+    const center = predator.intercept;
+    for (const radius of [96, 72]) {
         for (const i of [5, 3, 1, 7, 11, 9, 0, 2, 4, 6, 8, 10]) {
             const angle = i * Math.PI / 6;
             const spot = center.add(new Vector(Math.cos(angle), Math.sin(angle)).mul(radius));
@@ -96,23 +100,31 @@ export function stepPredators(predators: Predator[], dogs: Dog[], sheep: Sheep[]
     const loose = sheep.filter(s => s.state !== SheepState.PENNED);
     for (const p of predators) {
         p.moving = false;
+        p.intercept = p.pos;
         const target = loose.reduce<Sheep | undefined>((best, s) =>
             !best || p.pos.dist(s.pos) < p.pos.dist(best.pos) ? s : best, undefined);
         if (!target) continue;
         const towards = target.pos.sub(p.pos);
         p.angle = Math.atan2(towards.y, towards.x);
-        if (p.held || !dt) continue;
-        // Close in slowly once the flock has noticed. The first guard buys
-        // time for backup, but the animal still advances until fully held.
+        if (p.held) continue;
+
+        // Race to cut off the flock. Each guard buys time for backup, but a
+        // lone dog cannot keep a wolf or bear from slipping past forever.
+        const speed = p.guardedBy ? 24 / p.guardedBy : sprint[p.kind];
         const distance = towards.mag();
-        const speed = p.guardedBy ? 6 : Math.min(34, Math.max(5, (distance - 110) / 2));
-        // Leave a dog room to get behind a stray, even if nobody answers
-        // the first alarm. Stop short of startling it against the rails.
         const {x, y} = target.pos;
-        const nearFence = Math.min(x, y, 1200 - x, 900 - y) < 155;
-        const stride = Math.min(speed * dt, distance - (nearFence ? 130 : 74));
+        // Ease off near a rail so a dog can still get behind a startled lamb.
+        const room = Math.min(x, y, 1200 - x, 900 - y) - guardRadius;
+        const chase = distance - Math.max(74, startleRadius - room);
+        if (chase <= 0) continue;
+        const direction = towards.div(distance);
+        // Lead a tap on the moving animal by a short stride, never into
+        // terrain or past the point at which it would stop.
+        const ahead = p.pos.add(direction.mul(Math.min(speed * .72, chase)));
+        if (clear(p.pos, ahead, field, 12)) p.intercept = ahead;
+        const stride = Math.min(speed * dt, chase);
         if (stride <= 0) continue;
-        const next = p.pos.add(towards.normalize().mul(stride));
+        const next = p.pos.add(direction.mul(stride));
         if (!clear(p.pos, next, field, 12)) continue;
         p.pos = next;
         p.moving = true;
@@ -122,5 +134,5 @@ export function stepPredators(predators: Predator[], dogs: Dog[], sheep: Sheep[]
 }
 
 export function startles(p: Predator, sheep: Sheep, field: Field) {
-    return !p.held && p.pos.dist(sheep.pos) < 120 && clear(p.pos, sheep.pos, field);
+    return !p.held && p.pos.dist(sheep.pos) < startleRadius && clear(p.pos, sheep.pos, field);
 }
