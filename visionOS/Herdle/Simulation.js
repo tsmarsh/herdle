@@ -23,10 +23,12 @@ var Herdle = (() => {
   // dist/simulation.js
   var simulation_exports = {};
   __export(simulation_exports, {
+    gamepad: () => gamepad,
     levels: () => levels,
     load: () => load,
     move: () => move2,
     passages: () => passages2,
+    resetGamepad: () => resetGamepad,
     step: () => step,
     toggle: () => toggle
   });
@@ -1402,8 +1404,98 @@ var Herdle = (() => {
     return { field, chapter, journey, dogs, sheep, move: move3, steer, stopSteering, step: step2, takeVoice: () => voices.take(), takeDroppings: droppings.take };
   }
 
+  // dist/joystick.js
+  function stickVector(x, y, travel) {
+    const distance = Math.hypot(x, y);
+    const deadZone = travel * 0.16;
+    if (distance <= deadZone || travel <= 0)
+      return new Vector();
+    const speed = Math.min(1, (distance - deadZone) / (travel - deadZone));
+    return new Vector(x, y).mul(speed / distance);
+  }
+
+  // dist/pack-stick.js
+  function packAt(count, x, y) {
+    const roster = Array.from({ length: count }, (_, i) => i);
+    if (count < 2)
+      return roster;
+    if (count === 2)
+      return Math.abs(x) < 0.33 ? roster : [x < 0 ? 0 : 1];
+    const distance = Math.hypot(x, y);
+    if (distance < (count === 4 ? 0.19 : 0.23))
+      return roster;
+    const sector = count + Math.atan2(x, -y) * count / (2 * Math.PI);
+    const nearest = Math.round(sector);
+    if (Math.abs(sector - nearest) > 0.28) {
+      const first = Math.floor(sector);
+      return roster.filter((i) => i === first % count || i === (first + 1) % count);
+    }
+    if (count === 4 && distance < 0.46) {
+      return roster.filter((i) => i !== (nearest + 2) % count);
+    }
+    return [nearest % count];
+  }
+
+  // dist/gamepad.js
+  var same = (a, b) => a?.length === b.length && a.every((index, i) => index === b[i]);
+  var GamepadSticks = class {
+    constructor() {
+      __publicField(this, "waitForRest", false);
+      __publicField(this, "allHeld", false);
+      __publicField(this, "latched");
+      __publicField(this, "candidate");
+      __publicField(this, "heldSeconds", 0);
+    }
+    reset() {
+      this.waitForRest = true;
+      this.allHeld = false;
+      this.latched = this.candidate = void 0;
+    }
+    // Both axes use positive Y down. Leave the final camera projection to the
+    // caller: the visionOS tabletop and the angled web pasture differ.
+    sample(lx, ly, rx, ry, all, count, seconds) {
+      if (![lx, ly, rx, ry].every(Number.isFinite)) {
+        this.reset();
+        return { x: 0, y: 0 };
+      }
+      const { x, y } = stickVector(lx, ly, 1);
+      const centered = Math.hypot(rx, ry) < 0.23;
+      if (this.waitForRest) {
+        this.waitForRest = !!(x || y || all || !centered);
+        return { x: 0, y: 0 };
+      }
+      const result = { x, y };
+      if (all || this.allHeld || centered || count < 2) {
+        if (all && !this.allHeld && count > 1)
+          result.selection = packAt(count, 0, 0);
+        this.allHeld = all || this.allHeld && !centered;
+        this.latched = this.candidate = void 0;
+        return result;
+      }
+      const group = packAt(count, rx, ry);
+      if (group.length === count || same(this.latched, group)) {
+        this.candidate = void 0;
+        return result;
+      }
+      if (!same(this.candidate, group)) {
+        this.candidate = group;
+        this.heldSeconds = 0;
+      } else if (Number.isFinite(seconds)) {
+        this.heldSeconds += Math.max(0, Math.min(seconds, 0.05));
+      }
+      const distance = count === 2 ? Math.abs(rx) : Math.hypot(rx, ry);
+      const delay = group.length === 3 ? 0.1 : !this.latched && distance >= 0.55 ? 0 : 0.035;
+      if (this.heldSeconds >= delay) {
+        this.latched = result.selection = group;
+        this.candidate = void 0;
+      }
+      return result;
+    }
+  };
+
   // dist/simulation.js
   var session;
+  var sticks = new GamepadSticks();
   function passages2() {
     return JSON.stringify(passages);
   }
@@ -1411,6 +1503,8 @@ var Herdle = (() => {
     return JSON.stringify(chapters);
   }
   function load(index) {
+    if (session)
+      sticks.reset();
     session = createSession(index);
     const { chapter, field } = session;
     const { pen, obstacles, water } = field;
@@ -1425,11 +1519,28 @@ var Herdle = (() => {
   function toggle(id) {
     const { dogs, journey } = session;
     const dog = dogs.find((d) => d.id === id);
-    if (dog && !journey.lostDogs.includes(dog))
+    if (dog && !journey.lostDogs.includes(dog)) {
+      resetGamepad();
       dog.selected = !dog.selected;
+    }
   }
   function move2(x, y) {
+    resetGamepad();
     session.move(x, y);
+  }
+  function gamepad(lx, ly, rx, ry, all, seconds) {
+    const team = session.dogs.filter((dog) => !session.journey.lostDogs.includes(dog));
+    const { x, y, selection } = sticks.sample(lx, ly, rx, ry, all, team.length, seconds);
+    if (selection)
+      team.forEach((dog, index) => dog.selected = selection.includes(index));
+    if (x || y)
+      session.steer(x, y, !!selection);
+    else
+      session.stopSteering();
+  }
+  function resetGamepad() {
+    sticks.reset();
+    session.stopSteering();
   }
   function pose(animal, index, complete) {
     const dog = animal instanceof Dog;

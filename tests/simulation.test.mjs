@@ -226,3 +226,55 @@ test('the native game reports live guard counts and clears assignments on replay
     api.load(24);
     assert.deepEqual(frame().predators, [wolf]);
 });
+
+test('on the tabletop a held left stick hands a running team over to Fido', () => {
+    const { api, frame } = openGame();
+    api.load(25);
+    const selected = state => state.dogs.filter(d => d.selected).map(d => d.id);
+    const moving = state => state.dogs.filter(d => d.moving).map(d => d.id);
+    const guards = ['ace', 'shep', 'duke'];
+    for (let i = 0; i < 10; i++) api.gamepad(0, 0, .33, 0, false, 1/60);
+    const ready = frame(.05);
+    assert.deepEqual(selected(ready), guards);
+    assert.equal(ready.elapsedTicks, 0);
+    assert.equal(ready.silver, undefined);
+    assert.equal(ready.dogsUsed, 0);
+    api.gamepad(.58, 0, 0, 0, false, 1/60);
+    const running = frame(.05);
+    assert.deepEqual(moving(running), guards);
+    assert.ok(running.dogs[0].x > ready.dogs[0].x);
+    assert.equal(running.dogs[0].y, ready.dogs[0].y);
+    api.gamepad(.58, 0, -1, 0, false, 1/60);
+    const handoff = frame(.05);
+    assert.deepEqual(selected(handoff), ['fido']);
+    assert.deepEqual(moving(handoff), ['fido']);
+    assert.equal(handoff.dogsUsed, 4);
+    assert.equal(handoff.clicks, 0);
+    assert.equal(handoff.silver, true);
+    api.resetGamepad();
+    api.gamepad(.58, 0, -1, 0, false, 1/60);
+    assert.deepEqual(moving(frame(.05)), []);
+    api.gamepad(0, 0, 0, 0, false, 1/60);
+    api.gamepad(0, -1, 0, 0, false, 1/60);
+    assert.ok(frame(.05).dogs[3].y < handoff.dogs[3].y);
+    api.gamepad(0, 0, 0, 0, false, 1/60);
+    assert.deepEqual(moving(frame(.05)), []);
+});
+
+test('All excludes lost dogs, and only driving with a stick switches a rescue to silver', () => {
+    const { api, frame } = openGame();
+    api.load(8);
+    api.gamepad(0, 0, 0, 0, true, .05);
+    assert.deepEqual(frame().dogs.map(d => d.selected), [true, true, false, false]);
+    api.load(0);
+    api.gamepad(1, 0, 0, 0, false, .05);
+    assert.equal(frame(.05).elapsedTicks, 0);
+    api.gamepad(0, 0, 0, 0, false, .05);
+    api.gamepad(1, -150/740, 0, 0, false, .05);
+    let state = frame();
+    for (let i = 0; i < 100 && !state.complete; i++) state = frame(.05);
+    assert.equal(state.scorecard.silver, true);
+    assert.equal(state.scorecard.sheep, 3);
+    assert.equal(state.scorecard.dogsUsed, 1);
+    assert.equal(state.scorecard.clicks, 0);
+});

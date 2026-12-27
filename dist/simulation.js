@@ -5,12 +5,16 @@ import { dogsNeeded, guardRadius } from './predators.js';
 import { chapters, weatherForChapter } from './story.js';
 import { passages as story } from './passages.js';
 import { createSession } from './session.js';
+import { GamepadSticks } from './gamepad.js';
 let session;
+const sticks = new GamepadSticks();
 export function passages() { return JSON.stringify(story); }
 export function levels() {
     return JSON.stringify(chapters);
 }
 export function load(index) {
+    if (session)
+        sticks.reset();
     session = createSession(index);
     const { chapter, field } = session;
     const { pen, obstacles, water } = field;
@@ -23,11 +27,30 @@ export function load(index) {
 export function toggle(id) {
     const { dogs, journey } = session;
     const dog = dogs.find(d => d.id === id);
-    if (dog && !journey.lostDogs.includes(dog))
+    if (dog && !journey.lostDogs.includes(dog)) {
+        resetGamepad();
         dog.selected = !dog.selected;
+    }
 }
 export function move(x, y) {
+    resetGamepad();
     session.move(x, y);
+}
+// The native tabletop axes already line up with the ground. Ignore missing
+// dogs when mapping portrait positions, just as the touch controls do.
+export function gamepad(lx, ly, rx, ry, all, seconds) {
+    const team = session.dogs.filter(dog => !session.journey.lostDogs.includes(dog));
+    const { x, y, selection } = sticks.sample(lx, ly, rx, ry, all, team.length, seconds);
+    if (selection)
+        team.forEach((dog, index) => dog.selected = selection.includes(index));
+    if (x || y)
+        session.steer(x, y, !!selection);
+    else
+        session.stopSteering();
+}
+export function resetGamepad() {
+    sticks.reset();
+    session.stopSteering();
 }
 function pose(animal, index, complete) {
     const dog = animal instanceof Dog;
