@@ -23,7 +23,9 @@ TypeScript source files in `src/`, compiled to `dist/`:
 
 ```
 game.ts          Game loop orchestrator
-  ├── joystick.ts  Analog input for touch devices, also used by designer playtests
+  ├── browser-controller.ts  Standard gamepad polling for the game and designer
+  ├── gamepad.ts   Shared analog steering and dog selection
+  ├── joystick.ts  On-screen steering for touch, keyboard and gamepads
   ├── pack-stick.ts  Select dogs with the right thumb, even while steering
   ├── progress.ts  Browser and Mac saves and migration
   ├── session.ts   Shared setup, commands and fixed simulation clock
@@ -54,6 +56,7 @@ game.ts          Game loop orchestrator
 - **Sheep movement** comes from the dogs’ current positions and velocities, nearby sheep and physical terrain. Keep steering in `src/flock.ts` independent of chapter numbers, dog destinations, hints and intended solutions. The pen has three solid sides and an open gate.
 - **Lessons** in `src/story.ts` specify the starting flock, field and team objectives. The gold paw is a suggestion for the player. Withdrawing a dog should let a lone sheep slow down. Approaching from opposite sides should turn her in opposite directions. Test both through the shared session.
 - **Dog controls:** A/S/D/F selects dogs; left-click sets destination. Multiple dogs can be selected at once. On touch devices, convert stick displacement with `groundSteering` before calling the session’s `steer`. The first accepted stick movement switches that attempt to silver sheep. Score and save silver runs separately using time and dogs. Destination-only runs keep the golden sheep and click target. The right stick selects only controllable dogs and keeps its position on release. Pass selection changes to `joystick.retarget()` to hand off a held direction immediately. Selecting dogs alone is free. Reset both pointers before switching fields, pausing, issuing destination orders or changing selection outside the right stick.
+- **Gamepads** use the same steering and pack selection callbacks. Poll even during menus for button presses, then wait for both sticks to center before steering again. The selection persists when the right stick springs back. R3 or the top face button selects the whole team.
 - **`dist/` is committed** for GitHub Pages deployment — keep it in sync with source.
 - **ESM throughout:** `"type": "module"` in package.json, `NodeNext` resolution in tsconfig.
 

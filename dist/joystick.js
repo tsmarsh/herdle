@@ -21,6 +21,8 @@ export class Joystick {
     pointer;
     enabled = false;
     direction;
+    controller = false;
+    driving = false;
     constructor(host, steer, stop) {
         this.host = host;
         this.steer = steer;
@@ -84,9 +86,25 @@ export class Joystick {
         this.touch.addEventListener('change', () => this.setEnabled(this.enabled));
     }
     get visible() { return !this.button.hidden; }
+    setController(active) {
+        this.controller = active;
+        this.setEnabled(this.enabled);
+    }
+    drive(x, y) {
+        if (!this.enabled || this.pointer !== undefined || this.keys.size)
+            return;
+        if (!x && !y) {
+            if (this.driving)
+                this.reset();
+            return;
+        }
+        this.driving = true;
+        if (this.direction?.x !== x || this.direction.y !== y)
+            this.send(new Vector(x, y));
+    }
     setEnabled(enabled) {
         this.enabled = enabled;
-        const show = enabled && (this.touch.matches || navigator.maxTouchPoints > 0);
+        const show = enabled && (this.controller || this.touch.matches || navigator.maxTouchPoints > 0);
         if (!show)
             this.reset();
         this.button.hidden = !show;
@@ -103,6 +121,7 @@ export class Joystick {
         if (pointer !== undefined && this.button.hasPointerCapture(pointer))
             this.button.releasePointerCapture(pointer);
         this.keys.clear();
+        this.driving = false;
         this.button.classList.remove('steering');
         this.cap.style.transform = '';
         if (this.direction) {

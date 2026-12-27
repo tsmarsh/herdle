@@ -9,6 +9,8 @@ Serve the project directory over HTTP, for example with `npx serve .`, and open 
 - On a touchscreen, steer with the **left stick**. Nudge the paw to walk, push farther to run, and lift your thumb to stop.
 - When you have several dogs, slide the **right stick** to a portrait to pick one, between neighbors to pick a pair, or to the center for everyone. With four dogs, move just off center toward a portrait to pick that dog and its two neighbors. The lit portraits and rings in the pasture show who will follow you.
 - Lift your right thumb to keep your choice. You can switch dogs while steering with your left thumb. Dogs you leave behind stop where they are. Both sticks work in the story and in designer playtests.
+- With a standard twin-stick gamepad, press **A / ✕** to start or continue. Steer with the **left stick**. Aim the **right stick** using the same portrait layout, then let it spring back to keep your choice. Press **R3** (click the right stick) or **Y / △** for all dogs. Selecting dogs alone keeps the golden sheep target.
+- Press **Menu / Start** to pause or resume, or **X / □** to open chapters during play. Browse with the D-pad, choose with **A / ✕**, and go back with **B / ○**. In the designer, **A / ✕** starts or retries a playtest and **B / ○** returns to editing.
 - Click or tap the field to send selected dogs there. Pick another spot to redirect them, or the same spot to cancel.
 - To steer a sheep, put a dog on the side opposite the way you want her to go. Follow behind to keep her moving. Swing out wide to change sides without startling her, or back off to let her settle.
 - Select dogs with **A/S/D/F**. Hold several keys together to select a group. Tap a dog on the field to add or remove it, or click its portrait on desktop.
@@ -127,8 +129,10 @@ src/
   entities.ts    Dog movement, sheep state, obstacles and pens
   flock.ts       Sheep steering, flock interactions, collisions and pen entry
   renderer.ts    Orthographic camera, ground picking, steering projection and selection
-  joystick.ts    Touch and keyboard input for the on-screen steering stick
-  pack-stick.ts  Persistent selection for one or more dogs on touchscreens
+  browser-controller.ts  Standard gamepad detection, buttons and focus changes
+  gamepad.ts     Analog steering and latched dog selection for physical sticks
+  joystick.ts    Touch, keyboard and controller input for the on-screen steering stick
+  pack-stick.ts  Persistent selection for one or more dogs
   meadow.ts      Camera-sized voxel scenery cache, direct drawing fallback and depth sorting
   weather.ts     Cloud banks, rain, splashes and puddle ripples
   animals.ts     Animated block models for dogs and sheep

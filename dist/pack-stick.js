@@ -40,6 +40,7 @@ export class PackStick {
     enabled = false;
     pointer;
     position;
+    controller = false;
     constructor(host, choose) {
         this.host = host;
         this.choose = choose;
@@ -84,9 +85,22 @@ export class PackStick {
         this.touch.addEventListener('change', () => this.setEnabled(this.enabled));
     }
     get visible() { return !this.pad.hidden; }
+    get count() { return this.dogs.length; }
+    setController(active) {
+        this.controller = active;
+        this.setEnabled(this.enabled);
+        this.pad.setAttribute('aria-description', this.help);
+    }
+    pick(indices) {
+        if (this.enabled && this.pointer === undefined && !this.matches(indices))
+            this.choose(indices);
+    }
     get help() {
         const pair = this.dogs.length > 2 ? ' or between two' : '';
         const trio = this.dogs.length === 4 ? ' For three, move just off center toward a dog.' : '';
+        if (this.controller)
+            return 'Aim the right stick at a dog' + pair + '.' + trio +
+                ' Release to keep your choice. Press the right stick or Y/△ for all dogs.';
         return 'Slide the right stick to a dog' + pair + '.' + trio + ' Center selects all. Lift to keep your choice.';
     }
     setTeam(dogs) {
@@ -118,7 +132,7 @@ export class PackStick {
     }
     setEnabled(enabled) {
         this.enabled = enabled;
-        const show = enabled && this.dogs.length > 1 && (this.touch.matches || navigator.maxTouchPoints > 0);
+        const show = enabled && this.dogs.length > 1 && (this.controller || this.touch.matches || navigator.maxTouchPoints > 0);
         if (!show)
             this.reset();
         this.pad.hidden = !show;

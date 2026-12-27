@@ -6,6 +6,7 @@ import { createSession } from './session.js';
 import Renderer, { groundSteering } from './renderer.js';
 import { Joystick } from './joystick.js';
 import { PackStick } from './pack-stick.js';
+import { BrowserController, type PadAction } from './browser-controller.js';
 import { bindDogButton } from './dog-button.js';
 import { encodeJourney, progressKey, restoreJourney } from './progress.js';
 import { betterScore, type Scorecard } from './score.js';
@@ -90,6 +91,7 @@ class Game {
     private audioEnabled = false;
     private readonly joystick: Joystick;
     private readonly packStick: PackStick;
+    private readonly controller: BrowserController;
     private steeringDog?: Dog;
     private worldWidth = 1200;
     private worldHeight = 900;
@@ -115,6 +117,13 @@ class Game {
             this.activeDogs.forEach((dog, i) => dog.selected = indices.includes(i));
             this.joystick.retarget();
             this.updateHUD();
+        });
+        this.controller = new BrowserController(this.joystick, this.packStick, () => {
+            document.body.classList.toggle('using-gamepad', this.controller.active);
+            if (this.controller.active && !this.audioEnabled) this.enableAudio();
+            this.updateHelp();
+            this.updateHint();
+            this.resize();
         });
         this.setupInput();
         this.setupConfigUI();
@@ -210,6 +219,7 @@ class Game {
     }
 
     private showStory(beat: typeof opening): void {
+        this.controller.reset();
         this.joystick.setEnabled(false);
         this.packStick.setEnabled(false);
         element('story-title').textContent = beat.title;
@@ -285,7 +295,7 @@ class Game {
     private hint(): string {
         const { chapter, journey } = this.session;
         const selected = this.activeDogs.filter(d => d.selected);
-        const action = this.joystick.visible ? 'Tap' : 'Click';
+        const action = this.controller.active ? 'Aim for' : this.joystick.visible ? 'Tap' : 'Click';
         if (journey.feedback) return journey.feedback;
         const guards = journey.guards;
         const waiting = this.activeDogs.filter(d => guards.includes(d) ||
@@ -298,6 +308,7 @@ class Game {
             return action + ' ' + posted.name + ' to leave him here.' + next;
         }
         if (!selected.length) return free.length === 1 ? 'Select ' + free[0].name + ' to move him.' : 'Choose a dog to move.';
+        if (this.controller.active && chapter === 8) return 'Choose a dog with the right stick. Press it for both.';
         if (this.packStick.visible && chapter === 8) return 'Choose a dog on the right for each heart. Center selects both.';
         if (selected.length > 1 && !this.packStick.visible) return action + ' a selected dog to leave him behind.';
         if (journey.lostDogs.length > 1 && waiting.length) return 'Send ' + selected[0].name + ' to the remaining heart.';
@@ -305,6 +316,7 @@ class Game {
             if (waiting.length < journey.gaps.length) return 'Send ' + selected[0].name + ' to an open gap.';
             if (this.renderer.showGuide) return 'Leave the guards in place. Keep moving ' + selected[0].name + ' behind the flock.';
         }
+        if (chapter === 0 && this.controller.active) return 'Use the left stick to steer Ace to the heart. Menu pauses.';
         if (chapter === 0 && this.joystick.visible) return 'Drag the stick to steer Ace or tap the heart above Shep.';
         if (chapter === 0) return action + ' the grass to move Ace. Aim for the heart above Shep.';
         if (chapter === 2 && journey.guidePoint) return action + ' the gold paw to steer Ace round the end of the hedge.';
@@ -331,6 +343,7 @@ class Game {
     }
 
     private resetControls(): void {
+        this.controller.reset();
         this.joystick.reset();
         this.packStick.reset();
     }
@@ -349,22 +362,48 @@ class Game {
         if (sent.length && !element('story-card').hidden) this.enterField();
     }
 
-    private pause(): void {
-        element('stick-help').hidden = !this.joystick.visible;
+    private updateHelp(): void {
+        element('controller-help').hidden = !this.controller.active;
+        element('stick-help').hidden = !this.joystick.visible || this.controller.active;
         element('pack-help').hidden = !this.packStick.visible;
         element('pack-help').textContent = this.packStick.help;
+    }
+
+    private pause(): void {
+        this.updateHelp();
         element('show-hint').hidden = !optionalPaw(this.session.chapter);
         element('show-hint').textContent = this.renderer.showGuide ? 'Hide gold paw' : 'Show gold paw';
         dialog('paused').showModal();
         this.updateView();
     }
 
+    private gamepadAction(action: PadAction): void {
+        const modal = document.querySelector<HTMLDialogElement>('dialog[open]');
+        if (modal) {
+            if (action === 'back' || (action === 'pause' && modal.id === 'paused')) return modal.close();
+            if (modal.id !== 'paused' && modal.id !== 'level-select') return;
+            const choices = Array.from(modal.querySelectorAll<HTMLButtonElement>('button:not([hidden], .close)'));
+            const current = choices.findIndex(b => b === document.activeElement);
+            if (action === 'confirm') choices[current]?.click();
+            if (action === 'previous' || action === 'next') {
+                const index = (current + (action === 'next' ? 1 : -1) + choices.length) % choices.length;
+                choices[index].focus();
+            }
+            return;
+        }
+        if (action === 'pause') this.pause();
+        if (action === 'chapters') this.showChapters();
+        if (action === 'confirm' && !element('story-card').hidden) element('story-action').click();
+    }
+
+    private enableAudio(): void {
+        this.sound.prime();
+        this.audioEnabled = true;
+        this.updateAudio();
+    }
+
     private setupInput(): void {
-        const enableAudio = () => {
-            this.sound.prime();
-            this.audioEnabled = true;
-            this.updateAudio();
-        };
+        const enableAudio = () => this.enableAudio();
         window.addEventListener('touchstart', enableAudio, { once: true, passive: true });
         window.addEventListener('click', enableAudio, { once: true });
         window.addEventListener('keydown', enableAudio, { once: true });
@@ -593,6 +632,9 @@ class Game {
     }
 
     private loop(time: number): void {
+        const inField = element('story-card').hidden && !document.querySelector('dialog[open]');
+        const action = this.controller.poll((time - (this.lastTime ?? time)) / 1000, inField);
+        if (action) this.gamepadAction(action);
         if (document.hidden || document.querySelector('dialog[open]')) {
             this.lastTime = undefined;
         } else {

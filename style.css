@@ -215,7 +215,7 @@ input { display: block; width: 100%; accent-color: var(--green); margin: 6px 0 }
 [hidden], #save-warning:empty { display: none !important }
 #pause { padding: 0; aspect-ratio: 1 }
 #paused { width: min(92%, 320px); text-align: center }
-#stick-help, #pack-help { margin: 0 0 14px; text-wrap: balance }
+#controller-help, #stick-help, #pack-help { margin: 0 0 14px; text-wrap: balance }
 #paused #restart { margin-left: 12px }
 #show-hint { display: block; margin: 14px auto 0; background: #ffdf77 }
 #config-apply, #resume, #story-action { background: var(--green); color: white }
@@ -236,6 +236,8 @@ input { display: block; width: 100%; accent-color: var(--green); margin: 6px 0 }
 #story-result th { font-weight: 550 }
 #story-result .sheep-rating { font-size: 26px }
 #story-action { flex: none; font-size: 18px; box-shadow: 0 3px 0 #193a30 }
+.using-gamepad #story-action::before { content: 'A / ✕'; border: 1px solid; border-radius: 1em; font-size: .76em; padding: 2px 6px }
+.using-gamepad dialog button:focus { outline: 3px solid var(--green); outline-offset: 3px }
 #story-action::after { content: ''; width: .45em; height: .45em; border-right: 3px solid; border-top: 3px solid; transform: rotate(45deg) }
 #score-icon { color: #373c3d }
 body[data-weather="storm"] .sky {
@@ -286,7 +288,7 @@ body[data-weather="clearing"] .sky {
 }
 @media (max-height: 540px) and (min-width: 540px) {
     #paused:has(#pack-help:not([hidden])) { width: min(92%, 465px); padding: 15px 18px; font-size: 15px }
-    #paused :is(h2, #stick-help, #pack-help) { margin-bottom: 10px }
+    #paused :is(h2, #controller-help, #stick-help, #pack-help) { margin-bottom: 10px }
     footer { width: clamp(192px, 29%, 260px); right: auto }
     footer.pack-controls { width: var(--steering-lane) }
     footer:has(#story-card:not([hidden]) #story-result:not([hidden])) { width: clamp(242px, 40%, 300px) }

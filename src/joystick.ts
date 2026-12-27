@@ -20,6 +20,8 @@ export class Joystick {
     private pointer?: number;
     private enabled = false;
     private direction?: Vector;
+    private controller = false;
+    private driving = false;
 
     constructor(private host: HTMLElement, private steer: (x: number, y: number, retarget: boolean) => void, private stop: () => void) {
         const button = this.button;
@@ -77,9 +79,24 @@ export class Joystick {
 
     get visible() { return !this.button.hidden; }
 
+    setController(active: boolean) {
+        this.controller = active;
+        this.setEnabled(this.enabled);
+    }
+
+    drive(x: number, y: number) {
+        if (!this.enabled || this.pointer !== undefined || this.keys.size) return;
+        if (!x && !y) {
+            if (this.driving) this.reset();
+            return;
+        }
+        this.driving = true;
+        if (this.direction?.x !== x || this.direction.y !== y) this.send(new Vector(x, y));
+    }
+
     setEnabled(enabled: boolean) {
         this.enabled = enabled;
-        const show = enabled && (this.touch.matches || navigator.maxTouchPoints > 0);
+        const show = enabled && (this.controller || this.touch.matches || navigator.maxTouchPoints > 0);
         if (!show) this.reset();
         this.button.hidden = !show;
         this.host.classList.toggle('steering-controls', show);
@@ -95,6 +112,7 @@ export class Joystick {
         this.pointer = undefined;
         if (pointer !== undefined && this.button.hasPointerCapture(pointer)) this.button.releasePointerCapture(pointer);
         this.keys.clear();
+        this.driving = false;
         this.button.classList.remove('steering');
         this.cap.style.transform = '';
         if (this.direction) {

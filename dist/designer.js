@@ -8,6 +8,7 @@ import { DEFAULT_CONFIG } from './config.js';
 import SoundEngine from './sound.js';
 import { Joystick } from './joystick.js';
 import { PackStick } from './pack-stick.js';
+import { BrowserController } from './browser-controller.js';
 import { bindDogButton } from './dog-button.js';
 import { groundSteering } from './renderer.js';
 const element = (id) => document.getElementById(id);
@@ -52,7 +53,12 @@ const packStick = new PackStick(footer, indices => {
     joystick.retarget();
     updatePack();
 });
+const controller = new BrowserController(joystick, packStick, () => {
+    if (playing)
+        view.resize();
+});
 function resetControls() {
+    controller.reset();
     joystick.reset();
     packStick.reset();
 }
@@ -851,6 +857,7 @@ function start() {
     advance(0);
 }
 function exit() {
+    controller.reset();
     joystick.setEnabled(false);
     packStick.setEnabled(false);
     playing = false;
@@ -866,7 +873,8 @@ function exit() {
 function pause() {
     if (finishedAt !== undefined)
         return;
-    notice('Paused', level().name + (packStick.visible ? '\n' + packStick.help : ''), 'Resume', () => field.focus());
+    const help = controller.active ? '\nLeft stick to steer. Press Menu to resume or B / ○ to edit.' : '';
+    notice('Paused', level().name + help + (packStick.visible ? '\n' + packStick.help : ''), 'Resume', () => field.focus());
     setText('cancel', 'Back to editor');
     const cancel = button('cancel');
     cancel.onclick = () => { dialog('notice').close(); exit(); };
@@ -892,15 +900,17 @@ function advance(seconds) {
     const hint = journey.feedback.startsWith('Deep water') ? 'Deep water! Go around the bank.' :
         journey.predators.length && journey.feedback ? journey.feedback :
             !dogs.length ? 'Choose a dog to move' :
-                packStick.visible && !dogsUsed ? 'Choose dogs on the right. Steer on the left or tap the field.' :
-                    joystick.visible && !dogsUsed ? 'Drag the stick to steer or tap the field to send a dog' :
-                        !friends && penned === session.sheep.length && journey.feedback ? journey.feedback :
-                            journey.guards.some(g => !g) ? 'Leave a dog at each blue shield and guide the flock home' :
-                                friends ? (journey.guidePoint ? 'Follow the gold paw to find the lost dog' : 'Bring a dog to each heart') :
-                                    'Move ' + dogs.map(d => d.name).join(' and ') + ' behind the sheep to guide them into the pen';
+                controller.active && !dogsUsed ? (packStick.visible ? 'Choose dogs with the right stick. ' : '') + 'Steer with the left stick.' :
+                    packStick.visible && !dogsUsed ? 'Choose dogs on the right. Steer on the left or tap the field.' :
+                        joystick.visible && !dogsUsed ? 'Drag the stick to steer or tap the field to send a dog' :
+                            !friends && penned === session.sheep.length && journey.feedback ? journey.feedback :
+                                journey.guards.some(g => !g) ? 'Leave a dog at each blue shield and guide the flock home' :
+                                    friends ? (journey.guidePoint ? 'Follow the gold paw to find the lost dog' : 'Bring a dog to each heart') :
+                                        'Move ' + dogs.map(d => d.name).join(' and ') + ' behind the sheep to guide them into the pen';
     setText('hint', hint);
     if (!scorecard)
         return;
+    controller.reset();
     joystick.setEnabled(false);
     packStick.setEnabled(false);
     finishedAt = sceneTime;
@@ -987,9 +997,38 @@ window.addEventListener('keyup', e => held.delete(e.key.toLowerCase()));
 window.addEventListener('blur', () => { held.clear(); audio(); });
 window.addEventListener('focus', audio);
 document.addEventListener('visibilitychange', () => { previous = undefined; audio(); });
+function gamepadAction(action) {
+    const modal = document.querySelector('dialog[open]');
+    if (!playing) {
+        if (!modal && !drag && action === 'confirm' && !document.activeElement?.matches('input, select, textarea, [contenteditable]'))
+            start();
+    }
+    else if (modal?.id === 'result') {
+        if (action === 'confirm')
+            button('again').click();
+        if (action === 'back')
+            button('done').click();
+    }
+    else if (modal?.id === 'notice') {
+        if (action === 'confirm' || action === 'pause')
+            button('confirm').click();
+        if (action === 'back')
+            button('cancel').click();
+    }
+    else if (!modal) {
+        if (action === 'pause')
+            pause();
+        if (action === 'back')
+            exit();
+    }
+}
 function frame(now) {
     const delta = previous === undefined ? 0 : Math.min(now - previous, 80);
     previous = now;
+    const inField = playing && finishedAt === undefined && !document.querySelector('dialog[open]');
+    const action = controller.poll(delta / 1000, inField);
+    if (action)
+        gamepadAction(action);
     if (!document.querySelector('dialog[open]')) {
         sceneTime += delta;
         if (playing && finishedAt === undefined)

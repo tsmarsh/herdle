@@ -4,6 +4,7 @@ import { createSession } from './session.js';
 import Renderer, { groundSteering } from './renderer.js';
 import { Joystick } from './joystick.js';
 import { PackStick } from './pack-stick.js';
+import { BrowserController } from './browser-controller.js';
 import { bindDogButton } from './dog-button.js';
 import { encodeJourney, progressKey, restoreJourney } from './progress.js';
 import { betterScore } from './score.js';
@@ -82,6 +83,7 @@ class Game {
     audioEnabled = false;
     joystick;
     packStick;
+    controller;
     steeringDog;
     worldWidth = 1200;
     worldHeight = 900;
@@ -106,6 +108,14 @@ class Game {
             this.activeDogs.forEach((dog, i) => dog.selected = indices.includes(i));
             this.joystick.retarget();
             this.updateHUD();
+        });
+        this.controller = new BrowserController(this.joystick, this.packStick, () => {
+            document.body.classList.toggle('using-gamepad', this.controller.active);
+            if (this.controller.active && !this.audioEnabled)
+                this.enableAudio();
+            this.updateHelp();
+            this.updateHint();
+            this.resize();
         });
         this.setupInput();
         this.setupConfigUI();
@@ -203,6 +213,7 @@ class Game {
         this.saveJourney(chapter);
     }
     showStory(beat) {
+        this.controller.reset();
         this.joystick.setEnabled(false);
         this.packStick.setEnabled(false);
         element('story-title').textContent = beat.title;
@@ -277,7 +288,7 @@ class Game {
     hint() {
         const { chapter, journey } = this.session;
         const selected = this.activeDogs.filter(d => d.selected);
-        const action = this.joystick.visible ? 'Tap' : 'Click';
+        const action = this.controller.active ? 'Aim for' : this.joystick.visible ? 'Tap' : 'Click';
         if (journey.feedback)
             return journey.feedback;
         const guards = journey.guards;
@@ -293,6 +304,8 @@ class Game {
         }
         if (!selected.length)
             return free.length === 1 ? 'Select ' + free[0].name + ' to move him.' : 'Choose a dog to move.';
+        if (this.controller.active && chapter === 8)
+            return 'Choose a dog with the right stick. Press it for both.';
         if (this.packStick.visible && chapter === 8)
             return 'Choose a dog on the right for each heart. Center selects both.';
         if (selected.length > 1 && !this.packStick.visible)
@@ -305,6 +318,8 @@ class Game {
             if (this.renderer.showGuide)
                 return 'Leave the guards in place. Keep moving ' + selected[0].name + ' behind the flock.';
         }
+        if (chapter === 0 && this.controller.active)
+            return 'Use the left stick to steer Ace to the heart. Menu pauses.';
         if (chapter === 0 && this.joystick.visible)
             return 'Drag the stick to steer Ace or tap the heart above Shep.';
         if (chapter === 0)
@@ -338,6 +353,7 @@ class Game {
             hint.textContent = message;
     }
     resetControls() {
+        this.controller.reset();
         this.joystick.reset();
         this.packStick.reset();
     }
@@ -354,21 +370,50 @@ class Game {
         if (sent.length && !element('story-card').hidden)
             this.enterField();
     }
-    pause() {
-        element('stick-help').hidden = !this.joystick.visible;
+    updateHelp() {
+        element('controller-help').hidden = !this.controller.active;
+        element('stick-help').hidden = !this.joystick.visible || this.controller.active;
         element('pack-help').hidden = !this.packStick.visible;
         element('pack-help').textContent = this.packStick.help;
+    }
+    pause() {
+        this.updateHelp();
         element('show-hint').hidden = !optionalPaw(this.session.chapter);
         element('show-hint').textContent = this.renderer.showGuide ? 'Hide gold paw' : 'Show gold paw';
         dialog('paused').showModal();
         this.updateView();
     }
+    gamepadAction(action) {
+        const modal = document.querySelector('dialog[open]');
+        if (modal) {
+            if (action === 'back' || (action === 'pause' && modal.id === 'paused'))
+                return modal.close();
+            if (modal.id !== 'paused' && modal.id !== 'level-select')
+                return;
+            const choices = Array.from(modal.querySelectorAll('button:not([hidden], .close)'));
+            const current = choices.findIndex(b => b === document.activeElement);
+            if (action === 'confirm')
+                choices[current]?.click();
+            if (action === 'previous' || action === 'next') {
+                const index = (current + (action === 'next' ? 1 : -1) + choices.length) % choices.length;
+                choices[index].focus();
+            }
+            return;
+        }
+        if (action === 'pause')
+            this.pause();
+        if (action === 'chapters')
+            this.showChapters();
+        if (action === 'confirm' && !element('story-card').hidden)
+            element('story-action').click();
+    }
+    enableAudio() {
+        this.sound.prime();
+        this.audioEnabled = true;
+        this.updateAudio();
+    }
     setupInput() {
-        const enableAudio = () => {
-            this.sound.prime();
-            this.audioEnabled = true;
-            this.updateAudio();
-        };
+        const enableAudio = () => this.enableAudio();
         window.addEventListener('touchstart', enableAudio, { once: true, passive: true });
         window.addEventListener('click', enableAudio, { once: true });
         window.addEventListener('keydown', enableAudio, { once: true });
@@ -611,6 +656,10 @@ class Game {
         this.showStory(passages[chapter]);
     }
     loop(time) {
+        const inField = element('story-card').hidden && !document.querySelector('dialog[open]');
+        const action = this.controller.poll((time - (this.lastTime ?? time)) / 1000, inField);
+        if (action)
+            this.gamepadAction(action);
         if (document.hidden || document.querySelector('dialog[open]')) {
             this.lastTime = undefined;
         }
