@@ -606,8 +606,11 @@ private extension Blocks {
                 }
             }
             if farmhouse { cottage(center + 45, chapter == 22 ? 246 : p.y - 154) }
-            fence(p, black: field.blackPen == nil ? nil : false)
-            if let second = field.blackPen { fence(second, black: true) }
+            var posts: Set<SIMD2<Float>> = []
+            fence(p, black: field.blackPen == nil ? nil : false, horizontal: field.horizontalDivider, posts: &posts)
+            if let second = field.blackPen {
+                fence(second, black: true, horizontal: field.horizontalDivider, posts: &posts)
+            }
         }
     }
 
@@ -797,30 +800,35 @@ private extension Blocks {
     }
 
     // A stepped fleece, contrasting face and two pink ears on both sides
-    // of the board. Put the sign on the far rail, away from the open gate.
+    // of the board. Leave the opening and the central rail clear.
     mutating func sheepSign(_ x: Float, _ y: Float, black: Bool) {
+        func tile(_ u: Float, _ z: Float, _ w: Float, _ d: Float, _ h: Float, _ paint: Int) {
+            let size: Float = 0.78
+            box(x + u * size, y, z * size, w * size, d * size, h * size, paint)
+        }
         let wool = black ? 0x302c3e : 0xfffdf0
         let face = black ? 0xfffdf0 : 0x302c3e
-        box(x, y, 40, 12, 12, 58, 0x99532f)
-        box(x, y, 56, 110, 10, 33, 0x56392e)
-        box(x, y, 50, 82, 11, 58, 0x56392e)
-        box(x, y, 44, 60, 12, 73, 0x56392e)
-        box(x, y, 83, 46, 13, 43, 0x56392e)
-        box(x, y, 62, 100, 14, 21, face)
-        box(x, y, 56, 72, 15, 46, wool)
-        box(x, y, 50, 50, 16, 61, wool)
-        box(x, y, 83, 38, 17, 37, wool)
-        box(x, y, 58, 47, 18, 26, face)
-        box(x, y, 49, 30, 19, 16, face)
+        tile(0, 40, 12, 12, 58, 0x99532f)
+        tile(0, 56, 110, 10, 33, 0x56392e)
+        tile(0, 50, 82, 11, 58, 0x56392e)
+        tile(0, 44, 60, 12, 73, 0x56392e)
+        tile(0, 83, 46, 13, 43, 0x56392e)
+        tile(0, 62, 100, 14, 21, face)
+        tile(0, 56, 72, 15, 46, wool)
+        tile(0, 50, 50, 16, 61, wool)
+        tile(0, 83, 38, 17, 37, wool)
+        tile(0, 58, 47, 18, 26, face)
+        tile(0, 49, 30, 19, 16, face)
         for side: Float in [-1, 1] {
-            box(x + side * 42, y, 67, 12, 20, 10, 0xffa796)
-            box(x + side * 14, y, 67, 9, 20, 10, wool)
+            tile(side * 42, 67, 12, 20, 10, 0xffa796)
+            tile(side * 14, 67, 9, 20, 10, wool)
         }
-        box(x, y, 55, 12, 21, 6, wool)
+        tile(0, 55, 12, 21, 6, wool)
     }
 
-    mutating func fence(_ p: FieldRect, black: Bool?) {
-        let openRight = p.x + p.width / 2 < 600
+    mutating func fence(_ p: FieldPen, black: Bool?, horizontal: Bool, posts: inout Set<SIMD2<Float>>) {
+        let openRight = p.gateSide == .right
+        let across = p.gateSide == .top || p.gateSide == .bottom
         let rail = black.map { $0 ? 0x383443 : 0xfffdf0 } ?? 0xdc914e
         let x = p.x + p.width / 2, y = p.y + p.height / 2
         let far = openRight ? p.x : p.x + p.width
@@ -832,14 +840,21 @@ private extension Blocks {
             box(p.x + 14 + u * (p.width - 28), p.y + 11 + v * (p.height - 22), 1.7,
                 13, 4, 0.3, i % 2 == 0 ? 0x69bb55 : 0xc4ed6d)
         }
-        // Keep the open side clear. A blue trough sits against the far rail.
-        let trough = far + (openRight ? 32 : -32)
-        box(trough, y, 1.8, 52, 106, 12, 0x864c30)
-        box(trough, y, 13.8, 52, 106, 5, 0xffcf80)
-        box(trough, y, 18.8, 44, 98, 1, 0x158ace)
-        box(trough, y, 19.8, 37, 89, 0.5, 0x32ceff)
+        // The trough runs parallel to the opening, against the opposite rail.
+        let size: Float = black == nil ? 1 : 0.72
+        let inset = (black == nil ? 32 : 44) * size
+        let u = across ? x : far + (openRight ? inset : -inset)
+        let v = !across ? y : p.gateSide == .top ? p.y + p.height - inset : p.y + inset
+        func plank(_ z: Float, _ w: Float, _ d: Float, _ h: Float, _ paint: Int) {
+            box(u, v, z, (across ? d : w) * size, (across ? w : d) * size, h, paint)
+        }
+        plank(1.8, 52, 106, 12, 0x864c30)
+        plank(13.8, 52, 106, 5, 0xffcf80)
+        plank(18.8, 44, 98, 1, 0x158ace)
+        plank(19.8, 37, 89, 0.5, 0x32ceff)
         for side: Float in [-1, 1] {
-            box(trough + side * 4, y + side * 23, 20.3, 18, 5, 0.5, 0xe5ffff)
+            box(u + side * (across ? 23 : 4) * size, v + side * (across ? 4 : 23) * size, 20.3,
+                (across ? 5 : 18) * size, (across ? 18 : 5) * size, 0.5, 0xe5ffff)
             for i in 0..<6 {
                 let u = p.x + 17 + (p.width - 39) * Float(i) / 5
                 let v = y + side * (p.height / 2 - 17)
@@ -848,25 +863,41 @@ private extension Blocks {
                 if i % 2 == 1 { flower(u - 7, v, 0xfffbee, base: 1.7) }
             }
         }
-        for z: Float in [8, 23] {
-            box(x, p.y, z, p.width, 6, 7, rail)
-            box(x, p.y + p.height, z, p.width, 6, 7, rail)
-            box(far, y, z, 6, p.height, 7, rail)
+        let divider: GateSide? = black.map { dark in
+            horizontal ? (dark ? .top : .bottom) : (dark ? .left : .right)
         }
-        for i in 0...4 {
-            let post = p.x + Float(i) * p.width / 4
-            for row in [p.y, p.y + p.height] {
-                box(post, row, 0, 12, 12, 37, 0xa45d34)
-                box(post, row, 37, 14, 14, 4, 0xffcf80)
+        for side in GateSide.allCases where side != p.gateSide {
+            if side == divider && black == true { continue }
+            let along = side == .top || side == .bottom
+            let a = side == .right ? p.x + p.width : p.x
+            let b = side == .bottom ? p.y + p.height : p.y
+            for z: Float in [8, 23] {
+                box(along ? x : a, along ? b : y, z, along ? p.width : 6, along ? 6 : p.height, 7,
+                    side == divider ? 0xdc914e : rail)
             }
-            if i > 0 && i < 4 {
-                let row = p.y + Float(i) * p.height / 4
-                box(far, row, 0, 12, 12, 37, 0xa45d34)
-                box(far, row, 37, 14, 14, 4, 0xffcf80)
+            let length = along ? p.width : p.height
+            let count = black == nil ? 4 : max(2, Int(ceil(length / 82)))
+            for i in 0...count {
+                let step = length * Float(i) / Float(count)
+                let post = SIMD2(a + (along ? step : 0), b + (along ? 0 : step))
+                if posts.insert(post).inserted {
+                    box(post.x, post.y, 0, 12, 12, 37, 0xa45d34)
+                    box(post.x, post.y, 37, 14, 14, 4, 0xffcf80)
+                }
             }
         }
         if let black {
-            sheepSign(x, p.y, black: black)
+            let direction: Float = p.gateSide == .top || p.gateSide == .left ? 1 : -1
+            for i in -2...2 {
+                let step = direction * (30 - Float(abs(i)) * 7)
+                let offset = Float(i) * 9
+                let a = x + (across ? offset : step - direction * p.width / 2)
+                let b = y + (across ? step - direction * p.height / 2 : offset)
+                box(a, b, 2.1, 12, 12, 0.5, rail)
+            }
+            let side = p.gateSide == .top || (horizontal && black)
+            let left = openRight || (!horizontal && !black)
+            sheepSign(side ? (left ? p.x : p.x + p.width) : x, side ? y : p.y, black: black)
             return
         }
         box(far, p.y, 41, 6, 6, 60, 0x99532f)

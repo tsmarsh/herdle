@@ -15,6 +15,24 @@ struct FieldRect: Codable, Equatable {
     let x, y, width, height: Float
 }
 
+enum GateSide: String, Codable, CaseIterable {
+    case left, right, top, bottom
+
+    // The top of the field is the far edge of the tabletop.
+    var label: String {
+        switch self {
+        case .top: return "far"
+        case .bottom: return "near"
+        default: return rawValue
+        }
+    }
+}
+
+struct FieldPen: Codable, Equatable {
+    let x, y, width, height: Float
+    let gateSide: GateSide
+}
+
 struct Animal: Codable, Identifiable, Equatable {
     let id: String
     let x, y, angle: Float
@@ -65,19 +83,18 @@ struct Gap: Codable, Equatable {
 struct Field: Codable, Equatable {
     let weather: Weather
     let chapter: Int
-    let pen: FieldRect
-    let blackPen: FieldRect?
+    let pen: FieldPen
+    let blackPen: FieldPen?
     let obstacles: [Rock]
     let water: [FieldRect]
 
-    // The top of the field is the far edge of the tabletop.
+    var horizontalDivider: Bool { pen.x == blackPen?.x }
+
     var penGuide: String? {
         guard let blackPen else { return nil }
-        let dx = blackPen.x + blackPen.width / 2 - pen.x - pen.width / 2
-        let dy = blackPen.y + blackPen.height / 2 - pen.y - pen.height / 2
-        let sides = abs(dx) > abs(dy) ? (dx > 0 ? ("left", "right") : ("right", "left"))
-            : (dy > 0 ? ("far", "near") : ("near", "far"))
-        return "White sheep go to the \(sides.0) pen. Black sheep go to the \(sides.1) pen."
+        let halves = horizontalDivider ? ("far", "near") : ("left", "right")
+        return "White sheep go in the \(halves.0) half through the \(pen.gateSide.label) gate. " +
+            "Black sheep go in the \(halves.1) half through the \(blackPen.gateSide.label) gate."
     }
 }
 

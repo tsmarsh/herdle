@@ -18,7 +18,7 @@ export function load(index) {
     session = createSession(index);
     const { chapter, field } = session;
     const { pen, blackPen, obstacles, water } = field;
-    const rect = ({ x, y, width, height }) => ({ x, y, width, height });
+    const rect = ({ x, y, width, height, gateSide }) => ({ x, y, width, height, gateSide });
     return JSON.stringify({
         chapter, weather: weatherForChapter(chapter), water,
         pen: rect(pen), blackPen: blackPen && rect(blackPen),

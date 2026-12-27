@@ -74,9 +74,9 @@ test('the bridge delivers each lesson’s weather, team and waiting friends', ()
         assert.equal(field.chapter, chapter);
         assert.equal(field.weather, weatherForChapter(chapter));
         const {pen, blackPen, obstacles} = storyField(chapter);
-        assert.deepEqual(field.pen, { x: pen.x, y: pen.y, width: pen.width, height: pen.height });
+        assert.deepEqual(field.pen, { x: pen.x, y: pen.y, width: pen.width, height: pen.height, gateSide: pen.gateSide });
         assert.deepEqual(field.blackPen, blackPen && {
-            x: blackPen.x, y: blackPen.y, width: blackPen.width, height: blackPen.height
+            x: blackPen.x, y: blackPen.y, width: blackPen.width, height: blackPen.height, gateSide: blackPen.gateSide
         });
         assert.deepEqual(field.obstacles, obstacles.map(r => ({...r.pos, radius: r.radius})));
         const start = frame();

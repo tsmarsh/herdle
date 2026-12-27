@@ -101,23 +101,31 @@ struct StoryBridge {
             throw Failure("The Last Pasture inherited the previous run.")
         }
         let sorting = try game.load(26)
-        guard sorting.penGuide?.contains("right pen") == true,
-              let dark = sorting.blackPen else { throw Failure("Missing directions to the second gate.") }
-        _ = try go(to: Point2(x: 600, y: 450))
-        let half = try go(to: Point2(x: 850, y: 410))
+        guard sorting.penGuide?.contains("far half through the left gate") == true,
+              let dark = sorting.blackPen, sorting.pen.y + sorting.pen.height == dark.y,
+              sorting.pen.x == dark.x, dark.gateSide == .left else {
+            throw Failure("Missing adjacent gates in the divided pasture.")
+        }
+        func inside(_ pen: FieldPen, _ lamb: Animal) -> Bool {
+            lamb.state == "penned" && (pen.x...pen.x + pen.width).contains(lamb.x)
+                && (pen.y...pen.y + pen.height).contains(lamb.y)
+        }
+        let half = try go(to: Point2(x: 845, y: 365))
         guard half.penned == 1, !half.complete,
-              half.sheep.contains(where: { $0.black == false && $0.state == "penned" && $0.x > sorting.pen.x }) else {
-            throw Failure("The first white lamb should be in the right pen, with the black one still outside.")
+              half.sheep.contains(where: { $0.black == false && inside(sorting.pen, $0) }) else {
+            throw Failure("The white lamb should be in the far half, with the black one still outside.")
         }
-        let sorted = try go(to: Point2(x: 350, y: 420))
+        _ = try go(to: Point2(x: 215, y: 350))
+        _ = try go(to: Point2(x: 215, y: 541))
+        let sorted = try go(to: Point2(x: 865, y: 532))
         guard sorted.complete, sorted.scorecard?.sheep == 3,
-              sorted.sheep.contains(where: { $0.black == true && $0.state == "penned" && $0.x < dark.x + dark.width }) else {
-            throw Failure("The black lamb should have reached the left pen.")
+              sorted.sheep.allSatisfy({ inside($0.black == true ? dark : sorting.pen, $0) }) else {
+            throw Failure("Each lamb should be in its matching half.")
         }
-        print("Chalk and Coal sorted both lambs with three pinches.")
+        print("Chalk and Coal sorted both lambs with four pinches.")
         try checkNightWatch(game)
         try checkGamepad(game)
-        print("JavaScriptCore decoded all 29 chapters, black and white pens, lost dogs, guards, strays, predators, floodwater, clicks, time, chapter scorecards and animal cues.")
+        print("JavaScriptCore decoded all 29 chapters, a divided pasture, lost dogs, guards, strays, predators, floodwater, clicks, time, chapter scorecards and animal cues.")
     }
 
     // Exercise Apple's real extended profile and the bundled JSCore adapter
