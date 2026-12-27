@@ -1,3 +1,5 @@
+import { joinedFeatures, outlineFeature, pond, wall } from './level-shore.js';
+import { bounds, corners } from './boundaries.js';
 import { atPoint, drawPen, marker, preview, terrain } from './level-art.js';
 import { brokenFence, onGround, pasture, plantFlowers, shadow, SpriteCache } from './meadow.js';
 import Renderer, { depth, project } from './renderer.js';
@@ -61,7 +63,9 @@ export function pickPiece(pieces, ground, scale) {
             const top = p.kind === 'tree' ? 2.12 * r : p.kind === 'rock' ? 1.2 * r : .92 * r + 44;
             const size = p.kind === 'hedge' ? 1.28 * r : 1.08 * r;
             const distance = Math.hypot(x / size, (y + top * .35) / (top * .72));
-            if (distance <= 1.08 || Math.hypot(ground.x - p.x, ground.y - p.y) <= r)
+            const footprint = p.kind === 'hedge' ? Math.max(Math.abs(ground.x - p.x), Math.abs(ground.y - p.y))
+                : Math.hypot(ground.x - p.x, ground.y - p.y);
+            if (distance <= 1.08 || footprint <= r)
                 score = 2 + distance;
         }
         else {
@@ -81,6 +85,52 @@ export function pickPiece(pieces, ground, scale) {
         }
     });
     return best;
+}
+// Give the four grips room to stay distinct from each other and from the
+// central drag target, even when a small rock is only ten pixels across.
+function gripBox(pieces, indices, unit) {
+    const first = pieces[indices[0]];
+    if (!first || !(first.radius || first.width))
+        return;
+    const area = bounds(pieces, indices);
+    area.width = Math.max(area.width, 32 / unit);
+    area.height = Math.max(area.height, 42 / unit);
+    return area;
+}
+function grips(c, box, unit) {
+    const { nw, ne, sw, se } = corners(box);
+    const points = [nw, ne, se, sw].map(project);
+    c.save();
+    c.scale(1 / unit, 1 / unit);
+    c.beginPath();
+    for (const p of points)
+        c.lineTo(p.x * unit, p.y * unit);
+    c.closePath();
+    c.strokeStyle = '#1547359c';
+    c.lineWidth = 3;
+    c.stroke();
+    c.strokeStyle = '#fffef0';
+    c.lineWidth = 1.6;
+    c.setLineDash([5, 4]);
+    c.stroke();
+    c.setLineDash([]);
+    for (const p of points) {
+        const x = p.x * unit, y = p.y * unit;
+        c.beginPath();
+        c.roundRect(x - 7, y - 5, 14, 14, 5);
+        c.fillStyle = '#1b443e77';
+        c.fill();
+        c.beginPath();
+        c.roundRect(x - 6.5, y - 6.5, 13, 13, 4);
+        c.fillStyle = '#fffdf0';
+        c.fill();
+        c.strokeStyle = '#15573a';
+        c.lineWidth = 2;
+        c.stroke();
+        c.fillStyle = '#298451';
+        c.fillRect(x - 2, y - 2, 4, 4);
+    }
+    c.restore();
 }
 function grid(c, unit) {
     onGround(c, () => {
@@ -135,6 +185,7 @@ function route(c, points, unit, color) {
 // Cache the detailed turf independently from movable items. Dragging a tree
 // or changing a dog mustn't reallocate a phone-sized bitmap each pointermove.
 class Landscape {
+    joined = joinedFeatures([]);
     cache = new SpriteCache();
     ground;
     storm = false;
@@ -169,15 +220,25 @@ class Landscape {
         const { pieces } = level;
         const layers = [];
         let trees = 0, rocks = 0;
-        for (const p of pieces) {
-            if (p.kind === 'water')
-                atPoint(c, p, () => terrain(c, p, 0));
+        for (const [index, p] of pieces.entries()) {
+            const join = this.joined.get(index);
+            if (p.kind === 'water') {
+                if (!join)
+                    atPoint(c, p, () => terrain(c, p, 0));
+                else if (index === join.indices[0])
+                    pond(c, pieces, join);
+            }
             if (p.kind === 'pen')
                 drawPen(c, p, layers);
             if (!p.radius)
                 continue;
             const variety = p.kind === 'tree' ? trees++ : rocks++;
-            layers.push({ depth: depth(p), draw: () => atPoint(c, p, () => terrain(c, p, variety)) });
+            layers.push({ depth: depth(p), draw: () => {
+                    if (join)
+                        wall(c, p, index, join);
+                    if (!join || p.kind !== 'hedge')
+                        atPoint(c, p, () => terrain(c, p, variety));
+                } });
         }
         onGround(c, () => {
             c.beginPath();
@@ -205,7 +266,10 @@ class Landscape {
                     path.unshift(start);
                 route(c, path, unit, kind === 'trail' ? '#815318' : '#c02d48');
             }
-            if (pieces[options.selected])
+            const feature = this.joined.get(options.selected);
+            if (feature)
+                outlineFeature(c, pieces, feature, unit);
+            else if (pieces[options.selected])
                 outline(c, pieces[options.selected], unit);
         }
         for (const p of session.journey.gaps) {
@@ -230,6 +294,11 @@ class Landscape {
                 c.restore();
                 outline(c, options.ghost, unit, true);
             }
+        }
+        if (!options.play && options.selected >= 0) {
+            const area = gripBox(pieces, options.selection ?? this.joined.get(options.selected)?.indices ?? [options.selected], unit);
+            if (area)
+                grips(c, area, unit);
         }
         if (options.cursor) {
             const p = project(options.cursor);
@@ -264,6 +333,7 @@ export class LevelView {
     display(level, session) {
         const first = !this.level;
         this.level = level;
+        this.landscape.joined = joinedFeatures(level.pieces);
         this.session = session;
         this.camera.showGuide = level.goal === 'reunion';
         this.camera.droppings.length = 0;
@@ -290,6 +360,26 @@ export class LevelView {
     screen(p) { return this.camera.worldToScreen(new Vector(p.x, p.y)); }
     hit(x, y) {
         return pickPiece(this.level.pieces, this.world(x, y), this.camera.unit);
+    }
+    handleAt(index, x, y) {
+        const { pieces } = this.level;
+        const box = gripBox(pieces, this.landscape.joined.get(index)?.indices ?? [index], this.camera.unit);
+        if (!box)
+            return;
+        const center = this.screen(box);
+        if (Math.hypot(center.x - x, center.y - y) < 10)
+            return;
+        let nearest = 16, hit;
+        const grips = corners(box);
+        for (const corner of Object.keys(grips)) {
+            const p = this.screen(grips[corner]);
+            const distance = Math.hypot(p.x - x, p.y - y);
+            if (distance < nearest) {
+                hit = corner;
+                nearest = distance;
+            }
+        }
+        return hit;
     }
     markerAt(x, y) {
         return this.camera.markerAt(this.session.journey, x, y);

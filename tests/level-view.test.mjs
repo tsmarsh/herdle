@@ -93,3 +93,57 @@ test('playtests target reunion trails and friends while leaving automatic herdin
     const ace = view.screen(herd.pieces[0]);
     assert.equal(view.dogAt(ace.x, ace.y).id, 'ace');
 });
+
+for (const mobile of [true, false]) {
+    test(`each joined edge exposes one set of handles after pan and zoom on ${mobile ? 'phone' : 'desktop'}`, t => {
+        const level = starterLevel();
+        level.pieces = [
+            {kind:'water',x:500,y:160,width:300,height:160},
+            {kind:'water',x:400,y:300,width:100,height:120},
+            {kind:'dog',dog:'ace',x:200,y:450},
+            {kind:'sheep',x:640,y:480},
+            {kind:'watch',x:340,y:675}
+        ];
+        const view = board(t, level, mobile);
+        view.pan(17,24);
+        view.zoom(1.23);
+        const grip = (i,x,y) => {
+            const p = view.screen({x,y});
+            return view.handleAt(i,p.x,p.y);
+        };
+        for (const i of [0,1]) {
+            assert.equal(grip(i,350,80),'nw');
+            assert.equal(grip(i,650,80),'ne');
+            assert.equal(grip(i,350,360),'sw');
+            assert.equal(grip(i,650,360),'se');
+            assert.equal(grip(i,500,220),undefined);
+        }
+        const hollow = view.screen({x:600,y:310});
+        assert.equal(view.hit(hollow.x,hollow.y),-1, 'the inside bend stays dry');
+        for (const i of [2,3,4]) {
+            const p = view.screen(level.pieces[i]);
+            for (const dx of [-16,0,16]) assert.equal(view.handleAt(i,p.x+dx,p.y+10),undefined);
+        }
+    });
+}
+
+test('a small feature keeps four separate corner grips and a centre to drag', t => {
+    const level = starterLevel();
+    const view = board(t,level,true);
+    for (const kind of ['rock','tree','hedge','water','pen']) {
+        const size = kind === 'pen' ? 160 : 60;
+        const shape = kind === 'water' || kind === 'pen' ? {width:size,height:size} : {radius:30};
+        level.pieces = [{kind,x:600,y:450,...shape}];
+        view.display(level,createLevelSession(level));
+        const {x,y} = view.screen(level.pieces[0]);
+        assert.equal(view.handleAt(0,x,y),undefined);
+        const handles = new Set();
+        for (let dx=-28;dx<=28;dx+=4) {
+            for (let dy=-28;dy<=28;dy+=4) {
+                const handle = view.handleAt(0,x+dx,y+dy);
+                if (handle) handles.add(handle);
+            }
+        }
+        assert.deepEqual([...handles].sort(),['ne','nw','se','sw'],kind);
+    }
+});
