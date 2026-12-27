@@ -137,8 +137,8 @@ export const lessons: Lesson[] = [
     // Two flocks came down together. First cut between them in open
     // grass, then drive along separate paths and finally leave a guard.
     {
-        team: 1, dogStart: at(600, 515), sheepVoice: 'lamb',
-        flock: [at(670, 450)], blackFlock: [at(530, 450)],
+        team: 1, dogStart: at(600, 630), sheepVoice: 'lamb',
+        flock: [at(685, 450)], blackFlock: [at(515, 450)],
         pen: pasture(400), blackPen: pasture(400, true)
     },
     {
@@ -287,7 +287,7 @@ export class Journey {
         // old regrouping cue to bring the strays back together.
         if (this.blackPen) {
             for (const ewe of loose) {
-                const friend = loose.find(s => s.black !== ewe.black && ewe.pos.dist(s.pos) < 160);
+                const friend = loose.find(s => s.black !== ewe.black && ewe.pos.dist(s.pos) < 180);
                 if (friend) return ewe.pos.add(friend.pos).mul(.5);
             }
         }
