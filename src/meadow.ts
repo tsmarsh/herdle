@@ -426,45 +426,113 @@ function cottage(c: Brush) {
     box(c,58,-133,212,22,24,1,['#573832','#573832','#573832']);
 }
 
-function trough(c: Brush) {
-    box(c,-26,-53,0,52,106,14,bark);
-    box(c,-26,-53,14,52,106,5,rail);
-    box(c,-22,-49,19,44,98,1,['#1685ba','#187ca0','#286987']);
-    box(c,-19,-45,20,38,90,1,['#4fdcff','#29b4ec','#209acb']);
-    for (const side of [-1,1]) box(c,side*4-9,side*23,21,18,5,1,milk);
+function trough(c: Brush, across: boolean) {
+    function plank(w: number, h: number, z: number, rise: number, paint: Material) {
+        const [a,b] = across ? [h,w] : [w,h];
+        box(c, -a/2, -b/2, z, a, b, rise, paint);
+    }
+    plank(52,106,0,14,bark);
+    plank(52,106,14,5,rail);
+    plank(44,98,19,1,['#1685ba','#187ca0','#286987']);
+    plank(38,90,20,1,['#4fdcff','#29b4ec','#209acb']);
+    for (const side of [-1,1]) {
+        if (across) box(c,side*23,side*4-9,21,5,18,1,milk);
+        else box(c,side*4-9,side*23,21,18,5,1,milk);
+    }
 }
 
-export function paintPen(c: Brush, fieldWidth: number, pen: Pen, random: () => number,
-    place: (x: number, y: number, model: Sprite) => void, sprite: SpriteCache['sprite'], black?: boolean) {
-    const {x, y, width, height} = pen;
-    c.fillStyle = '#498f46';
-    c.fillRect(x, y, width, height);
-    c.fillStyle = '#83de69';
-    c.fillRect(x+6,y+6,width-12,height-12);
-    for (let i = 0; i < 65; i++) {
-        c.fillStyle = i % 2 ? '#69bb55' : '#c4ed6d';
-        c.fillRect(x+random()*(width-16),y+random()*(height-8),14,5);
-    }
-    const mirrored = pen.center.x < fieldWidth/2;
-    const back = mirrored ? x : x + width;
-    place(back + (mirrored ? 32 : -32),pen.center.y,sprite(106,124,-53,-70,trough));
-    const paint: Material = black === undefined ? rail :
-        black ? ['#575267','#322f40','#302737'] : ['#fffef0','#f7edd9','#d1c8bf'];
-    const horizontalRail = sprite(132, 88, -14, -48, brush => fence(brush,width/4,0,paint));
-    const verticalRail = sprite(72, 142, -51, -48, brush => fence(brush,0,height/4,paint));
-    for (let i = 0; i < 4; i++) {
-        const u = x + i*width/4, v = y + i*height/4;
-        for (const edge of [y, y+height]) {
-            c.fillStyle = '#aa6a333f';
-            c.fillRect(u,edge,width/4,9);
-            place(u,edge,horizontalRail);
+// Keep the sign off the entrance. Its projected centre is also the designer's
+// hit target, so the sign can be dragged just like the enclosure below it.
+export function penMarker(pen: Pen, split?: 'horizontal' | 'vertical', black = false) {
+    const { x, y, width, height, center, gateSide } = pen;
+    if (!split) return {x: gateSide === 'right' ? x : x+width, y, rise: 60, radius: 30};
+    const size = Math.min(.78, Math.min(width,height)/180);
+    const side = gateSide === 'top' || (split === 'horizontal' && black);
+    const left = gateSide === 'right' || (split === 'vertical' && !black);
+    return {
+        x: side ? (left ? x : x+width) : center.x,
+        y: side ? center.y : y,
+        rise: 77*size, radius: 55*size
+    };
+}
+
+// Paint both halves together. The divider belongs to the white half and
+// has a single run of rails with one post at each shared corner.
+export function paintPen(c: Brush, pen: Pen, random: () => number,
+    place: (x: number, y: number, model: Sprite) => void, sprite: SpriteCache['sprite'], blackPen?: Pen) {
+    const split = !blackPen ? undefined : pen.x === blackPen.x ? 'horizontal' : 'vertical';
+    const posts = new Map<string, [number,number]>();
+    function half(p: Pen, black: boolean) {
+        const {x, y, width, height, center, gateSide} = p;
+        c.fillStyle = '#498f46';
+        c.fillRect(x, y, width, height);
+        c.fillStyle = '#83de69';
+        c.fillRect(x+6,y+6,width-12,height-12);
+        for (let i = 0; i < (split ? 32 : 65); i++) {
+            c.fillStyle = i % 2 ? '#69bb55' : '#c4ed6d';
+            c.fillRect(x+random()*(width-16),y+random()*(height-8),14,5);
         }
-        c.fillRect(back,v,13,height/4);
-        place(back,v,verticalRail);
+        const across = !p.verticalGate;
+        const size = split ? Math.min(.72, Math.min(width,height)/160) : 1;
+        const inset = (split ? 44 : 32) * size;
+        const u = across ? center.x : gateSide === 'left' ? x+width-inset : x+inset;
+        const v = !across ? center.y : gateSide === 'top' ? y+height-inset : y+inset;
+        place(u,v,sprite(140,124,-70,-70,b => {
+            b.save();
+            b.scale(size, size);
+            trough(b, across);
+            b.restore();
+        }));
+
+        const paint: Material = !split ? rail :
+            black ? ['#575267','#322f40','#302737'] : ['#fffef0','#f7edd9','#d1c8bf'];
+        // Inlaid hoof-sized chevrons make a short opening legible at phone scale.
+        if (split) {
+            const dir = gateSide === 'top' || gateSide === 'left' ? 1 : -1;
+            const gate = p.gate;
+            for (const radius of [8, 6]) {
+                c.fillStyle = radius === 6 ? paint[1] : black ? '#fff9e7' : '#477840';
+                for (let i = -2; i <= 2; i++) {
+                    const step = dir * (30 - 7*Math.abs(i));
+                    c.fillRect(gate.x + (across ? 9*i : step) - radius,
+                        gate.y + (across ? step : 9*i) - radius, 2*radius, 2*radius);
+                }
+            }
+        }
+        const divider = split === 'horizontal' ? (black ? 'top' : 'bottom')
+            : split === 'vertical' ? (black ? 'left' : 'right') : undefined;
+        for (const side of ['top','bottom','left','right'] as const) {
+            if (side === gateSide || (side === divider && black)) continue;
+            const along = side === 'top' || side === 'bottom';
+            const n = split ? Math.max(2,Math.ceil((along ? width : height)/82)) : 4;
+            const dx = along ? width/n : 0, dy = along ? 0 : height/n;
+            const a = side === 'right' ? x+width : x, b = side === 'bottom' ? y+height : y;
+            const material = side === divider ? rail : paint;
+            const section = sprite(along ? 132 : 60, along ? 70 : 120, along ? -10 : -48, -32, brush => {
+                for (const z of [8, 23]) box(brush,-3,-3,z,dx+6,dy+6,7,material);
+            });
+            for (let i = 0; i <= n; i++) {
+                const px = a + i*dx, py = b + i*dy;
+                posts.set(px.toFixed(5) + ',' + py.toFixed(5), [px,py]);
+                if (i === n) break;
+                c.fillStyle = '#aa6a333f';
+                c.fillRect(px,py,dx || 13,dy || 9);
+                place(px,py,section);
+            }
+        }
+        const mark = penMarker(p,split,black);
+        if (!split) place(mark.x,mark.y,sprite(72,108,-12,-90,flag));
+        else place(mark.x, mark.y, sprite(100,112,-50,-105,b => {
+            b.save();
+            b.scale(mark.radius/55, mark.radius/55);
+            sheepSign(b,black);
+            b.restore();
+        }));
     }
-    place(back,y+height,sprite(32,60,-16,-44,b => fence(b,0,0)));
-    if (black === undefined) place(back,y,sprite(72,108,-12,-90,flag));
-    else place(pen.center.x,y,sprite(120,142,-60,-132,b => sheepSign(b,black)));
+    half(pen,false);
+    if (blackPen) half(blackPen,true);
+    const post = sprite(32,60,-16,-44,b => fence(b,0,0));
+    for (const [x,y] of posts.values()) place(x,y,post);
 }
 
 export function plantFlowers(c: Brush, w: number, h: number, random: () => number, storm: boolean,
@@ -691,8 +759,7 @@ export class Meadow {
                 }
             }
             if (lesson.friends?.length) return;
-            paintPen(c, w, pen, random, place, sprite, lesson.blackPen ? false : undefined);
-            if (lesson.blackPen) paintPen(c, w, lesson.blackPen, random, place, sprite, true);
+            paintPen(c, pen, random, place, sprite, lesson.blackPen);
         });
     }
 }

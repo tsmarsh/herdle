@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Meadow } from '../dist/meadow.js';
+import { Pen, splitPen } from '../dist/entities.js';
+import { Meadow, paintPen } from '../dist/meadow.js';
 import { storyField } from '../dist/story.js';
 import Renderer from '../dist/renderer.js';
 import Vector from '../dist/vector.js';
@@ -107,4 +108,43 @@ test('only the first impact frame signals a plop, even with overlapping falls', 
     assert.equal(frame(840), false, 'changing motion preference never replays the cue');
     drop(900);
     assert.equal(frame(5000), false, 'an expired pile cannot plop');
+});
+
+// Use the same ground pass as both the designer and the story. Each stretch
+// of rail casts one rectangular shadow directly beneath its posts.
+function fenceLines(pen, second) {
+    const edges = [];
+    const ground = {
+        fillRect(x,y,w,h) {
+            if (w > 30 && h === 9) edges.push({x,y,endX:x+w,endY:y});
+            if (h > 30 && w === 13) edges.push({x,y,endX:x,endY:y+h});
+        }
+    };
+    paintPen(ground, pen, () => .5, () => {}, () => {}, second);
+    return (x,y) => edges.filter(e => e.x <= x && e.endX >= x && e.y <= y && e.endY >= y).length;
+}
+
+test('switching the opening leaves three exterior rails and a clear entrance', () => {
+    for (const side of ['left','right','top','bottom']) {
+        const count = fenceLines(new Pen(100,100,240,240,side));
+        assert.equal(count(100,135), Number(side !== 'left'));
+        assert.equal(count(340,135), Number(side !== 'right'));
+        assert.equal(count(135,100), Number(side !== 'top'));
+        assert.equal(count(135,340), Number(side !== 'bottom'));
+    }
+});
+
+test('the two halves share one divider when their gates face different ways', () => {
+    const stacked = splitPen(0,0,290,300,'horizontal','left','bottom');
+    const across = fenceLines(stacked.pen,stacked.blackPen);
+    assert.equal(across(35,150),1);
+    assert.equal(across(0,35),0);
+    assert.equal(across(0,235),1);
+    assert.equal(across(35,300),0);
+    const adjacent = splitPen(0,0,290,300,'vertical','top','right');
+    const down = fenceLines(adjacent.pen,adjacent.blackPen);
+    assert.equal(down(145,35),1);
+    assert.equal(down(35,0),0);
+    assert.equal(down(200,0),1);
+    assert.equal(down(290,35),0);
 });

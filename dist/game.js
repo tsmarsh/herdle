@@ -206,10 +206,9 @@ class Game {
         let pasture = this.chapterTitle + ' pasture';
         const { pen, blackPen } = this.session.field;
         if (blackPen) {
-            const vertical = Math.abs(pen.center.y - blackPen.center.y) > Math.abs(pen.center.x - blackPen.center.x);
-            const first = vertical ? pen.center.y < blackPen.center.y : pen.center.x < blackPen.center.x;
-            pasture += '. ' + (first ? 'White' : 'Black') + ' pen ' + (vertical ? 'above' : 'left of') +
-                ' the ' + (first ? 'black' : 'white') + ' pen.';
+            const [white, black] = pen.x === blackPen.x ? ['upper', 'lower'] : ['left', 'right'];
+            pasture += '. One divided pen. The ' + white + ' half for white sheep opens on the ' + pen.gateSide +
+                '. The ' + black + ' half for black sheep opens on the ' + blackPen.gateSide + '.';
         }
         this.canvas.setAttribute('aria-label', pasture);
         this.updateHUD();
