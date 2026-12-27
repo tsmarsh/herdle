@@ -4,24 +4,35 @@ export const progressKey = 'herdle-journey';
 function validChapter(index) {
     return Number.isInteger(index) && index >= 0 && index < chapters.length;
 }
-export function encodeJourney(current, finished, scores) {
-    // Save a single actual run per chapter. The grade and targets come from the game.
+export function encodeJourney(current, finished, scores, silverScores) {
+    // Keep one actual run per chapter for each control scheme. Derive grades on load.
     const best = Object.fromEntries([...scores].map(([chapter, { elapsedTicks, clicks, dogsUsed }]) => [chapter, { elapsedTicks, clicks, dogsUsed }]));
-    return JSON.stringify({ current, chapters: [...finished], best });
+    const silver = silverScores?.size ? Object.fromEntries([...silverScores].map(([chapter, { elapsedTicks, dogsUsed }]) => [chapter, { elapsedTicks, dogsUsed }])) : undefined;
+    return JSON.stringify({ current, chapters: [...finished], best, silver });
 }
-function progress(current, completed, saved) {
-    const finished = new Set(completed.filter(validChapter));
-    const next = chapters.findIndex((_, i) => !finished.has(i));
-    const best = new Map();
+function restoreScores(finished, saved, silver) {
+    const scores = new Map();
     for (const chapter of finished) {
         const run = saved?.[chapter];
-        if (!run || run.dogsUsed > lessons[chapter].team)
+        if (!run)
             continue;
-        if ([run.elapsedTicks, run.clicks, run.dogsUsed].every(n => Number.isSafeInteger(n) && n > 0)) {
-            best.set(chapter, scoreChapter(chapter, run));
-        }
+        const { elapsedTicks, dogsUsed, clicks = 0 } = run;
+        if (![elapsedTicks, dogsUsed].every(n => Number.isSafeInteger(n) && n > 0))
+            continue;
+        if (dogsUsed > lessons[chapter].team)
+            continue;
+        if (!silver && (!Number.isSafeInteger(clicks) || clicks <= 0))
+            continue;
+        scores.set(chapter, scoreChapter(chapter, { elapsedTicks, dogsUsed, clicks, silver }));
     }
-    return { current: validChapter(current) ? current : Math.max(0, next), finished, best };
+    return scores;
+}
+function progress(current, completed, saved, savedSilver) {
+    const finished = new Set(completed.filter(validChapter));
+    const next = chapters.findIndex((_, i) => !finished.has(i));
+    const best = restoreScores(finished, saved, false);
+    const silver = restoreScores(finished, savedSilver, true);
+    return { current: validChapter(current) ? current : Math.max(0, next), finished, best, silver };
 }
 export function restoreJourney(read) {
     function item(key) {
@@ -34,7 +45,7 @@ export function restoreJourney(read) {
     }
     const saved = item(progressKey);
     if (Array.isArray(saved?.chapters))
-        return progress(saved.current, saved.chapters, saved.best);
+        return progress(saved.current, saved.chapters, saved.best, saved.silver);
     // Both previous pickers listed 15 other fields before the story. If
     // one was selected, resume at the first unfinished story chapter.
     const location = item('herdle-current');
