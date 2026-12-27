@@ -1,0 +1,17 @@
+{
+  "layers": [
+    {
+      "filename": "Sheep.imagestacklayer"
+    },
+    {
+      "filename": "Meadow.imagestacklayer"
+    },
+    {
+      "filename": "Sky.imagestacklayer"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}
