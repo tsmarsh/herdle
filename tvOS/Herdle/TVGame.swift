@@ -53,8 +53,8 @@ final class TVGame: NSObject {
     func load(_ index: Int, opening: Bool = false) {
         guard let engine, chapters.indices.contains(index) else { return }
         do {
-            try suspend()
             let field = try engine.load(index)
+            try suspend()
             chapter = index
             weather = field.weather
             result = nil
