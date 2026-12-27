@@ -68,8 +68,8 @@ struct FarmSky: View {
                 context.block(x, y, Double(2 + i % 8), 1.5, haze.opacity(0.22))
             }
             let shadow = Gradient(colors: [.black.opacity(0.43), .black.opacity(0.24), .clear])
-            context.translateBy(x: playing ? 240 : 325, y: playing ? 227 : 197)
-            context.scaleBy(x: playing ? 1 : 0.7, y: playing ? 0.175 : 0.13)
+            context.translateBy(x: playing ? 240 : 325, y: playing ? 227 : 193)
+            context.scaleBy(x: playing ? 1 : 0.66, y: playing ? 0.175 : 0.12)
             context.fill(Path(ellipseIn: CGRect(x: -208, y: -208, width: 416, height: 416)),
                          with: .radialGradient(shadow, center: .zero, startRadius: 0, endRadius: 208))
         }

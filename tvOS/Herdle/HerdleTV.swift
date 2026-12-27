@@ -26,7 +26,7 @@ private struct LivingRoom: View {
                 FarmSky(weather: game.weather, night: night, playing: playing)
                 TVPastureView(pasture: game.pasture, weather: game.weather, night: night)
                     .frame(width: playing ? size.width : size.width * 0.61,
-                           height: playing ? size.height : size.height * 0.72)
+                           height: playing ? size.height : size.height * 0.66)
                     .offset(x: playing ? 0 : size.width * 0.177)
                     .accessibilityHidden(true)
                 if game.screen == .failure {
@@ -148,7 +148,7 @@ private struct Story: View {
                         if game.gamepad {
                             Label("Left stick steers. Right stick picks dogs. Y or R3 selects all.", systemImage: "gamecontroller.fill")
                         }
-                        Label("Hold the clickpad edges to steer. Press the centre to switch dogs.", systemImage: "appletvremote.gen4.fill")
+                        Label("Hold a clickpad edge to steer. Click the centre to cycle through dogs and the team.", systemImage: "appletvremote.gen4.fill")
                     }
                     .font(.system(size: 27, weight: .semibold)).foregroundStyle(leaf)
                     .fixedSize(horizontal: false, vertical: true)
@@ -166,8 +166,10 @@ private struct Story: View {
             }.buttonStyle(FarmButton())
         }
         .padding(48)
-        .background(cream, in: RoundedRectangle(cornerRadius: 45))
-        .shadow(color: pine.opacity(0.14), radius: 20, y: 12)
+        .background {
+            RoundedRectangle(cornerRadius: 45).fill(cream)
+                .shadow(color: pine.opacity(0.14), radius: 20, y: 12)
+        }
         .onAppear { primary = true }
         .onExitCommand(perform: paused ? { game.begin() } : nil)
         .onPlayPauseCommand { if paused { game.begin() } }
@@ -234,7 +236,10 @@ private struct HUD: View {
 private extension View {
     func plate() -> some View {
         padding(.horizontal, 26).frame(minHeight: 76)
-            .background(cream, in: RoundedRectangle(cornerRadius: 25))
+            .background {
+                RoundedRectangle(cornerRadius: 25).fill(cream)
+                    .shadow(color: pine.opacity(0.15), radius: 8, y: 4)
+            }
     }
 }
 

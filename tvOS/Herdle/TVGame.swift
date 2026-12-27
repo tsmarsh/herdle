@@ -107,6 +107,8 @@ final class TVGame: NSObject {
             if screen == .playing { pause() }
             sounds.stop()
             controller = nil
+            gamepad = false
+            menuHeld = false
         }
     }
 
