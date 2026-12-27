@@ -48,6 +48,10 @@ function steering(sheep, flock, dogs, field) {
         const distance = offset.mag();
         if (distance >= 160)
             continue;
+        // When a dog slips between neighbours, let them break formation.
+        // They can draw together again as soon as the dog steps aside.
+        if (dogs.some(d => dot(sheep.pos.sub(d.pos), other.pos.sub(d.pos)) <= 0))
+            continue;
         count++;
         if (distance < 48) {
             separation = separation.sub(offset.normalize().mul(5 * (48 - distance)));

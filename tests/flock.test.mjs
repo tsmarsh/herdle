@@ -172,3 +172,14 @@ test('the black pen has three solid rails too', () => {
         assert.notEqual(ewe.state, 'penned');
     }
 });
+
+test('a dog between two neighbours can split them even with the same fleece', () => {
+    const pair = [lamb(525, 390), lamb(525, 510)];
+    const ace = dog(445, 450);
+    ace.setDestination(565, 460);
+    for (let i = 0; i < 90; i++) {
+        ace.updateDog(1/60, [], 1200, 900);
+        stepFlock(pair, [ace], field, 1/60);
+    }
+    assert.ok(pair[0].pos.y < 315 && pair[1].pos.y > 575);
+});
