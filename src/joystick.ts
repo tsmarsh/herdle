@@ -19,9 +19,9 @@ export class Joystick {
     private readonly keys = new Set<string>();
     private pointer?: number;
     private enabled = false;
-    private moving = false;
+    private direction?: Vector;
 
-    constructor(private host: HTMLElement, private steer: (x: number, y: number) => void, private stop: () => void) {
+    constructor(private host: HTMLElement, private steer: (x: number, y: number, retarget: boolean) => void, private stop: () => void) {
         const button = this.button;
         button.type = 'button';
         button.id = 'joystick';
@@ -39,7 +39,8 @@ export class Joystick {
         host.prepend(button);
 
         button.addEventListener('pointerdown', e => {
-            if (e.button !== 0 || !e.isPrimary || this.pointer !== undefined || this.keys.size) return;
+            // The other thumb may already be holding the pack selector.
+            if (e.button !== 0 || this.pointer !== undefined || this.keys.size) return;
             e.preventDefault();
             button.setPointerCapture(e.pointerId);
             this.pointer = e.pointerId;
@@ -66,7 +67,7 @@ export class Joystick {
             if (this.keys.size) this.keyboard();
             else this.reset();
         });
-        button.addEventListener('blur', () => this.reset());
+        button.addEventListener('blur', () => { if (this.keys.size) this.reset(); });
         window.addEventListener('blur', () => this.reset());
         window.addEventListener('pagehide', () => this.reset());
         window.addEventListener('resize', () => this.reset());
@@ -84,6 +85,11 @@ export class Joystick {
         this.host.classList.toggle('steering-controls', show);
     }
 
+    // Replay the held vector even when the steering thumb hasn't moved.
+    retarget() {
+        if (this.direction) this.steer(this.direction.x, this.direction.y, true);
+    }
+
     reset() {
         const pointer = this.pointer;
         this.pointer = undefined;
@@ -91,8 +97,8 @@ export class Joystick {
         this.keys.clear();
         this.button.classList.remove('steering');
         this.cap.style.transform = '';
-        if (this.moving) {
-            this.moving = false;
+        if (this.direction) {
+            this.direction = undefined;
             this.stop();
         }
     }
@@ -108,12 +114,13 @@ export class Joystick {
         this.send(new Vector(pressed('ArrowRight') - pressed('ArrowLeft'), pressed('ArrowDown') - pressed('ArrowUp')).normalize());
     }
 
-    private send({ x, y }: Vector) {
-        if (!this.moving && !x && !y) return;
-        this.moving = true;
+    private send(direction: Vector) {
+        const { x, y } = direction;
+        if (!this.direction && !x && !y) return;
+        this.direction = direction;
         this.button.classList.add('steering');
         // Cap diameter is half the base. 56% of it is the .28 travel above.
         this.cap.style.transform = `translate(${56 * x}%, ${56 * y}%)`;
-        this.steer(x, y);
+        this.steer(x, y, false);
     }
 }
