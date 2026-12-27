@@ -35,7 +35,7 @@ function drive(game, orders) {
     return advance(game);
 }
 
-test('all 26 story copies survive a file round trip and still accept the reference dog orders', () => {
+test('all story copies survive a file round trip and still accept the reference dog orders', () => {
     const original = JSON.stringify([chapters, lessons, DEFAULT_CONFIG]);
     for (const [index, name] of chapters.entries()) {
         const level = roundTrip(levelFromChapter(index));
@@ -50,6 +50,7 @@ test('all 26 story copies survive a file round trip and still accept the referen
         assert.deepEqual(game.sheep, baseline.sheep, name);
         assert.deepEqual(game.field.obstacles, baseline.field.obstacles, name);
         assert.deepEqual(game.field.water, baseline.field.water, name);
+        assert.deepEqual(game.field.blackPen, baseline.field.blackPen, name);
         if (level.goal === 'herd') assert.deepEqual(game.field.pen, baseline.field.pen, name);
         else assert.ok(game.field.pen.x + game.field.pen.width < 0, name);
         assert.deepEqual(game.journey.gaps, baseline.journey.gaps, name);
@@ -227,4 +228,25 @@ test('a tree beyond the pen cannot bypass either watch on a custom field', () =>
     assert.equal(drive(game, [['duke', [[370, 780]]]]).complete, false);
     assert.equal(game.journey.gaps[0].x, 170);
     assert.equal(drive(game, [['shep', [[170, 680]]]]).complete, true);
+});
+
+test('a mixed flock needs both matching gates and clear starts for either fleece', () => {
+    const level = blankLevel();
+    const lamb = makePiece('blackSheep', 610, 640, level);
+    const pen = makePiece('blackPen', 180, 640, level);
+    level.pieces.push(lamb);
+    const game = createLevelSession(roundTrip(level));
+    assert.deepEqual(game.sheep.map(s => s.black), [false, true], 'show the black sheep even before its pen exists');
+    assert.match(issues(level).join(), /black pen/);
+    level.pieces.push(pen);
+    assert.deepEqual(issues(level), []);
+    assert.deepEqual({ ...createLevelSession(roundTrip(level)).field.blackPen.center }, {x:180, y:640});
+    assert.throws(() => parseLevel({ ...level, pieces: [...level.pieces, pen] }), /one pen/);
+    assert.throws(() => parseLevel({ ...level, pieces: [...level.pieces, ...Array(11).fill(lamb)] }), /12 sheep/);
+    for (const piece of [level.pieces[1], lamb, { kind: 'coyote' }]) {
+        assert.match(issues({ ...level, pieces: [...level.pieces, { ...piece, x: pen.x, y: pen.y }] }).join(), /outside the pen/);
+    }
+    assert.match(issues({ ...level, pieces: level.pieces.filter(p => p !== lamb) }).join(), /black sheep/);
+    assert.match(issues({ ...level, pieces: level.pieces.filter(p => p.kind !== 'pen') }).join(), /white pen/);
+    assert.match(issues({ ...level, pieces: level.pieces.filter(p => p.kind !== 'sheep') }).join(), /white sheep/);
 });

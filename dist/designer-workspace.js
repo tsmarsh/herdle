@@ -1,16 +1,18 @@
 import { predatorKinds } from './predators.js';
 import { bounds, corners, members, moveFeature, resizeFeature } from './boundaries.js';
-import { clampPiece, makePiece, parseLevel, starterLevel } from './level.js';
+import { clampPiece, isPen, makePiece, parseLevel, starterLevel } from './level.js';
 export const draftKey = 'herdle-designer-v1';
 export const labels = {
     coyote: 'Coyote', wolf: 'Wolf', bear: 'Bear',
-    dog: 'Dog', sheep: 'Sheep', pen: 'Pen', tree: 'Tree', rock: 'Rock', hedge: 'Hedge',
+    blackSheep: 'Black sheep', blackPen: 'Black pen',
+    dog: 'Dog', sheep: 'White sheep', pen: 'White pen', tree: 'Tree', rock: 'Rock', hedge: 'Hedge',
     water: 'Water', watch: 'Guard', nextWatch: 'Next guard', friend: 'Lost dog', trail: 'Trail', chase: 'Chase'
 };
 export function palette(goal) {
-    return ['dog', goal === 'herd' ? 'sheep' : 'friend', goal === 'herd' ? 'pen' : 'trail',
-        'tree', 'rock', 'hedge', 'water', goal === 'herd' ? 'watch' : 'chase',
-        ...(goal === 'herd' ? predatorKinds : [])];
+    const terrain = ['tree', 'rock', 'hedge', 'water'];
+    return goal === 'herd'
+        ? ['dog', 'watch', 'sheep', 'pen', 'blackSheep', 'blackPen', ...terrain, ...predatorKinds]
+        : ['dog', 'friend', 'trail', ...terrain, 'chase'];
 }
 export function changeGoal(level, goal) {
     if (level.goal === goal)
@@ -65,14 +67,14 @@ export function removeFeature(level, index, trim = false) {
     const removed = new Set(trim ? [index] : members(level.pieces, index));
     return { ...level, pieces: level.pieces.filter((_, i) => !removed.has(i)) };
 }
-// A pen is unique. Picking Pen again moves the existing enclosure intact.
+// A pen is unique per fleece. Moving one keeps its size and the other pen.
 export function placement(level, kind, at) {
-    const pen = kind === 'pen' && level.pieces.find(p => p.kind === 'pen');
+    const pen = isPen(kind) && level.pieces.find(p => p.kind === kind);
     return pen ? clampPiece({ ...pen, ...at }) : makePiece(kind, at.x, at.y, level);
 }
 export function place(level, piece) {
     const pieces = level.pieces.slice();
-    const pen = piece.kind === 'pen' ? pieces.findIndex(p => p.kind === 'pen') : -1;
+    const pen = isPen(piece.kind) ? pieces.findIndex(p => p.kind === piece.kind) : -1;
     const index = pen < 0 ? pieces.length : pen;
     pieces[index] = piece;
     return { level: { ...level, pieces }, index };

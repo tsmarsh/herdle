@@ -9,9 +9,11 @@ import Vector from './vector.js';
 export type { Weather } from './story.js';
 
 const dogs = ['ace', 'shep', 'duke', 'fido'] as const;
-const kinds = ['dog', 'sheep', 'pen', 'tree', 'rock', 'hedge', 'water', 'watch', 'friend', 'trail', 'chase', 'nextWatch', ...predatorKinds] as const;
+const kinds = ['dog', 'sheep', 'pen', 'blackSheep', 'blackPen', 'tree', 'rock', 'hedge', 'water', 'watch', 'friend', 'trail', 'chase', 'nextWatch', ...predatorKinds] as const;
 export type DogId = typeof dogs[number];
 export type Kind = typeof kinds[number];
+export function isPen(kind: Kind) { return kind === 'pen' || kind === 'blackPen'; }
+export function isSheep(kind: Kind) { return kind === 'sheep' || kind === 'blackSheep'; }
 export interface Point { x: number; y: number }
 export interface Piece extends Point {
     kind: Kind;
@@ -76,6 +78,7 @@ export function levelFromChapter(index: number): Level {
         pieces.push({ kind, x: x + width / 2, y: y + height / 2, width, height });
     }
     if (!journey.lostDogs.length) rectangle('pen', field.pen);
+    if (field.blackPen) rectangle('blackPen', field.blackPen);
     for (const bank of field.water) rectangle('water', bank);
     const terrain = index === 2 ? 'hedge' : index === 3 ? 'tree' : 'rock';
     for (const {pos, radius} of field.obstacles) pieces.push({ kind: terrain, ...pos, radius });
@@ -83,6 +86,7 @@ export function levelFromChapter(index: number): Level {
         for (const {x, y} of points) pieces.push({ kind, x, y });
     }
     add('sheep', field.sheepSpawns);
+    add('blackSheep', lesson.blackFlock);
     for (const visitor of lesson.predators ?? []) pieces.push({ ...visitor });
     add('trail', lesson.trail);
     add('chase', lesson.chase);
@@ -106,9 +110,9 @@ export function clampPiece(piece: Piece): Piece {
     const p = { ...piece };
     // Sheep keep a wider margin against the perimeter. Trees in the orchard
     // intentionally extend slightly past the fence.
-    let dx = p.kind === 'sheep' ? 32 : 12, dy = dx;
-    if (p.kind === 'pen' || p.kind === 'water') {
-        const pen = p.kind === 'pen';
+    let dx = isSheep(p.kind) ? 32 : 12, dy = dx;
+    const pen = isPen(p.kind);
+    if (pen || p.kind === 'water') {
         p.width = clamp(p.width ?? (pen ? 290 : 160), pen ? 160 : 60, pen ? 450 : 1200);
         p.height = clamp(p.height ?? (pen ? 300 : 200), pen ? 160 : 60, pen ? 450 : 900);
         dx = p.width / 2;
@@ -190,16 +194,22 @@ export function createLevelSession(level: Level) {
     }));
     const obstacles = collisionObstacles(level);
     const water = of('water').map(rectangle);
-    const enclosure = of('pen')[0];
+    function enclosure(kind: 'pen' | 'blackPen') {
+        const piece = of(kind)[0];
+        if (!piece || level.goal !== 'herd') return;
+        const {x, y, width, height} = rectangle(piece);
+        return new Pen(x, y, width, height);
+    }
     // The flock engine takes a pen even while the author is moving a gate or
     // building a reunion. Keep the unused rails clear of the entire field.
-    const {x, y, width, height} = enclosure && level.goal === 'herd' ? rectangle(enclosure)
-        : { x: -3000, y: -3000, width: 290, height: 300 };
-    const field = { pen: new Pen(x, y, width, height), obstacles, water, sheepSpawns: points('sheep') };
+    const pen = enclosure('pen') ?? new Pen(-3000, -3000, 290, 300);
+    const blackPen = enclosure('blackPen');
+    const field = { pen, blackPen, obstacles, water, sheepSpawns: points('sheep') };
     return createLessonSession({
         starts, field, par: { ...level.par },
         lesson: {
             predators: predatorsOf(level),
+            blackPen, blackFlock: points('blackSheep'),
             team: team.length, weather: level.weather, sheepVoice: level.sheepVoice, timid: level.timid,
             friends: friends.length ? points('friend') : undefined, water,
             trail: points('trail'), chase: points('chase'), watches: points('watch'),
@@ -241,7 +251,7 @@ function parsePiece(raw: unknown): Piece {
     const piece: Piece = { kind, x: number(value.x), y: number(value.y) };
     if (kind === 'dog' || kind === 'friend') piece.dog = choice(value.dog, dogs, 'dog');
     if (terrain(piece)) piece.radius = number(value.radius);
-    if (kind === 'pen' || kind === 'water') {
+    if (isPen(kind) || kind === 'water') {
         piece.width = number(value.width);
         piece.height = number(value.height);
     }
@@ -275,8 +285,10 @@ export function parseLevel(raw: unknown): Level {
     const pieces = Array.from(value.pieces, parsePiece);
     const roster = pieces.filter(p => p.dog).map(p => p.dog);
     if (new Set(roster).size !== roster.length) throw new Error('Each dog can appear only once.');
-    if (pieces.filter(p => p.kind === 'pen').length > 1) throw new Error('Use only one pen.');
-    if (pieces.filter(p => p.kind === 'sheep').length > 12) throw new Error('Use up to 12 sheep.');
+    for (const kind of ['pen', 'blackPen']) {
+        if (pieces.filter(p => p.kind === kind).length > 1) throw new Error('Use only one pen per fleece.');
+    }
+    if (pieces.filter(p => isSheep(p.kind)).length > 12) throw new Error('Use up to 12 sheep.');
     return {
         version: 1, name: value.name, pieces,
         goal: choice(value.goal, ['herd', 'reunion'], 'goal'),
@@ -301,26 +313,33 @@ export function issues(level: Level): string[] {
     catch (error) { return [(error as Error).message]; }
     const errors: string[] = [];
     const of = (kind: Kind) => subset(level, kind);
-    const team = of('dog'), friends = of('friend'), flock = of('sheep'), [pen] = of('pen');
+    const team = of('dog'), friends = of('friend'), white = of('sheep'), black = of('blackSheep');
+    const flock = white.concat(black), pens = of('pen').concat(of('blackPen'));
+    const [pen] = of('pen'), [blackPen] = of('blackPen');
     const watches = of('watch'), next = of('nextWatch');
     const predators = predatorsOf(level);
     if (!team.length) errors.push('Place a dog to lead the way.');
     if (level.goal === 'herd') {
         const needed = predators.reduce((count, p) => count + dogsNeeded(p.kind), 0);
         if (needed > team.length) errors.push('Use at least ' + needed + ' dogs to hold back the predators.');
-        if (pen && predators.some(p => inside(p, pen, 12))) errors.push('Start the predators outside the pen.');
-        if (!flock.length) errors.push('Add at least one sheep.');
-        if (!pen) errors.push('Add a pen for the flock.');
+        if (pens.some(p => predators.some(visitor => inside(visitor, p, 12)))) errors.push('Start the predators outside the pen.');
+        const sorting = !!(black.length || blackPen);
+        if (!white.length) errors.push(sorting ? 'Add a white sheep to split the flock.' : 'Add at least one sheep.');
+        if (!pen) errors.push(sorting ? 'Add a white pen for the white sheep.' : 'Add a pen for the flock.');
+        if (black.length && !blackPen) errors.push('Add a black pen for the black sheep.');
+        if (blackPen && !black.length) errors.push('Add a black sheep for the black pen.');
+        if (pen && blackPen && Math.abs(pen.x - blackPen.x) < (pen.width! + blackPen.width!) / 2 &&
+            Math.abs(pen.y - blackPen.y) < (pen.height! + blackPen.height!) / 2) errors.push('Move the pens apart.');
         if (friends.length || of('trail').length || of('chase').length) errors.push('Remove the reunion pieces.');
         if (watches.length && watches.length >= team.length) errors.push('Leave one dog free to herd after covering every watch.');
         if (next.length && next.length !== watches.length) errors.push('Match the number of first and second watches.');
         if (crowded(watches, 148) || crowded(next, 148)) errors.push('Space the watches farther apart.');
-        if (pen && flock.some(s => inside(s, pen, 8))) errors.push('Start the sheep outside the pen.');
+        if (pens.some(p => flock.some(s => inside(s, p, 8)))) errors.push('Start the sheep outside the pen.');
     } else {
         if (predators.length) errors.push('Remove predators from the reunion.');
         if (!friends.length) errors.push('Place a lost dog to find.');
         if (friends.length > team.length) errors.push('Each lost dog needs a rescuer.');
-        if (flock.length || pen || watches.length || next.length) errors.push('Remove the herding pieces.');
+        if (flock.length || pens.length || watches.length || next.length) errors.push('Remove the herding pieces.');
         if (friends.length > 1 && of('chase').length) errors.push('Use chase points with just one lost dog.');
         if (crowded(friends, 180)) errors.push('Space the lost dogs farther apart.');
         if (team.some(d => friends.some(f => distance(d, f) < 90))) errors.push('Start the dogs farther from their lost friends.');
@@ -328,8 +347,8 @@ export function issues(level: Level): string[] {
     if (crowded([...team, ...friends, ...flock, ...predators], 24)) errors.push('Give each animal its own starting space.');
     const water = of('water'), obstacles = collisionObstacles(level);
     for (const p of level.pieces) {
-        if (p.kind === 'water' || p.kind === 'pen' || terrain(p)) continue;
-        const r = p.kind === 'sheep' ? 8 : 12;
+        if (p.kind === 'water' || isPen(p.kind) || terrain(p)) continue;
+        const r = isSheep(p.kind) ? 8 : 12;
         if (water.some(w => inside(p, w, r)) || obstacles.some(o => distance(p, o.pos) < o.radius + r)) {
             errors.push('Move animals and markers clear of water and obstacles.');
             break;

@@ -4,7 +4,7 @@ import { animalPose } from './animal-motion.js';
 import { drawAnimal } from './animals.js';
 import { DEFAULT_CONFIG } from './config.js';
 import { Dog, Pen, Sheep } from './entities.js';
-import type { DogId, Kind, Piece, Point } from './level.js';
+import { isPen, isSheep, type DogId, type Kind, type Piece, type Point } from './level.js';
 import { boulder, flood, hedge, type Layer, onGround, paintPen, tree } from './meadow.js';
 import { depth, paintBadge, paintHeart, project } from './renderer.js';
 
@@ -20,13 +20,14 @@ export function atPoint(c: Brush, p: Point, paint: () => void) {
     c.restore();
 }
 
-export function drawPen(c: Brush, p: Piece, layers: Layer[]) {
+export function drawPen(c: Brush, p: Piece, layers: Layer[], sorting: boolean) {
     const width = p.width!, height = p.height!;
     const pen = new Pen(p.x-width/2, p.y-height/2, width, height);
     let seed = 6935;
     onGround(c, () => paintPen(c, 1200, pen, () => (seed = seed * 16807 % 2147483647) / 2147483647,
         (x, y, model) => layers.push({ depth: depth({x,y}), draw: () => model(c,x,y) }),
-        (_w, _h, _left, _top, paint) => (ctx, x, y) => atPoint(ctx, {x,y}, () => paint(ctx))));
+        (_w, _h, _left, _top, paint) => (ctx, x, y) => atPoint(ctx, {x,y}, () => paint(ctx)),
+        sorting ? p.kind === 'blackPen' : undefined));
 }
 
 export function terrain(c: Brush, piece: Piece, variety: number) {
@@ -96,20 +97,20 @@ export function marker(c: Brush, kind: Kind, scale: number) {
     c.restore();
 }
 
-export function preview(c: Brush, piece: Piece, scale: number, icon = false) {
+export function preview(c: Brush, piece: Piece, scale: number, icon = false, sorting = false) {
     const {kind, dog} = piece;
-    if (kind === 'pen') {
+    if (isPen(kind)) {
         const layers: Layer[] = [];
-        drawPen(c, piece, layers);
+        drawPen(c, piece, layers, icon || sorting || kind === 'blackPen');
         for (const layer of layers.sort((a,b) => a.depth - b.depth)) layer.draw();
         return;
     }
     atPoint(c, piece, () => {
         if (isPredator(kind)) {
             drawPredator(c,kind,predatorPose({kind, angle: .62, held: false, moving: false}, 0, 0, true));
-        } else if (kind === 'dog' || kind === 'friend' || kind === 'sheep') {
+        } else if (kind === 'dog' || kind === 'friend' || isSheep(kind)) {
             const config = DEFAULT_CONFIG.dogs.find(d => d.id === dog) ?? DEFAULT_CONFIG.dogs[0];
-            const animal = kind === 'sheep' ? new Sheep(0, 0, 150) :
+            const animal = isSheep(kind) ? new Sheep(0, 0, 150, kind === 'blackSheep') :
                 new Dog(config.id, config.name, config.key, config.color, 0, 0, config.personality);
             drawAnimal(c, animal, animalPose(animal, 0, 0, 0, undefined, true));
             if (kind === 'friend' && icon) {
@@ -127,8 +128,9 @@ export function preview(c: Brush, piece: Piece, scale: number, icon = false) {
 const frames: Record<Kind, [number, number, number]> = {
     coyote: [85, 88, 18], wolf: [95, 92, 18], bear: [102, 106, 21],
     dog: [76, 76, 19], sheep: [76, 70, 16], friend: [93, 88, 25],
+    blackSheep: [76, 70, 16], blackPen: [242, 285, 54],
     tree: [140, 144, 49], rock: [124, 110, 14], hedge: [150, 151, 21],
-    water: [262, 188, 0], pen: [264, 222, 18],
+    water: [262, 188, 0], pen: [242, 285, 54],
     trail: [80, 80, 0], chase: [66, 54, 0], watch: [80, 80, 0], nextWatch: [88, 82, 0]
 };
 
@@ -150,11 +152,11 @@ export function drawIcon(canvas: HTMLCanvasElement, kind: Kind, dog?: DogId) {
     const [span, rise, offset] = frames[kind];
     const c = iconContext(canvas, span, rise);
     if (!c) return;
-    c.translate(kind === 'pen' ? -18 : kind === 'friend' ? -5 : 0, offset);
+    c.translate(kind === 'friend' ? -5 : 0, offset);
     const piece: Piece = {kind, dog, x: 0, y: 0};
-    if (kind === 'pen' || kind === 'water') {
-        piece.width = kind === 'pen' ? 160 : 190;
-        piece.height = kind === 'pen' ? 160 : 161;
+    if (isPen(kind) || kind === 'water') {
+        piece.width = isPen(kind) ? 160 : 190;
+        piece.height = isPen(kind) ? 160 : 161;
         piece.x = 900;
         piece.y = 450;
         const center = project(piece);

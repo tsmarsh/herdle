@@ -2,7 +2,7 @@ import { isPredator } from './predators.js';
 import { guardCircle } from './predator-art.js';
 import { type Joined, joinedFeatures, outlineFeature, pond, wall } from './level-shore.js';
 import { type Bounds, type Corner, bounds, corners } from './boundaries.js';
-import type { Level, LevelSession, Piece, Point } from './level.js';
+import { isPen, isSheep, type Level, type LevelSession, type Piece, type Point } from './level.js';
 import { atPoint, drawPen, iconContext, marker, preview, terrain } from './level-art.js';
 import { brokenFence, type Layer, onGround, pasture, plantFlowers, shadow, SpriteCache } from './meadow.js';
 import Renderer, { depth, project } from './renderer.js';
@@ -88,16 +88,20 @@ function watchOffset(pieces: Piece[], p: Piece, unit: number) {
 // heart above a lost dog. A small screen keeps a finger-sized hit area.
 export function pickPiece(pieces: Piece[], ground: Point, scale: number): number {
     const tap = project(ground);
+    const sorting = pieces.some(p => p.kind === 'blackPen');
     let best = -1, nearest = Infinity;
     pieces.forEach((p, i) => {
         const delta = tap.sub(project(p)).sub(watchOffset(pieces, p, scale));
         const x = Math.abs(delta.x), y = delta.y;
         let score = Infinity;
-        if (p.kind === 'water' || p.kind === 'pen') {
-            const pad = p.kind === 'pen' ? 12 : 0;
+        if (p.kind === 'water' || isPen(p.kind)) {
+            const pad = isPen(p.kind) ? 12 : 0;
             if (Math.abs(ground.x-p.x) <= p.width!/2 + pad && Math.abs(ground.y-p.y) <= p.height!/2 + pad) {
                 score = 5 + delta.mag()/1600;
-            } else if (p.kind === 'pen') {
+            } else if (isPen(p.kind) && sorting) {
+                const post = project({x: p.x, y: p.y-p.height!/2});
+                if (Math.abs(tap.x-post.x) <= 55 && tap.y > post.y-127 && tap.y < post.y) score = 4;
+            } else if (isPen(p.kind)) {
                 const flag = project({x: p.x + (p.x < width/2 ? -1 : 1)*p.width!/2, y: p.y-p.height!/2});
                 if (tap.x >= flag.x-10 && tap.x <= flag.x+48 && tap.y > flag.y-80 && tap.y < flag.y) score = 4;
             }
@@ -110,7 +114,7 @@ export function pickPiece(pieces: Piece[], ground: Point, scale: number): number
                 : Math.hypot(ground.x-p.x, ground.y-p.y);
             if (distance <= 1.08 || footprint <= r) score = 2 + distance;
         } else {
-            const animal = p.kind === 'dog' || p.kind === 'sheep' || p.kind === 'friend';
+            const animal = p.kind === 'dog' || isSheep(p.kind) || p.kind === 'friend';
             const predator = isPredator(p.kind);
             const distance = Math.hypot(x, y+(predator ? 22 : animal ? 16 : 0));
             const hit = Math.max(predator ? 48 : 38, 14/scale);
@@ -264,7 +268,7 @@ class Landscape {
                 if (!join) atPoint(c, p, () => terrain(c, p, 0));
                 else if (index === join.indices[0]) pond(c, pieces, join);
             }
-            if (p.kind === 'pen') drawPen(c, p, layers);
+            if (isPen(p.kind)) drawPen(c, p, layers, !!session.field.blackPen);
             if (!p.radius) continue;
             const variety = p.kind === 'tree' ? trees++ : rocks++;
             layers.push({depth: depth(p), draw: () => obstacle(c,p,index,variety,join)});
@@ -315,7 +319,7 @@ class Landscape {
             if (options.ghost) {
                 c.save();
                 c.globalAlpha = .68;
-                preview(c, options.ghost, unit);
+                preview(c, options.ghost, unit, false, !!session.field.blackPen);
                 c.restore();
                 outline(c, options.ghost, unit, true);
             }
@@ -373,7 +377,8 @@ export class LevelView {
         // extra sky, but the ground must not shift underneath a moving tool.
         this.camera.headroom = 0;
         for (const p of this.level?.pieces ?? []) {
-            const rise = p.kind === 'tree' ? 2.15*p.radius! : p.kind === 'friend' ? 114 : 0;
+            const rise = p.kind === 'tree' ? 2.15*p.radius! : p.kind === 'friend' ? 114 :
+                isPen(p.kind) && this.session.field.blackPen ? 127 + p.height!*.94*.36 : 0;
             this.camera.headroom = Math.max(this.camera.headroom, rise - project(p).y - 72);
         }
         this.camera.frame(1, true);

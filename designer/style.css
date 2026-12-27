@@ -107,6 +107,7 @@ button.small { width: 33px; height: 33px; min-height: 33px; min-width: 33px; mar
 }
 #palette canvas { width: 100%; pointer-events: none }
 #tiles canvas { height: clamp(42px, 6.6vh, 63px) }
+#tiles [data-piece$="Sheep"], #tiles [data-piece="sheep"], #tiles [data-piece$="Pen"], #tiles [data-piece="pen"] { font-size: 13px; line-height: 1.1 }
 #predators { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border) }
 #predator-heading { margin: 0 4px 9px; font-size: 17px; font-weight: 600 }
 #predator-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px }
@@ -115,7 +116,7 @@ button.small { width: 33px; height: 33px; min-height: 33px; min-width: 33px; mar
 .requirement { display: flex; align-items: center; gap: 3px; font-size: 13px; color: #78522e; font-weight: 600 }
 .requirement svg { width: 14px; height: 14px }
 @media (min-width: 941px) and (min-height: 591px) {
-    #palette:has(#predators:not([hidden])) #tiles canvas { height: clamp(24px, 13vh - 54px, 63px) }
+    #tiles[data-goal="herd"] canvas { height: clamp(24px, 12vh - 58px, 63px) }
 }
 #palette button[aria-pressed="true"] { background: var(--pale); border-color: #4f9461; box-shadow: inset 0 0 0 1px #4f9461, 0 2px 0 #92b18a }
 .stage { min-width: 0; min-height: 0; position: relative; align-self: stretch; grid-column: 2; grid-row: 1; margin: 0 -9px }
@@ -284,6 +285,7 @@ dialog .heading button { min-height: 36px; margin: -6px -6px -6px 0 }
     #predator-tiles button { flex-direction: row; padding: 2px 0; gap: 7px; font-size: 14px }
     #predator-tiles canvas { width: 45px; height: 37px }
     #tiles { grid-template-columns: repeat(8, 1fr); gap: 6px }
+    #tiles[data-goal="herd"] { grid-template-columns: repeat(10, 1fr) }
     #tiles canvas { height: 44px }
     #tiles button { font-size: 14px; padding: 3px 0 5px; border-radius: 12px }
     #hint { padding-inline: 5px; font-size: 15px; margin-bottom: 7px }
@@ -306,6 +308,7 @@ dialog .heading button { min-height: 36px; margin: -6px -6px -6px 0 }
     .requirement { gap: 1px; font-size: 12px }
     .requirement svg { width: 12px; height: 12px }
     #tiles { grid-template-columns: repeat(4, 1fr) }
+    #tiles[data-goal="herd"] { grid-template-columns: repeat(5, 1fr) }
     #tiles button { font-size: 13px; padding-block: 2px 4px; gap: 0 }
     #tiles canvas { height: clamp(32px, 5.5vh, 47px) }
     .tools { gap: 5px; justify-content: center }

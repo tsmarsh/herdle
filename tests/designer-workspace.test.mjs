@@ -278,3 +278,25 @@ test('a horizontal nudge after a corner resize does not disturb the vertical pos
     const moved = transform(resized, selected, { x: -1, y: 0 }, false);
     for (const i of selected) assert.equal(moved.pieces[i].y, resized.pieces[i].y);
 });
+
+test('each fleece keeps its own pen when moving, resizing and reloading the draft', () => {
+    const store = browser();
+    const draft = new Workspace(() => store);
+    draft.add(blankLevel());
+    for (const kind of ['blackSheep', 'blackPen']) {
+        assert.ok(palette('herd').includes(kind));
+        assert.ok(!palette('reunion').includes(kind));
+        const x = kind === 'blackPen' ? 170 : 450;
+        draft.edit(place(draft.level, placement(draft.level, kind, {x, y: 195})).level);
+    }
+    const original = draft.level.pieces[2];
+    draft.edit(setMeasurement(draft.level, 4, 'width', 240));
+    draft.edit(place(draft.level, placement(draft.level, 'blackPen', {x: 880, y: 155})).level);
+    const {level} = new Workspace(() => store);
+    assert.deepEqual(level.pieces[2], original);
+    assert.deepEqual(level.pieces.slice(4), [{kind: 'blackPen', x: 880, y: 155, width: 240, height: 300}]);
+    assert.ok(issues(level).includes('Move the pens apart.'));
+    draft.history(false);
+    assert.deepEqual(issues(draft.level), []);
+    assert.ok(!changeGoal(level, 'reunion').pieces.some(p => p.kind.startsWith('black')));
+});

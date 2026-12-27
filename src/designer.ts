@@ -1,5 +1,5 @@
 import {
-    blankLevel, createLevelSession, issues, levelFromChapter, starterLevel,
+    blankLevel, createLevelSession, isPen, isSheep, issues, levelFromChapter, starterLevel,
     type Kind, type Level, type Piece, type Point, type Weather
 } from './level.js';
 import { LevelView, drawFeatureIcon, drawIcon } from './level-view.js';
@@ -200,7 +200,7 @@ function instruction() {
         hint = name + (piece.radius || piece.width ? ' · Drag a corner to resize' :
             mobile.matches ? ' selected · Tap the sliders to edit' : ' selected · Drag or use arrow keys to move');
     } else if (brush) {
-        hint = brush === 'pen' && pieces.some(p => p.kind === 'pen') ? 'Choose a new spot for the pen' :
+        hint = isPen(brush) && pieces.some(p => p.kind === brush) ? 'Choose a new spot for the ' + labels[brush].toLowerCase() :
             joiningHints[brush] ?? 'Place ' + labels[brush].toLowerCase() + ' on the pasture';
     } else if (tool === 'erase') hint = 'Erase one item or trim a joined section';
     else if (tool === 'pan') hint = 'Drag to pan the pasture';
@@ -354,6 +354,9 @@ function inspect() {
     if (isPredator(p.kind)) {
         choice('Predator', predatorKinds.map(kind => [kind, labels[kind]]), p.kind, kind => update({ kind: kind as PredatorKind }));
     }
+    if (isSheep(p.kind)) {
+        choice('Fleece', [['sheep', 'White'], ['blackSheep', 'Black']], p.kind, kind => update({ kind: kind as Kind }));
+    }
     if (p.kind === 'watch' || p.kind === 'nextWatch') {
         choice('Guard shift', [['watch', 'First'], ['nextWatch', 'Second']], p.kind, kind => update({ kind: kind as Kind }));
     }
@@ -371,14 +374,17 @@ function inspect() {
     value('y', 0, 900);
     if (p.radius && !joined) value('radius', 30, 110);
     if (p.width || joined) {
-        const pen = p.kind === 'pen';
+        const pen = isPen(p.kind);
         value('width', pen ? 160 : 60, pen ? 450 : p.radius ? undefined : 1200);
         value('height', pen ? 160 : 60, pen ? 450 : p.radius ? undefined : 900);
     }
     syncMeasurements(level().pieces, indices);
     setText('remove-label', joined ? 'Remove ' + (p.kind === 'rock' ? 'wall' : joinedNames[p.kind]!.toLowerCase()) : 'Remove');
     const notes: Partial<Record<Kind, string>> = {
-        pen: 'The gate faces the middle of the field.',
+        pen: 'The gate faces the middle of the field. White sheep go here.',
+        blackPen: 'Black sheep go here. Leave room to reach the gate facing the middle of the field.',
+        blackSheep: 'Add a black pen for this sheep and a white one for the rest of the flock.',
+        sheep: 'Add a black sheep and its pen to make a sorting challenge.',
         watch: 'Leave a dog at each shield while another herds.',
         nextWatch: 'A second shift replaces the first once the flock clears the obstacles.',
         trail: 'Gold paw marks guide the lead dog. They are optional in play.',
@@ -859,8 +865,9 @@ function advance(seconds: number) {
     setText('time', (elapsedTicks / 60).toFixed(1) + 's');
     const dogs = team().filter(d => d.selected);
     const hint = journey.feedback.startsWith('Deep water') ? 'Deep water! Go around the bank.' :
-        journey.predators.length && journey.feedback ? journey.feedback :
+        (journey.predators.length || journey.blackPen) && journey.feedback ? journey.feedback :
         !dogs.length ? 'Choose a dog to move' :
+        journey.blackPen ? 'Separate the flock. Guide each sheep to the pen with the matching fleece.' :
         controller.active && !dogsUsed ? (packStick.visible ? 'Choose dogs with the right stick. ' : '') + 'Steer with the left stick.' :
         packStick.visible && !dogsUsed ? 'Choose dogs on the right. Steer on the left or tap the field.' :
         joystick.visible && !dogsUsed ? 'Drag the stick to steer or tap the field to send a dog' :
