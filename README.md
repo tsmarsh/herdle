@@ -6,6 +6,7 @@ A storm has scattered four sheepdogs across a voxel farm. [Play The Way Home](ht
 
 Serve the project directory over HTTP, for example with `npx serve .`, and open the local URL it prints. The story opens with Ace selected. Choose **Find Shep** and follow the heart. A gold paw suggests where to put a dog. It moves as the flock moves. The blue shield marks a gap that needs guarding.
 
+- On a touchscreen, drag the paw on the joystick to steer the selected dogs. Nudge it to walk, push farther to run, and lift your thumb to stop. The stick works in the browser and in designer playtests.
 - Click or tap the field to send selected dogs there. Pick another spot to redirect them, or the same spot to cancel.
 - To steer a sheep, put a dog on the side opposite the way you want her to go. Follow behind to keep her moving. Swing out wide to change sides without startling her, or back off to let her settle.
 - Select dogs with **A/S/D/F**. Hold several keys together to select a group, or toggle dogs by tapping them or their portraits.
@@ -14,7 +15,7 @@ Serve the project directory over HTTP, for example with `npx serve .`, and open 
 - Use the chapter menu to revisit any field in **The Way Home**. The game saves completed chapters and where to resume on this device.
 - Press **P** to pause, resume with the button or restart the field. Open settings with **Escape** or the gear button to adjust dog personalities and sheep behavior.
 
-Your first dog order starts the stopwatch. Each order counts as one click, even when you send several dogs together. Redirecting or cancelling counts too. Selecting dogs and moving the camera are free. The clock pauses with the game and stops when you finish the field. Restarting or opening another field resets both counters.
+Your first dog order starts the stopwatch. Each order counts as one click, even when you send several dogs together. A continuous joystick drag counts once, even when you turn around or return to the center. Tapping to redirect or cancel a destination counts as another order. Selecting dogs and moving the camera are free. The clock pauses with the game and stops when you finish the field. Restarting or opening another field resets both counters.
 
 Each field awards up to **three golden sheep**. Earn one for finishing, one for meeting the time target and one for staying within both the click and dog targets. A dog counts once when you give it an order, however many times you send it. The chapter menu keeps your best run on this device. Ties go to the fastest run, then to fewer clicks and finally fewer dogs. Earlier completions keep their checkmark until you replay them for a score.
 
@@ -118,7 +119,8 @@ src/
   passages.ts    Field names, lesson groups, clues and story cards shared by all platforms
   entities.ts    Dog movement, sheep state, obstacles and pens
   flock.ts       Sheep steering, flock interactions, collisions and pen entry
-  renderer.ts    Orthographic camera, ground picking, selection and destinations
+  renderer.ts    Orthographic camera, ground picking, steering projection and selection
+  joystick.ts    Touch and keyboard input for the on-screen steering stick
   meadow.ts      Camera-sized voxel scenery cache, direct drawing fallback and depth sorting
   weather.ts     Cloud banks, rain, splashes and puddle ripples
   animals.ts     Animated block models for dogs and sheep

@@ -3,7 +3,8 @@ import { Dog } from './entities.js';
 import { chapters, weatherForChapter } from './story.js';
 import { passages } from './passages.js';
 import { createSession } from './session.js';
-import Renderer from './renderer.js';
+import Renderer, { groundSteering } from './renderer.js';
+import { Joystick } from './joystick.js';
 import { encodeJourney, progressKey, restoreJourney } from './progress.js';
 import { betterScore, type Scorecard } from './score.js';
 import Vector from './vector.js';
@@ -76,13 +77,24 @@ class Game {
     private best: Map<number, Scorecard>;
     private sound = new SoundEngine();
     private audioEnabled = false;
-    private coarsePointer = matchMedia('(pointer: coarse)');
+    private readonly joystick: Joystick;
+    private steeringDog?: Dog;
     private worldWidth = 1200;
     private worldHeight = 900;
 
     constructor() {
         this.canvas = element('game-canvas') as HTMLCanvasElement;
         this.renderer = new Renderer(this.canvas, this.worldWidth, this.worldHeight);
+        this.joystick = new Joystick(document.querySelector('footer')!, (x, y) => {
+            const direction = groundSteering(x, y);
+            if (!this.session.steer(direction.x, direction.y)) return;
+            this.steeringDog = this.activeDogs.find(d => d.selected);
+            this.renderer.aim = null;
+            this.sound.voice(this.session.takeVoice());
+        }, () => {
+            this.steeringDog = undefined;
+            this.session.stopSteering();
+        });
         this.setupInput();
         this.setupConfigUI();
         element('levels').addEventListener('click', () => this.showChapters());
@@ -139,6 +151,7 @@ class Game {
     }
 
     private loadChapter(index: number): void {
+        this.joystick.reset();
         this.sound.stopCues();
         this.session = createSession(index, this.config);
         const { chapter, journey, dogs } = this.session;
@@ -174,6 +187,7 @@ class Game {
     }
 
     private showStory(beat: typeof opening): void {
+        this.joystick.setEnabled(false);
         element('story-title').textContent = beat.title;
         element('story-passage').textContent = beat.passage;
         element('story-action').textContent = beat.action;
@@ -188,6 +202,8 @@ class Game {
     private enterField(): void {
         element('story-card').hidden = true;
         element('hud').hidden = element('controls-hint').hidden = false;
+        this.joystick.setEnabled(true);
+        this.updateHint();
         this.canvas.focus();
         this.updateView();
         this.resize();
@@ -204,6 +220,7 @@ class Game {
     }
 
     private updateView(): void {
+        if (document.querySelector('dialog[open]')) this.joystick.reset();
         this.updateAudio();
         const story = !element('story-card').hidden && element('story-title').textContent;
         document.title = (document.querySelector('dialog[open] h2')?.textContent || story || this.chapterTitle) + ' · Herdle';
@@ -237,7 +254,7 @@ class Game {
     private hint(): string {
         const { chapter, journey } = this.session;
         const selected = this.activeDogs.filter(d => d.selected);
-        const action = this.coarsePointer.matches ? 'Tap' : 'Click';
+        const action = this.joystick.visible ? 'Tap' : 'Click';
         if (journey.feedback) return journey.feedback;
         const guards = journey.guards;
         const waiting = this.activeDogs.filter(d => guards.includes(d) ||
@@ -255,6 +272,7 @@ class Game {
             if (waiting.length < journey.gaps.length) return 'Send ' + selected[0].name + ' to an open gap.';
             if (this.renderer.showGuide) return 'Leave the guards in place. Keep moving ' + selected[0].name + ' behind the flock.';
         }
+        if (chapter === 0 && this.joystick.visible) return 'Drag the stick to steer Ace or tap the heart above Shep.';
         if (chapter === 0) return action + ' the grass to move Ace. Aim for the heart above Shep.';
         if (chapter === 2 && journey.guidePoint) return action + ' the gold paw to steer Ace round the end of the hedge.';
         if (chapter === 4) return 'Sheep move away from Ace. ' + action + ' the moving paw to keep him behind the lamb.';
@@ -280,11 +298,13 @@ class Game {
     }
 
     private toggleDog(dog: Dog): void {
+        this.joystick.reset();
         dog.selected = !dog.selected;
         this.updateHUD();
     }
 
     private moveDogs(p: Vector): void {
+        this.joystick.reset();
         const sent = this.session.move(p.x, p.y);
         this.sound.voice(this.session.takeVoice());
         this.updateScore(this.session.step(0));
@@ -292,6 +312,7 @@ class Game {
     }
 
     private pause(): void {
+        element('stick-help').hidden = !this.joystick.visible;
         element('show-hint').hidden = !optionalPaw(this.session.chapter);
         element('show-hint').textContent = this.renderer.showGuide ? 'Hide gold paw' : 'Show gold paw';
         dialog('paused').showModal();
@@ -304,6 +325,7 @@ class Game {
             this.audioEnabled = true;
             this.updateAudio();
         };
+        window.addEventListener('touchstart', enableAudio, { once: true, passive: true });
         window.addEventListener('click', enableAudio, { once: true });
         window.addEventListener('keydown', enableAudio, { once: true });
         window.addEventListener('keydown', e => {
@@ -313,6 +335,7 @@ class Game {
             if (key === 'p' && !e.repeat) return this.pause();
             if (this.chapterComplete) return;
             if (this.activeDogs.some(d => d.key === key)) {
+                this.joystick.reset();
                 this.keysPressed[key] = true;
                 this.activeDogs.forEach(d => d.selected = !!this.keysPressed[d.key]);
                 this.updateHUD();
@@ -337,6 +360,7 @@ class Game {
         });
         const zoom = element('zoom');
         zoom.addEventListener('click', () => {
+            this.joystick.reset();
             this.renderer.zoomed = !this.renderer.zoomed;
             this.updateHUD();
             zoom.setAttribute('aria-pressed', String(this.renderer.zoomed));
@@ -344,6 +368,7 @@ class Game {
         });
         let start = new Vector(), last = new Vector(), dragged = false;
         this.canvas.addEventListener('pointerdown', e => {
+            this.joystick.reset();
             if (!e.isPrimary || e.button !== 0) return;
             this.canvas.setPointerCapture(e.pointerId);
             this.renderer.aim = null;
@@ -351,14 +376,14 @@ class Game {
             dragged = false;
         });
         this.canvas.addEventListener('pointermove', e => {
-            if (!this.canvas.hasPointerCapture(e.pointerId)) return;
+            if (!e.isPrimary || !this.canvas.hasPointerCapture(e.pointerId)) return;
             const p = new Vector(e.clientX, e.clientY);
             if (p.dist(start) > 8) dragged = true;
             if (dragged && this.renderer.zoomed) this.renderer.pan(p.x - last.x, p.y - last.y);
             last = p;
         });
         this.canvas.addEventListener('pointerup', e => {
-            if (dragged || !this.canvas.hasPointerCapture(e.pointerId)) return;
+            if (!e.isPrimary || dragged || !this.canvas.hasPointerCapture(e.pointerId)) return;
             if (this.chapterComplete) return;
             const marker = this.renderer.markerAt(this.session.journey, e.clientX, e.clientY);
             if (marker) return this.moveDogs(marker);
@@ -503,6 +528,7 @@ class Game {
     private update(dt: number): void {
         const { chapter } = this.session;
         const score = this.session.step(dt);
+        if (this.steeringDog) this.renderer.track(this.steeringDog.pos);
         this.sound.voice(this.session.takeVoice());
         for (const { x, y } of this.session.takeDroppings()) {
             this.renderer.droppings.push({ pos: new Vector(x, y), at: this.sceneTime });
