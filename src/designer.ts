@@ -13,6 +13,7 @@ import { chapters } from './story.js';
 import { DEFAULT_CONFIG } from './config.js';
 import SoundEngine from './sound.js';
 import { Joystick } from './joystick.js';
+import { bindDogButton } from './dog-button.js';
 import { groundSteering } from './renderer.js';
 
 const element = (id: string) => document.getElementById(id)!;
@@ -741,7 +742,9 @@ const team = () => session.dogs.filter(d => !session.journey.lostDogs.includes(d
 const held = new Set<string>();
 function pack() {
     element('pack').replaceChildren(...team().map(d => {
-        const b = action(d.name, () => { d.selected = !d.selected; syncDogs(); });
+        const b = document.createElement('button');
+        b.textContent = d.name;
+        bindDogButton(b, () => { d.selected = !d.selected; syncDogs(); });
         b.id = 'dog-' + d.id;
         b.title = d.name + ' (' + d.key.toUpperCase() + ')';
         const face = icon('dog');

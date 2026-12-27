@@ -5,6 +5,7 @@ import { passages } from './passages.js';
 import { createSession } from './session.js';
 import Renderer, { groundSteering } from './renderer.js';
 import { Joystick } from './joystick.js';
+import { bindDogButton } from './dog-button.js';
 import { encodeJourney, progressKey, restoreJourney } from './progress.js';
 import { betterScore, type Scorecard } from './score.js';
 import Vector from './vector.js';
@@ -174,7 +175,7 @@ class Game {
             button.id = 'dog-' + dog.id;
             button.className = 'dog';
             button.innerHTML = '<svg aria-hidden="true"><use href="#dog"/></svg>' + dog.name + ' <kbd>' + dog.key.toUpperCase() + '</kbd>';
-            button.addEventListener('click', () => this.toggleDog(dog));
+            bindDogButton(button, () => this.toggleDog(dog));
             return button;
         }));
         this.canvas.setAttribute('aria-label', this.chapterTitle + ' pasture');
