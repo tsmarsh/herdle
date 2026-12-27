@@ -20,10 +20,11 @@ export function load(index: number): string {
     if (session) sticks.reset();
     session = createSession(index);
     const { chapter, field } = session;
-    const { pen, obstacles, water } = field;
+    const { pen, blackPen, obstacles, water } = field;
+    const rect = ({x, y, width, height}: typeof pen) => ({x, y, width, height});
     return JSON.stringify({
         chapter, weather: weatherForChapter(chapter), water,
-        pen: { x: pen.x, y: pen.y, width: pen.width, height: pen.height },
+        pen: rect(pen), blackPen: blackPen && rect(blackPen),
         obstacles: obstacles.map(({pos, radius}) => ({ ...pos, radius }))
     });
 }
@@ -64,6 +65,7 @@ function pose(animal: Dog | Sheep, index: number, complete: boolean) {
         id: dog ? animal.id : 'sheep-' + index,
         x: animal.pos.x, y: animal.pos.y, angle: animal.angle,
         moving: animal.vel.mag() > 5, selected: dog && animal.selected,
+        black: dog ? undefined : animal.black,
         destination: dog ? animal.destination : null,
         matchedBy: lost ? session.journey.rescuer(animal)?.id : undefined,
         state: dog ? (lost ? 'lost' : 'dog') : animal.state

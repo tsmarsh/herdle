@@ -223,21 +223,26 @@ var Herdle = (() => {
     SheepState2["PENNED"] = "penned";
   })(SheepState || (SheepState = {}));
   var Sheep = class extends Entity {
-    constructor(x, y, warnRadius) {
-      super(x, y, 8, "white");
+    constructor(x, y, warnRadius, black = false) {
+      super(x, y, 8, black ? "black" : "white");
       __publicField(this, "warnRadius");
+      __publicField(this, "black");
       __publicField(this, "state", SheepState.GRAZING);
       this.warnRadius = warnRadius;
+      this.black = black;
     }
   };
 
   // dist/predators.js
   var guardRadius = 160;
+  var startleRadius = 205;
+  var sprint = { coyote: 165, wolf: 255, bear: 220 };
   function dogsNeeded(kind) {
     return { coyote: 1, wolf: 2, bear: 3 }[kind];
   }
   function spawnPredator({ kind, x, y }) {
-    return { kind, pos: new Vector(x, y), angle: 1.9, moving: false, guardedBy: 0, held: false };
+    const pos = new Vector(x, y);
+    return { kind, pos, intercept: pos, angle: 1.9, moving: false, guardedBy: 0, held: false };
   }
   function clear(a, b, field, radius = 0) {
     const v = b.sub(a);
@@ -253,11 +258,11 @@ var Herdle = (() => {
       const dx = (a.x + b.x) / 2 - (x + width3 / 2), dy = (a.y + b.y) / 2 - (y + height3 / 2);
       return Math.abs(dx) < w + Math.abs(v.x) / 2 && Math.abs(dy) < h + Math.abs(v.y) / 2 && (!length2 || Math.abs(dx * v.y - dy * v.x) < w * Math.abs(v.y) + h * Math.abs(v.x));
     }
-    return !crosses(field.pen) && !field.water.some(crosses);
+    return !crosses(field.pen) && !(field.blackPen && crosses(field.blackPen)) && !field.water.some(crosses);
   }
   function guardSpot(predator, dog, dogs, field) {
-    const center = predator.pos;
-    for (const radius of [110, 72]) {
+    const center = predator.intercept;
+    for (const radius of [96, 72]) {
       for (const i of [5, 3, 1, 7, 11, 9, 0, 2, 4, 6, 8, 10]) {
         const angle = i * Math.PI / 6;
         const spot = center.add(new Vector(Math.cos(angle), Math.sin(angle)).mul(radius));
@@ -300,21 +305,29 @@ var Herdle = (() => {
     const loose = sheep.filter((s) => s.state !== SheepState.PENNED);
     for (const p of predators) {
       p.moving = false;
+      p.intercept = p.pos;
       const target = loose.reduce((best, s) => !best || p.pos.dist(s.pos) < p.pos.dist(best.pos) ? s : best, void 0);
       if (!target)
         continue;
       const towards = target.pos.sub(p.pos);
       p.angle = Math.atan2(towards.y, towards.x);
-      if (p.held || !dt)
+      if (p.held)
         continue;
+      const speed = p.guardedBy ? 24 / p.guardedBy : sprint[p.kind];
       const distance = towards.mag();
-      const speed = p.guardedBy ? 6 : Math.min(34, Math.max(5, (distance - 110) / 2));
       const { x, y } = target.pos;
-      const nearFence = Math.min(x, y, 1200 - x, 900 - y) < 155;
-      const stride = Math.min(speed * dt, distance - (nearFence ? 130 : 74));
+      const room = Math.min(x, y, 1200 - x, 900 - y) - guardRadius;
+      const chase = distance - Math.max(74, startleRadius - room);
+      if (chase <= 0)
+        continue;
+      const direction = towards.div(distance);
+      const ahead = p.pos.add(direction.mul(Math.min(speed * 0.72, chase)));
+      if (clear(p.pos, ahead, field, 12))
+        p.intercept = ahead;
+      const stride = Math.min(speed * dt, chase);
       if (stride <= 0)
         continue;
-      const next = p.pos.add(towards.normalize().mul(stride));
+      const next = p.pos.add(direction.mul(stride));
       if (!clear(p.pos, next, field, 12))
         continue;
       p.pos = next;
@@ -323,7 +336,7 @@ var Herdle = (() => {
     return dogs.filter((d) => !d.waiting || !guards.get(d)?.held);
   }
   function startles(p, sheep, field) {
-    return !p.held && p.pos.dist(sheep.pos) < 120 && clear(p.pos, sheep.pos, field);
+    return !p.held && p.pos.dist(sheep.pos) < startleRadius && clear(p.pos, sheep.pos, field);
   }
 
   // dist/flock.js
@@ -359,7 +372,7 @@ var Herdle = (() => {
       if (!startles(predator, sheep, field))
         continue;
       const away = sheep.pos.sub(predator.pos);
-      pressure = pressure.add(away.normalize().mul(120 - away.mag()));
+      pressure = pressure.add(away.normalize().mul(startleRadius - away.mag()));
       spooked = true;
     }
     let cohesion = new Vector(), alignment = new Vector(), separation = new Vector();
@@ -370,6 +383,8 @@ var Herdle = (() => {
       const offset = other.pos.sub(sheep.pos);
       const distance = offset.mag();
       if (distance >= 160)
+        continue;
+      if (dogs.some((d) => dot(sheep.pos.sub(d.pos), other.pos.sub(d.pos)) <= 0))
         continue;
       count++;
       if (distance < 48) {
@@ -406,11 +421,18 @@ var Herdle = (() => {
     }
     for (const bank of field.water)
       surface(bank.x, bank.y, bank.width, bank.height);
-    const pen = field.pen;
-    const back = pen.center.x < width / 2 ? pen.x : pen.x + pen.width;
-    surface(pen.x, pen.y, pen.width, 0);
-    surface(pen.x, pen.y + pen.height, pen.width, 0);
-    surface(back, pen.y, 0, pen.height);
+    function rails(pen, closed) {
+      const left = pen.center.x < width / 2;
+      surface(pen.x, pen.y, pen.width, 0);
+      surface(pen.x, pen.y + pen.height, pen.width, 0);
+      if (left || closed)
+        surface(pen.x, pen.y, 0, pen.height);
+      if (!left || closed)
+        surface(pen.x + pen.width, pen.y, 0, pen.height);
+    }
+    rails(field.pen, sheep.black);
+    if (field.blackPen)
+      rails(field.blackPen, !sheep.black);
     avoid(new Vector(1, 0), pos.x - 32, 52);
     avoid(new Vector(-1, 0), width - 32 - pos.x, 52);
     avoid(new Vector(0, 1), pos.y - 32, 52);
@@ -433,10 +455,11 @@ var Herdle = (() => {
         sheep.animTime += dt * speed / 20;
       } else
         sheep.animTime = 0;
+      const pen = sheep.black ? field.blackPen : field.pen;
       if (safe) {
         if (speed < 1)
           sheep.vel = new Vector();
-      } else if (field.pen.contains(sheep) && Math.abs(field.pen.center.x - sheep.pos.x) <= field.pen.width / 2 - 24) {
+      } else if (pen?.contains(sheep) && Math.abs(pen.center.x - sheep.pos.x) <= pen.width / 2 - 24) {
         sheep.state = SheepState.PENNED;
       } else if (spooked)
         sheep.state = SheepState.SPOOKED;
@@ -659,9 +682,33 @@ var Herdle = (() => {
       name: "The Honey Tree",
       lesson: "Night Watch",
       hint: "Keep three dogs near the bear. Leave the fourth free to guide both lambs into the pen.",
+      title: "Two little voices",
+      action: "Meet the lambs",
+      passage: "The bear ambles off in search of honey. At first light, a black lamb and a white one peek through the same hole in the hedge. Their mums are calling from opposite pens."
+    },
+    {
+      name: "Chalk and Coal",
+      lesson: "Two flocks",
+      hint: "Slip Ace between the lambs. Guide each one to the sign that matches its wool.",
+      title: "A kiss through the rails",
+      action: "Follow the bleats",
+      passage: "Each little nose finds its mum. Across the lane, two more friends are sticking together like burrs on a tail."
+    },
+    {
+      name: "Between Friends",
+      lesson: "Two flocks",
+      hint: "Run between the pair. Circle back to guide one sheep at a time around the rock.",
+      title: "A breakfast bell",
+      action: "Wake Shep",
+      passage: "The old bell rings. Two flocks hurry to breakfast, jostling for a place beside the water. Ace needs a paw keeping them apart."
+    },
+    {
+      name: "The Breakfast Bell",
+      lesson: "Two flocks",
+      hint: "Send Ace between the pair to the shield. Take Shep along each dry bank to sort the flocks.",
       title: "Home at last",
       action: "Play again",
-      passage: "The bear ambles off in search of honey. Every sheep has grass and water. Ace, Shep, Duke and Fido curl up by the fire. When the rain starts again, nobody stirs."
+      passage: "Four woolly noses dip into the troughs. Ace, Shep, Duke and Fido curl up by the fire. When the rain starts again, nobody stirs."
     }
   ];
 
@@ -813,6 +860,35 @@ var Herdle = (() => {
       obstacles: row(705, [285, 405], 65),
       flock: [at(450, 640), at(615, 600)],
       pen: pasture(640)
+    },
+    // Two flocks came down together. First cut between them in open
+    // grass, then drive along separate paths and finally leave a guard.
+    {
+      team: 1,
+      dogStart: at(600, 630),
+      sheepVoice: "lamb",
+      flock: [at(685, 450)],
+      blackFlock: [at(515, 450)],
+      pen: pasture(400),
+      blackPen: pasture(400, true)
+    },
+    {
+      team: 1,
+      dogStart: at(445, 450),
+      obstacles: row(690, [450], 60),
+      flock: [at(525, 390)],
+      blackFlock: [at(525, 510)],
+      pen: pasture(250),
+      blackPen: pasture(650)
+    },
+    {
+      team: 2,
+      watches: [at(445, 390)],
+      water: [{ x: 545, y: 342, width: 225, height: 100 }],
+      flock: [at(315, 320), at(700, 218)],
+      blackFlock: [at(315, 460), at(755, 533)],
+      pen: pasture(210),
+      blackPen: pasture(595)
     }
   ];
   var chapters = passages.map((p) => p.name);
@@ -820,18 +896,18 @@ var Herdle = (() => {
     return lessons[chapter]?.weather ?? "clear";
   }
   function storyField(chapter) {
-    const { friends, pen, obstacles = [], water = [], flock = [] } = lessons[chapter];
+    const { friends, pen, blackPen, obstacles = [], water = [], flock = [] } = lessons[chapter];
     const meeting = friends?.[0];
     const goal = meeting ? new Pen(meeting.x - 90, meeting.y - 90, 180, 180) : pen;
     if (!goal)
       throw new Error("A lesson needs a reunion or a pen");
-    return { pen: goal, obstacles, water, sheepSpawns: flock };
+    return { pen: goal, ...blackPen && { blackPen }, obstacles, water, sheepSpawns: flock };
   }
   function gate(pen) {
     return at(pen.center.x < 600 ? pen.x + pen.width : pen.x, pen.center.y);
   }
-  function aimFrom(pos, field) {
-    const { obstacles, water, pen } = field;
+  function aimFrom(pos, field, pen = field.pen) {
+    const { obstacles, water } = field;
     const opening = gate(pen);
     const side = pen.center.x < 600 ? -1 : 1;
     const inside = at(opening.x + side * 65, opening.y);
@@ -889,6 +965,9 @@ var Herdle = (() => {
         dog.angle = 2.6;
       });
     }
+    get blackPen() {
+      return this.field.blackPen;
+    }
     get gaps() {
       return (this.changedWatch ? this.lesson.nextWatch : this.lesson.watches) ?? [];
     }
@@ -906,20 +985,37 @@ var Herdle = (() => {
         const more = loose.guardedBy ? " more" : "";
         return `Send ${need}${more} dog${need === 1 ? "" : "s"} near the ${loose.kind} to hold it back.`;
       }
+      if (this.blackPen) {
+        const outside = this.sheep.filter((s) => s.state !== SheepState.PENNED);
+        for (const s of outside) {
+          const other = s.black ? this.field.pen : this.blackPen;
+          if (Math.abs(s.pos.x - gate(other).x) < 48 && Math.abs(s.pos.y - other.center.y) < other.height / 2) {
+            return s.black ? "Wrong gate! Turn the black sheep towards the black sign." : "Wrong gate! Turn the white sheep towards the white sign.";
+          }
+        }
+        if (outside.length && outside.length < this.sheep.length) {
+          if (outside.every((s) => s.black))
+            return "The white sheep are safe. Guide the black sheep to the black sign.";
+          if (outside.every((s) => !s.black))
+            return "The black sheep are safe. Guide the white sheep to the white sign.";
+        }
+      }
       if (this.predators.length) {
         const kind = this.predators[0].kind;
         const held = this.predators.length > 1 ? "Predators" : kind[0].toUpperCase() + kind.slice(1);
-        return held + " held. Keep the guards close and guide the flock home.";
+        return held + (this.blackPen ? " held. Guide each sheep to its matching sign." : " held. Keep the guards close and guide the flock home.");
       }
       if (this.lesson.timid && this.sheep.some((s) => s.state === SheepState.SPOOKED)) {
         return "The lamb is startled. Keep Shep back and give Fido room to work.";
       }
-      if (this.sheep.length > 1 && this.sheep.filter((s) => s.state === SheepState.PENNED).length === 1) {
+      if (!this.blackPen && this.sheep.length > 1 && this.sheep.filter((s) => s.state === SheepState.PENNED).length === 1) {
         return "One lamb is safe. Guide the other through the open side of the pen.";
       }
       return "";
     }
     get regrouping() {
+      if (this.blackPen)
+        return false;
       const [a, b] = this.sheep;
       return !!b && a.state !== SheepState.PENNED && b.state !== SheepState.PENNED && a.pos.dist(b.pos) > 145;
     }
@@ -929,10 +1025,18 @@ var Herdle = (() => {
       const loose = this.sheep.filter((s) => s.state !== SheepState.PENNED);
       if (!loose.length)
         return;
-      const [first, stray] = loose;
+      if (this.blackPen) {
+        for (const ewe of loose) {
+          const friend = loose.find((s) => s.black !== ewe.black && ewe.pos.dist(s.pos) < 180);
+          if (friend)
+            return ewe.pos.add(friend.pos).mul(0.5);
+        }
+      }
+      const first = loose[0];
+      const stray = this.blackPen ? void 0 : loose[1];
       const apart = this.regrouping;
       const center = !stray ? first.pos : apart ? stray.pos : first.pos.add(stray.pos).mul(0.5);
-      const aim = apart ? first.pos : aimFrom(center, this.field);
+      const aim = apart ? first.pos : aimFrom(center, this.field, first.black ? this.blackPen : this.field.pen);
       const behind2 = center.sub(aim).normalize();
       const dog = this.dogs.find((d) => d.selected);
       const offset = dog?.pos.sub(center);
@@ -1034,10 +1138,10 @@ var Herdle = (() => {
     herd(dt) {
       if (!this.started)
         return false;
-      const { pen, obstacles, water } = this.field;
+      const { pen, blackPen, obstacles, water } = this.field;
       const predators = this.predators;
       const drivers = predators.length ? stepPredators(predators, this.dogs, this.sheep, this.field, dt) : this.dogs;
-      stepFlock(this.sheep, drivers, { pen, obstacles, water, predators, timid: this.lesson.timid }, dt);
+      stepFlock(this.sheep, drivers, { pen, blackPen, obstacles, water, predators, timid: this.lesson.timid }, dt);
       const home = this.sheep.every((s) => s.state === SheepState.PENNED);
       const safe = predators.every((p) => p.held);
       if (!this.gaps.length)
@@ -1056,8 +1160,8 @@ var Herdle = (() => {
         this.notice = "The sheep are safe. Leave a dog at each blue shield.";
         return false;
       }
-      if (!this.dogs.some((d) => !guards.includes(d) && d.pos.dist(gate(pen)) < 220)) {
-        this.notice = "Leave the guards on watch. Bring the free dog to the pen gate.";
+      if (!this.dogs.some((d) => !guards.includes(d) && (d.pos.dist(gate(pen)) < 220 || blackPen && d.pos.dist(gate(blackPen)) < 220))) {
+        this.notice = blackPen ? "Leave a dog on watch. Bring the free dog to either gate." : "Leave the guards on watch. Bring the free dog to the pen gate.";
         return false;
       }
       return true;
@@ -1171,8 +1275,14 @@ var Herdle = (() => {
     // A Rustle in the Grass
     [32, 8, 3],
     // Moonlit Brook
-    [45, 12, 4]
+    [45, 12, 4],
     // The Honey Tree
+    [22, 6, 1],
+    // Chalk and Coal
+    [42, 12, 1],
+    // Between Friends
+    [60, 16, 2]
+    // The Breakfast Bell
   ];
   function chapterPar(chapter) {
     const [seconds, clicks, dogs] = targets[chapter];
@@ -1288,8 +1398,9 @@ var Herdle = (() => {
     });
   }
   function createLessonSession({ chapter = -1, lesson, starts, field, par, flockRadius = DEFAULT_CONFIG.settings.sheepFlockRadius, roll = startleRoll() }) {
-    const sheep = field.sheepSpawns.map(({ x, y }, i) => {
-      const animal = new Sheep(x, y, flockRadius);
+    const spawns = field.sheepSpawns.concat(lesson.blackFlock ?? []);
+    const sheep = spawns.map(({ x, y }, i) => {
+      const animal = new Sheep(x, y, flockRadius, i >= field.sheepSpawns.length);
       animal.angle = [0.48, 1.9, 1.25, 0.14, 2.03][i % 5];
       return animal;
     });
@@ -1507,12 +1618,14 @@ var Herdle = (() => {
       sticks.reset();
     session = createSession(index);
     const { chapter, field } = session;
-    const { pen, obstacles, water } = field;
+    const { pen, blackPen, obstacles, water } = field;
+    const rect = ({ x, y, width: width3, height: height3 }) => ({ x, y, width: width3, height: height3 });
     return JSON.stringify({
       chapter,
       weather: weatherForChapter(chapter),
       water,
-      pen: { x: pen.x, y: pen.y, width: pen.width, height: pen.height },
+      pen: rect(pen),
+      blackPen: blackPen && rect(blackPen),
       obstacles: obstacles.map(({ pos, radius }) => ({ ...pos, radius }))
     });
   }
@@ -1552,6 +1665,7 @@ var Herdle = (() => {
       angle: animal.angle,
       moving: animal.vel.mag() > 5,
       selected: dog && animal.selected,
+      black: dog ? void 0 : animal.black,
       destination: dog ? animal.destination : null,
       matchedBy: lost ? session.journey.rescuer(animal)?.id : void 0,
       state: dog ? lost ? "lost" : "dog" : animal.state

@@ -19,6 +19,7 @@ struct Animal: Codable, Identifiable, Equatable {
     let id: String
     let x, y, angle: Float
     let moving, selected: Bool
+    let black: Bool?
     let destination: Point2?
     let state: String
     let matchedBy: String?
@@ -65,8 +66,19 @@ struct Field: Codable, Equatable {
     let weather: Weather
     let chapter: Int
     let pen: FieldRect
+    let blackPen: FieldRect?
     let obstacles: [Rock]
     let water: [FieldRect]
+
+    // The top of the field is the far edge of the tabletop.
+    var penGuide: String? {
+        guard let blackPen else { return nil }
+        let dx = blackPen.x + blackPen.width / 2 - pen.x - pen.width / 2
+        let dy = blackPen.y + blackPen.height / 2 - pen.y - pen.height / 2
+        let sides = abs(dx) > abs(dy) ? (dx > 0 ? ("left", "right") : ("right", "left"))
+            : (dy > 0 ? ("far", "near") : ("near", "far"))
+        return "White sheep go to the \(sides.0) pen. Black sheep go to the \(sides.1) pen."
+    }
 }
 
 struct Frame: Codable, Equatable {

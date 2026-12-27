@@ -17,10 +17,11 @@ test('the native chapter list opens the story directly, from the storm to the fa
     const { api } = openGame();
     const names = JSON.parse(api.levels());
     assert.deepEqual(names, chapters);
-    assert.equal(names.length, 26);
+    assert.equal(names.length, 29);
     assert.equal(names[0], 'Caught in the Storm');
     assert.equal(names[22], 'The Last Pasture');
-    assert.equal(names.at(-1), 'The Honey Tree');
+    assert.equal(names[25], 'The Honey Tree');
+    assert.equal(names.at(-1), 'The Breakfast Bell');
     for (const invalid of [-1, 0.5, names.length]) {
         assert.throws(() => api.load(invalid), /Unknown chapter/);
     }
@@ -67,13 +68,16 @@ test('the bridge delivers each lesson’s weather, team and waiting friends', ()
     const passages = JSON.parse(api.passages());
     assert.deepEqual(passages.map(p => p.name), chapters);
     const pack = ['ace', 'shep', 'duke', 'fido'];
-    lessons.forEach(({team, friends, flock = [], timid, water}, chapter) => {
+    lessons.forEach(({team, friends, flock = [], blackFlock = [], timid, water}, chapter) => {
         const waiting = pack.slice(team, team + (friends?.length ?? 0));
         const field = JSON.parse(api.load(chapter));
         assert.equal(field.chapter, chapter);
         assert.equal(field.weather, weatherForChapter(chapter));
-        const {pen, obstacles} = storyField(chapter);
+        const {pen, blackPen, obstacles} = storyField(chapter);
         assert.deepEqual(field.pen, { x: pen.x, y: pen.y, width: pen.width, height: pen.height });
+        assert.deepEqual(field.blackPen, blackPen && {
+            x: blackPen.x, y: blackPen.y, width: blackPen.width, height: blackPen.height
+        });
         assert.deepEqual(field.obstacles, obstacles.map(r => ({...r.pos, radius: r.radius})));
         const start = frame();
         assert.equal(start.complete, false);
@@ -86,8 +90,10 @@ test('the bridge delivers each lesson’s weather, team and waiting friends', ()
             assert.equal(typeof animal.moving, 'boolean');
         }
         assert.deepEqual(field.water, water ?? []);
-        assert.equal(start.regrouping, flock.length > 1);
-        assert.equal(start.sheep.length, flock.length);
+        assert.equal(start.regrouping, !blackPen && flock.length > 1);
+        assert.deepEqual(start.sheep.map(s => [s.x, s.y, s.black]), [
+            ...flock.map(p => [p.x, p.y, false]), ...blackFlock.map(p => [p.x, p.y, true])
+        ]);
         assert.deepEqual(start.dogs.filter(d => d.state === 'dog').map(d => d.id), timid ? ['shep', 'fido'] : pack.slice(0, team));
         assert.deepEqual(start.dogs.filter(d => d.state === 'lost').map(d => d.id), waiting);
         for (const id of waiting) api.toggle(id);

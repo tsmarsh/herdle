@@ -9,19 +9,26 @@ struct StoryBridge {
         try checkMigration()
         try checkClock()
         let game = try Simulation()
-        guard game.chapters.count == 26, game.levels == game.chapters.map(\.name),
+        guard game.chapters.count == 29, game.levels == game.chapters.map(\.name),
               game.chapters.last?.title == "Home at last" else {
             throw Failure("Incomplete campaign in the chapter picker.")
         }
         let pages = Chapter.pages(for: game.chapters)
-        guard pages.flatMap({ $0 }) == Array(game.chapters.indices), pages.suffix(2) == [20..<23, 23..<26] else {
-            throw Failure("The chapter picker split Night Watch across lesson headings.")
+        guard pages.flatMap({ $0 }) == Array(game.chapters.indices), pages.suffix(3) == [20..<23, 23..<26, 26..<29] else {
+            throw Failure("The chapter picker split Night Watch or Two flocks across lesson headings.")
         }
         for chapter in game.chapters.indices {
             let field = try game.load(chapter)
             let frame = try game.step(0)
             guard field.chapter == chapter, !frame.dogs.isEmpty else { throw Failure("Missing chapter or team.") }
-            guard chapter >= 23 || frame.predators.isEmpty else { throw Failure("Unexpected predator in the first 23 chapters.") }
+            guard frame.predators.isEmpty == !(23...25).contains(chapter) else { throw Failure("Wrong night watch.") }
+            if chapter >= 26 {
+                guard let second = field.blackPen, second != field.pen,
+                      frame.sheep.contains(where: { $0.black == true }), frame.sheep.contains(where: { $0.black == false }),
+                      !frame.regrouping else { throw Failure("Missing fleece, pen or split cue.") }
+            } else if field.blackPen != nil || frame.sheep.contains(where: { $0.black == true }) {
+                throw Failure("The split flock leaked into an earlier field.")
+            }
             guard frame.droppings.isEmpty else { throw Failure("Droppings followed the flock to a new pasture.") }
         }
         // Exercise all weather values at the real Swift decoding boundary.
@@ -34,7 +41,7 @@ struct StoryBridge {
             try game.move(x: point.x, y: point.y)
             for _ in 0..<160 {
                 let frame = try game.step(0.05)
-                if frame.dogs.allSatisfy({ $0.destination == nil }) { return frame }
+                if frame.complete || frame.dogs.allSatisfy({ $0.destination == nil }) { return frame }
             }
             throw Failure("The selected dog never arrived.")
         }
@@ -93,9 +100,24 @@ struct StoryBridge {
         guard finale.clicks == 0, finale.elapsedTicks == 0, finale.dogsUsed == 0, finale.scorecard == nil else {
             throw Failure("The Last Pasture inherited the previous run.")
         }
+        let sorting = try game.load(26)
+        guard sorting.penGuide?.contains("right pen") == true,
+              let dark = sorting.blackPen else { throw Failure("Missing directions to the second gate.") }
+        _ = try go(to: Point2(x: 600, y: 450))
+        let half = try go(to: Point2(x: 850, y: 410))
+        guard half.penned == 1, !half.complete,
+              half.sheep.contains(where: { $0.black == false && $0.state == "penned" && $0.x > sorting.pen.x }) else {
+            throw Failure("The first white lamb should be in the right pen, with the black one still outside.")
+        }
+        let sorted = try go(to: Point2(x: 350, y: 420))
+        guard sorted.complete, sorted.scorecard?.sheep == 3,
+              sorted.sheep.contains(where: { $0.black == true && $0.state == "penned" && $0.x < dark.x + dark.width }) else {
+            throw Failure("The black lamb should have reached the left pen.")
+        }
+        print("Chalk and Coal sorted both lambs with three pinches.")
         try checkNightWatch(game)
         try checkGamepad(game)
-        print("JavaScriptCore decoded all 26 chapters, lost dogs, guards, strays, predators, floodwater, clicks, time, chapter scorecards and animal cues.")
+        print("JavaScriptCore decoded all 29 chapters, black and white pens, lost dogs, guards, strays, predators, floodwater, clicks, time, chapter scorecards and animal cues.")
     }
 
     // Exercise Apple's real extended profile and the bundled JSCore adapter
@@ -263,24 +285,30 @@ struct StoryBridge {
         defaults.set(true, forKey: "playClassic")
         defaults.set(12, forKey: "level")
         defaults.set([0, 4], forKey: "finished")
-        let migrated = CampaignProgress.restore(in: defaults, chapters: 0..<26)
+        let migrated = CampaignProgress.restore(in: defaults, chapters: 0..<29)
         guard migrated.completed == [0, 3, 4, 7, 9, 10], migrated.chapter == 11 else {
             throw Failure("Migration must preserve completed lessons and resume the story.")
         }
         defaults.set(20, forKey: CampaignProgress.location)
         defaults.set([0, 15, 19], forKey: CampaignProgress.completions)
-        let restored = CampaignProgress.restore(in: defaults, chapters: 0..<26)
+        let restored = CampaignProgress.restore(in: defaults, chapters: 0..<29)
         guard restored.chapter == 20, restored.completed == [0, 15, 19] else {
             throw Failure("Reopening the app overwrote the saved chapter or its checkmarks.")
         }
         defaults.set(23, forKey: CampaignProgress.location)
         defaults.set(Array(0..<23), forKey: CampaignProgress.completions)
-        let watch = CampaignProgress.restore(in: defaults, chapters: 0..<26)
+        let watch = CampaignProgress.restore(in: defaults, chapters: 0..<29)
         guard watch.chapter == 23, watch.completed == Set(0..<23) else {
             throw Failure("Starting Night Watch should preserve the original campaign.")
         }
         defaults.set(26, forKey: CampaignProgress.location)
-        guard CampaignProgress.restore(in: defaults, chapters: 0..<26).chapter == 0 else {
+        defaults.set(Array(0..<26), forKey: CampaignProgress.completions)
+        let sorting = CampaignProgress.restore(in: defaults, chapters: 0..<29)
+        guard sorting.chapter == 26, sorting.completed == Set(0..<26) else {
+            throw Failure("A new morning should preserve the whole night watch.")
+        }
+        defaults.set(29, forKey: CampaignProgress.location)
+        guard CampaignProgress.restore(in: defaults, chapters: 0..<29).chapter == 0 else {
             throw Failure("An unknown field should open the first chapter.")
         }
     }
