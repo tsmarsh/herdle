@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 test('a change to a nested import refreshes the entire browser game together', t => {
     const root = mkdtempSync(join(tmpdir(), 'herdle-website-'));
     t.after(() => rmSync(root, { recursive: true, force: true }));
-    for (const file of ['index.html', 'style.css', 'fonts', 'dist', 'sounds', 'designer']) {
+    for (const file of ['index.html', 'style.css', 'styles', 'fonts', 'dist', 'sounds', 'designer']) {
         cpSync(new URL('../' + file, import.meta.url), join(root, file), { recursive: true });
     }
     const build = fileURLToPath(new URL('../scripts/build-www.mjs', import.meta.url));
@@ -28,7 +28,7 @@ test('a change to a nested import refreshes the entire browser game together', t
         assert.ok(designer.includes(`href="../${prefix}/fonts/fredoka.woff2"`));
         for (const path of [
             'dist/game.js', 'dist/renderer.js', 'dist/animals.js', 'dist/designer.js', 'dist/level.js',
-            'style.css', 'designer/style.css', 'fonts/fredoka.woff2',
+            'style.css', 'designer/style.css', 'styles/joystick.css', 'fonts/fredoka.woff2',
             'sounds/ace-ack.wav', 'sounds/lamb-safe.wav', 'sounds/plop.wav'
         ]) {
             assert.deepEqual(readFileSync(join(root, 'www', prefix, path)), readFileSync(join(root, path)));
@@ -44,7 +44,10 @@ test('a change to a nested import refreshes the entire browser game together', t
     const newBark = publish();
     assert.notEqual(newBark, refreshed);
     appendFileSync(join(root, 'designer/style.css'), '\n/* New palette */\n');
-    assert.notEqual(publish(), newBark);
+    const newPalette = publish();
+    assert.notEqual(newPalette, newBark);
+    appendFileSync(join(root, 'styles/joystick.css'), '\n/* Thumb grip */\n');
+    assert.notEqual(publish(), newPalette);
 });
 
 test('the offline Mac game has no link to a missing designer page', t => {
@@ -55,4 +58,6 @@ test('the offline Mac game has no link to a missing designer page', t => {
     const page = readFileSync(output, 'utf8');
     assert.match(page, /id="level-grid"/);
     assert.doesNotMatch(page, /href="designer\/"/);
+    assert.doesNotMatch(page, /@import[^;]*joystick/);
+    assert.match(page, /#joystick/);
 });

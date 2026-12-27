@@ -1,0 +1,107 @@
+/* The control and the dog portraits share a home below the pasture. */
+footer.steering-controls {
+    --stick-size: clamp(100px, 31vw, 128px);
+    display: grid;
+    grid-template-columns: var(--stick-size) minmax(0, 1fr);
+    align-items: center;
+    justify-items: center;
+    gap: 12px clamp(10px, 4vw, 25px);
+    margin-inline: auto;
+}
+footer.steering-controls :is(#controls-hint, #hint, #save-warning) {
+    grid-column: 1/-1;
+    margin: 0;
+    text-align: center;
+    text-wrap: balance;
+}
+footer.steering-controls :is(#controls-hint, #hint) {
+    grid-row: 1;
+    min-height: 0;
+    padding: 6px 14px;
+    border-radius: 15px;
+    background: #fffbeaf2;
+    color: #22483c;
+    box-shadow: 0 2px 0 #25493d18;
+    text-align: center;
+}
+
+footer.steering-controls :is(#pack, #hud) { grid-area: 2 / 2; gap: clamp(4px, 1.45vw, 10px); width: 100%; justify-content: center }
+#joystick {
+    position: relative;
+    grid-area: 2 / 1;
+    width: var(--stick-size);
+    height: var(--stick-size);
+    padding: 0;
+    border-radius: 50%;
+    background: radial-gradient(circle, #c8ddc2 37%, #b1ceb4 48%, #98b998 49%, #f9f6dd 51%, #fffdf1 67%, #e3debe 69%);
+    box-shadow: 0 3px 0 #c3bd9e, 0 7px 16px #25493d29;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: grab;
+    transform: none;
+}
+#joystick > svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    stroke: #366c54;
+    stroke-width: 3.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    fill: none;
+}
+#joystick span {
+    display: grid;
+    place-items: center;
+    width: 50%;
+    height: 50%;
+    border-radius: 50%;
+    background: linear-gradient(#458963, #2e7154);
+    box-shadow: inset 0 2px 0 #ffffff52, 0 4px 0 #22553e, 0 6px 8px #27463454;
+    transition: transform .12s ease-out;
+}
+#joystick span svg { width: 61%; height: 61%; fill: #fffbea; stroke: none }
+#joystick * { pointer-events: none }
+#joystick.steering { cursor: grabbing }
+#joystick.steering span { transition: none; background: #26704a; box-shadow: inset 0 2px 0 #ffffff40, 0 2px 0 #22553e, 0 4px 8px #27463450 }
+@media (prefers-reduced-motion: reduce) {
+    #joystick span { transition: none }
+}
+
+/* Place all four dogs within a thumb's reach, even on narrow phones. */
+footer.steering-controls :is(#hud, #pack) button {
+    min-width: 0; min-height: 56px; padding: 5px 0;
+    flex: 1 1 0; max-width: 90px;
+    flex-direction: column; gap: 3px;
+    font-size: clamp(14px, 4vw, 18px);
+}
+footer.steering-controls :is(#hud, #pack) button:only-child { max-width: 110px; flex-direction: row; gap: 8px }
+footer.steering-controls :is(#hud, #pack) svg { width: 26px; height: 26px }
+footer.steering-controls kbd { display: none }
+/* On wide touch screens keep the stick under the left thumb and the
+   roster centered. The pasture slopes up above this corner. */
+@media (min-width: 740px) and (min-height: 541px) {
+    footer.steering-controls {
+        grid-template-columns: var(--stick-size) minmax(0, 1fr) var(--stick-size);
+        gap: 10px 14px;
+    }
+    #joystick { grid-area: 1 / 1 / 3 / 2; align-self: end; margin-top: -28px }
+    footer.steering-controls :is(#controls-hint, #hint) { grid-column: 2 }
+}
+@media (max-height: 540px) and (min-width: 540px) {
+    footer.steering-controls {
+        --stick-size: clamp(88px, 30vh, 126px);
+        grid-template-columns: minmax(0, 1fr);
+        align-content: end;
+        gap: 8px;
+    }
+    footer.steering-controls :is(#pack, #hud) { grid-area: 2 / 1; gap: 4px }
+    footer.steering-controls :is(#pack, #hud) button { font-size: 14px; min-height: 45px; gap: 2px; padding-block: 3px }
+    footer.steering-controls :is(#pack, #hud) svg { width: 20px; height: 20px }
+    footer.steering-controls :is(#controls-hint, #hint) { padding: 5px 9px; font-size: 13px }
+    #joystick { grid-area: 3 / 1 }
+}

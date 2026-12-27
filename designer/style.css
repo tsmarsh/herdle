@@ -1,3 +1,5 @@
+@import '../styles/joystick.css';
+
 @font-face {
     font-family: Fredoka;
     src: url('../fonts/fredoka.woff2') format('woff2');
@@ -355,4 +357,14 @@ dialog .heading button { min-height: 36px; margin: -6px -6px -6px 0 }
     .strip button { width: 8vw }
     .strip svg { width: 16px }
     #mobile-panel { width: 31px }
+}
+
+.playing footer.steering-controls { width: 100%; margin-bottom: 0 }
+@media (max-height: 540px) and (min-width: 540px) {
+    .playing main:has(#joystick:not([hidden])) {
+        grid-template-columns: clamp(192px, 29%, 260px) minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+    }
+    .playing main:has(#joystick:not([hidden])) .stage { grid-column: 2 }
+    .playing footer.steering-controls { grid-area: 1 / 1 }
 }
