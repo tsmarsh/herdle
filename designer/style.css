@@ -369,7 +369,7 @@ dialog .heading button { min-height: 36px; margin: -6px -6px -6px 0 }
     }
     .playing main:has(#joystick:not([hidden])) .stage { grid-column: 2 }
     .playing footer.steering-controls { grid-area: 1 / 1 }
-    .playing main:has(.pack-controls) {
+    .playing main:has(#pack-stick:not([hidden])) {
         grid-template-columns: var(--steering-lane) minmax(0, 1fr);
         padding-right: calc(max(var(--edge), env(safe-area-inset-right)) + var(--pack-landscape) + 8px);
     }
