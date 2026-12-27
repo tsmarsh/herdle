@@ -21,6 +21,8 @@ export interface Lesson {
     water?: Water[];
     trail?: Vector[];
     flock?: Vector[];
+    blackFlock?: Vector[];
+    blackPen?: Pen;
     sheepVoice?: 'lamb' | 'ewe';
     pen?: Pen;
     watches?: Vector[];
@@ -141,11 +143,11 @@ export function weatherForChapter(chapter: number): Weather {
 }
 
 export function storyField(chapter: number) {
-    const { friends, pen, obstacles = [], water = [], flock = [] } = lessons[chapter];
+    const { friends, pen, blackPen, obstacles = [], water = [], flock = [] } = lessons[chapter];
     const meeting = friends?.[0];
     const goal = meeting ? new Pen(meeting.x - 90, meeting.y - 90, 180, 180) : pen;
     if (!goal) throw new Error('A lesson needs a reunion or a pen');
-    return { pen: goal, obstacles, water, sheepSpawns: flock };
+    return { pen: goal, ...(blackPen && { blackPen }), obstacles, water, sheepSpawns: flock };
 }
 
 type Field = ReturnType<typeof storyField>;
@@ -156,8 +158,8 @@ function gate(pen: Pen) {
 
 // The paw is a suggestion to the player. It is never an input to the flock.
 // Where a hedge or the brook cuts across the view, suggest the nearer open end.
-function aimFrom(pos: Vector, field: Field): Vector {
-    const { obstacles, water, pen } = field;
+function aimFrom(pos: Vector, field: Field, pen = field.pen): Vector {
+    const { obstacles, water } = field;
     const opening = gate(pen);
     const side = pen.center.x < 600 ? -1 : 1;
     const inside = at(opening.x + side * 65, opening.y);
@@ -206,6 +208,8 @@ export class Journey {
         });
     }
 
+    get blackPen() { return this.field.blackPen; }
+
     get gaps(): Vector[] {
         return (this.changedWatch ? this.lesson.nextWatch : this.lesson.watches) ?? [];
     }
@@ -223,6 +227,20 @@ export class Journey {
             const more = loose.guardedBy ? ' more' : '';
             return `Send ${need}${more} dog${need === 1 ? '' : 's'} near the ${loose.kind} to hold it back.`;
         }
+        if (this.blackPen) {
+            const outside = this.sheep.filter(s => s.state !== SheepState.PENNED);
+            for (const s of outside) {
+                const other = s.black ? this.field.pen : this.blackPen;
+                if (Math.abs(s.pos.x - gate(other).x) < 48 && Math.abs(s.pos.y - other.center.y) < other.height / 2) {
+                    return s.black ? 'Wrong gate! Turn the black sheep towards the black sign.'
+                        : 'Wrong gate! Turn the white sheep towards the white sign.';
+                }
+            }
+            if (outside.length && outside.length < this.sheep.length) {
+                if (outside.every(s => s.black)) return 'The white sheep are safe. Guide the black sheep to the black sign.';
+                if (outside.every(s => !s.black)) return 'The black sheep are safe. Guide the white sheep to the white sign.';
+            }
+        }
         if (this.predators.length) {
             const kind = this.predators[0].kind;
             const held = this.predators.length > 1 ? 'Predators' : kind[0].toUpperCase() + kind.slice(1);
@@ -231,13 +249,14 @@ export class Journey {
         if (this.lesson.timid && this.sheep.some(s => s.state === SheepState.SPOOKED)) {
             return 'The lamb is startled. Keep Shep back and give Fido room to work.';
         }
-        if (this.sheep.length > 1 && this.sheep.filter(s => s.state === SheepState.PENNED).length === 1) {
+        if (!this.blackPen && this.sheep.length > 1 && this.sheep.filter(s => s.state === SheepState.PENNED).length === 1) {
             return 'One lamb is safe. Guide the other through the open side of the pen.';
         }
         return '';
     }
 
     get regrouping(): boolean {
+        if (this.blackPen) return false;
         const [a, b] = this.sheep;
         return !!b && a.state !== SheepState.PENNED && b.state !== SheepState.PENNED && a.pos.dist(b.pos) > 145;
     }
@@ -246,10 +265,13 @@ export class Journey {
         if (this.lesson.friends) return this.lesson.trail?.[this.trailIndex];
         const loose = this.sheep.filter(s => s.state !== SheepState.PENNED);
         if (!loose.length) return;
-        const [first, stray] = loose;
+        // Work on one fleece at a time. A mixed pair should never get the
+        // old regrouping cue to bring the strays back together.
+        const first = loose[0];
+        const stray = this.blackPen ? undefined : loose[1];
         const apart = this.regrouping;
         const center = !stray ? first.pos : apart ? stray.pos : first.pos.add(stray.pos).mul(.5);
-        const aim = apart ? first.pos : aimFrom(center, this.field);
+        const aim = apart ? first.pos : aimFrom(center, this.field, first.black ? this.blackPen : this.field.pen);
         const behind = center.sub(aim).normalize();
         const dog = this.dogs.find(d => d.selected);
         const offset = dog?.pos.sub(center);
@@ -359,10 +381,10 @@ export class Journey {
         // Wait for the first order so a custom large pressure radius can't
         // start the lesson while the player is reading the instructions.
         if (!this.started) return false;
-        const { pen, obstacles, water } = this.field;
+        const { pen, blackPen, obstacles, water } = this.field;
         const predators = this.predators;
         const drivers = predators.length ? stepPredators(predators, this.dogs, this.sheep, this.field, dt) : this.dogs;
-        stepFlock(this.sheep, drivers, { pen, obstacles, water, predators, timid: this.lesson.timid }, dt);
+        stepFlock(this.sheep, drivers, { pen, blackPen, obstacles, water, predators, timid: this.lesson.timid }, dt);
         const home = this.sheep.every(s => s.state === SheepState.PENNED);
         const safe = predators.every(p => p.held);
         if (!this.gaps.length) return home && safe;
@@ -383,7 +405,8 @@ export class Journey {
             this.notice = 'The sheep are safe. Leave a dog at each blue shield.';
             return false;
         }
-        if (!this.dogs.some(d => !guards.includes(d) && d.pos.dist(gate(pen)) < 220)) {
+        if (!this.dogs.some(d => !guards.includes(d) &&
+            (d.pos.dist(gate(pen)) < 220 || (blackPen && d.pos.dist(gate(blackPen)) < 220)))) {
             this.notice = 'Leave the guards on watch. Bring the free dog to the pen gate.';
             return false;
         }

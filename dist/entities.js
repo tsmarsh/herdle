@@ -162,9 +162,11 @@ export var SheepState;
 })(SheepState || (SheepState = {}));
 export class Sheep extends Entity {
     warnRadius;
+    black;
     state = SheepState.GRAZING;
-    constructor(x, y, warnRadius) {
-        super(x, y, 8, 'white');
+    constructor(x, y, warnRadius, black = false) {
+        super(x, y, 8, black ? 'black' : 'white');
         this.warnRadius = warnRadius;
+        this.black = black;
     }
 }

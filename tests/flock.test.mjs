@@ -126,3 +126,49 @@ test('sheep can enter either mirrored gate, and make room for one another inside
         assert.ok(flock.every(s => s.vel.mag() === 0));
     }
 });
+
+test('each sheep balks at the wrong gate and can turn back through the matching gate', () => {
+    const split = { ...field, blackPen: new Pen(60, 300, 290, 300) };
+    for (const black of [false, true]) {
+        const wrongGate = black ? 850 : 350;
+        const toward = black ? 1 : -1;
+        const ewe = new Sheep(wrongGate - toward * 50, 450, 150, black);
+        const ace = dog(ewe.pos.x - toward * 75, 450);
+        advance([ewe], [ace], 90, split);
+        assert.ok((wrongGate - ewe.pos.x) * toward >= ewe.radius);
+        assert.notEqual(ewe.state, 'penned');
+        ace.pos.x = wrongGate + toward * 60;
+        ace.heading = black ? Math.PI : 0;
+        ace.setDestination(black ? 200 : 1000, 450);
+        for (let i = 0; i < 250; i++) {
+            ace.updateDog(1/60, [], 1200, 900);
+            stepFlock([ewe], [ace], split, 1/60);
+        }
+        assert.equal(ewe.state, 'penned');
+        assert.ok((black ? split.blackPen : split.pen).contains(ewe));
+    }
+});
+
+test('mixed neighbours flock normally before a dog separates them', () => {
+    const split = { ...field, blackPen: new Pen(60, 300, 290, 300) };
+    const pair = [lamb(), new Sheep(610, 450, 150, true)];
+    const white = [lamb(), lamb(610)];
+    advance(pair, [], 15, split);
+    advance(white, [], 15);
+    assert.ok(pair[0].pos.x > 500);
+    assert.deepEqual(pair.map(s => s.pos), white.map(s => s.pos));
+});
+
+test('the black pen has three solid rails too', () => {
+    const split = { ...field, blackPen: new Pen(60, 300, 290, 300) };
+    for (const [x, y, dx, dy, outside] of [
+        [190, 260, 0, -70, s => s.pos.y <= 300 - s.radius],
+        [190, 640, 0, 70, s => s.pos.y >= 600 + s.radius],
+        [38, 450, -25, 0, s => s.pos.x <= 60 - s.radius]
+    ]) {
+        const ewe = new Sheep(x, y, 150, true);
+        advance([ewe], [dog(x + dx, y + dy)], 100, split);
+        assert.ok(outside(ewe));
+        assert.notEqual(ewe.state, 'penned');
+    }
+});

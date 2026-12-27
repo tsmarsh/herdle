@@ -86,11 +86,20 @@ function move(sheep, velocity, field, dt) {
     }
     for (const bank of field.water)
         surface(bank.x, bank.y, bank.width, bank.height);
-    const pen = field.pen;
-    const back = pen.center.x < width / 2 ? pen.x : pen.x + pen.width;
-    surface(pen.x, pen.y, pen.width, 0);
-    surface(pen.x, pen.y + pen.height, pen.width, 0);
-    surface(back, pen.y, 0, pen.height);
+    function rails(pen, closed) {
+        const left = pen.center.x < width / 2;
+        surface(pen.x, pen.y, pen.width, 0);
+        surface(pen.x, pen.y + pen.height, pen.width, 0);
+        if (left || closed)
+            surface(pen.x, pen.y, 0, pen.height);
+        if (!left || closed)
+            surface(pen.x + pen.width, pen.y, 0, pen.height);
+    }
+    // At the wrong gate a sheep balks, but can still slide along the fence
+    // or be turned away. It never gets trapped inside the wrong enclosure.
+    rails(field.pen, sheep.black);
+    if (field.blackPen)
+        rails(field.blackPen, !sheep.black);
     // Leave enough space for a dog to get behind a sheep along the field edge.
     avoid(new Vector(1, 0), pos.x - 32, 52);
     avoid(new Vector(-1, 0), width - 32 - pos.x, 52);
@@ -119,11 +128,12 @@ export function stepFlock(flock, dogs, field, dt) {
         }
         else
             sheep.animTime = 0;
+        const pen = sheep.black ? field.blackPen : field.pen;
         if (safe) {
             if (speed < 1)
                 sheep.vel = new Vector();
         }
-        else if (field.pen.contains(sheep) && Math.abs(field.pen.center.x - sheep.pos.x) <= field.pen.width / 2 - 24) {
+        else if (pen?.contains(sheep) && Math.abs(pen.center.x - sheep.pos.x) <= pen.width / 2 - 24) {
             sheep.state = SheepState.PENNED;
         }
         else if (spooked)

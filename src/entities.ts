@@ -162,7 +162,7 @@ export enum SheepState {
 export class Sheep extends Entity {
     public state: SheepState = SheepState.GRAZING;
 
-    constructor(x: number, y: number, public warnRadius: number) {
-        super(x, y, 8, 'white');
+    constructor(x: number, y: number, public warnRadius: number, public readonly black = false) {
+        super(x, y, 8, black ? 'black' : 'white');
     }
 }

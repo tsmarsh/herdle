@@ -29,8 +29,9 @@ export function createSession(chapter, config = DEFAULT_CONFIG, roll = startleRo
 }
 // A playtest shares all the story rules but has no campaign progress slot.
 export function createLessonSession({ chapter = -1, lesson, starts, field, par, flockRadius = DEFAULT_CONFIG.settings.sheepFlockRadius, roll = startleRoll() }) {
-    const sheep = field.sheepSpawns.map(({ x, y }, i) => {
-        const animal = new Sheep(x, y, flockRadius);
+    const spawns = field.sheepSpawns.concat(lesson.blackFlock ?? []);
+    const sheep = spawns.map(({ x, y }, i) => {
+        const animal = new Sheep(x, y, flockRadius, i >= field.sheepSpawns.length);
         animal.angle = [.48, 1.9, 1.25, .14, 2.03][i % 5];
         return animal;
     });
