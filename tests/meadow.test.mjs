@@ -88,7 +88,7 @@ test('only the first impact frame signals a plop, even with overlapping falls', 
     Object.assign(screen, {canvas, resetTransform() {}, clearRect() {}, ellipse() {}});
     const renderer = new Renderer(canvas, 1200, 900);
     const {pen} = storyField(5);
-    const frame = time => renderer.draw([], [], [], pen, time, 5, {gaps: [], lostDogs: []});
+    const frame = time => renderer.draw([], [], [], pen, time, 5, {gaps: [], lostDogs: [], predators: []});
     const drop = at => renderer.droppings.push({pos: new Vector(300, 400), at});
 
     assert.equal(frame(0), false);

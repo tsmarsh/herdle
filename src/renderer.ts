@@ -1,9 +1,10 @@
 import { Dog, Sheep, Obstacle, Pen } from './entities.js';
 import { clouds, rain, isRaining } from './weather.js';
 import { type Journey, type Weather, weatherForChapter } from './story.js';
-import { drawDropping, droppingPose, type Layer, Meadow } from './meadow.js';
+import { drawDropping, droppingPose, type Layer, Meadow, twilight } from './meadow.js';
 import { animalPose, type Celebration } from './animal-motion.js';
 import { drawAnimal } from './animals.js';
+import { drawPredator, guardBadge, guardCircle, predatorPose } from './predator-art.js';
 import Vector from './vector.js';
 
 const cos = .94, sin = .342, tilt = .72;
@@ -150,6 +151,8 @@ export default class Renderer extends Camera {
         this.center = this.center.add(new Vector(left, 0));
     }
 
+    private get guardRise() { return Math.max(96, 34 / this.scale); }
+
     markerAt(journey: Journey, x: number, y: number): Vector | undefined {
         // Count a tap anywhere from a heart down to the dog's feet. Leave
         // occupied markers alone so a tap on the working dog toggles selection.
@@ -158,6 +161,13 @@ export default class Renderer extends Camera {
             const p = this.worldToScreen(dog.pos);
             if (!journey.rescuer(dog) && Math.abs(x - p.x) <= hit &&
                 y >= p.y - 83 * this.scale - hit && y <= p.y + hit) return dog.pos;
+        }
+        for (const predator of journey.predators) {
+            if (predator.held) continue;
+            const p = this.worldToScreen(predator.pos);
+            const badge = Math.abs(y-p.y+this.guardRise*this.scale) <= Math.max(15, 18*this.scale);
+            if (badge && Math.abs(x-p.x) <= Math.max(24, 35*this.scale)) return predator.pos;
+            if (Math.hypot(x-p.x,y-p.y+20*this.scale) <= Math.max(18,46*this.scale)) return predator.pos;
         }
         const tap = new Vector(x, y);
         const guide = this.showGuide && journey.guidePoint;
@@ -216,6 +226,7 @@ export default class Renderer extends Camera {
         const weather = field?.weather ?? weatherForChapter(chapter);
         const skyTime = this.reducedMotion.matches ? 0 : time;
         const w = this.canvas.width / this.ratio, h = this.canvas.height / this.ratio;
+        if (!field && journey.predators.length) twilight(ctx, w, h);
         if (isRaining(weather)) clouds(ctx, weather, skyTime, w, h);
         ctx.translate(this.origin.x, this.origin.y);
         ctx.scale(this.scale, this.scale);
@@ -231,6 +242,28 @@ export default class Renderer extends Camera {
                 ctx.restore();
             }
         }));
+        journey.predators.forEach((animal,index) => {
+            const p = project(animal.pos);
+            if (!field?.editing && !celebration) actors.push({depth: -2, draw: () => {
+                ctx.save();
+                ctx.beginPath();
+                for (const corner of [new Vector(), new Vector(this.width,0), new Vector(this.width,this.height), new Vector(0,this.height)]) {
+                    const edge = project(corner);
+                    ctx.lineTo(edge.x,edge.y);
+                }
+                ctx.closePath();
+                ctx.clip();
+                ctx.translate(p.x,p.y);
+                guardCircle(ctx,this.scale,animal.held);
+                ctx.restore();
+            }});
+            actors.push({depth: depth(animal.pos), draw: () => {
+                ctx.save();
+                ctx.translate(p.x,p.y);
+                drawPredator(ctx,animal.kind,predatorPose(animal,skyTime,index,this.reducedMotion.matches));
+                ctx.restore();
+            }});
+        });
         // Use the same clock as the animation. Two landings on one frame
         // share a single cue, and a bounce never triggers a second one.
         let plop = false;
@@ -291,6 +324,13 @@ export default class Renderer extends Camera {
             for (const friend of journey.lostDogs) {
                 if (journey.rescuer(friend)) this.badge(friend.pos, 'check');
                 else this.heart(friend, time);
+            }
+            for (const predator of journey.predators) {
+                const p = project(predator.pos);
+                ctx.save();
+                ctx.translate(p.x,p.y - this.guardRise);
+                guardBadge(ctx,predator,this.scale);
+                ctx.restore();
             }
             const guards = journey.guards;
             gaps.forEach((gap, i) => {

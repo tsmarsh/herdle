@@ -161,7 +161,7 @@ function boulder(c, r, warm) {
     if (warm)
         box(c, -.55 * r, -.56 * r, .99 * r, .6 * r, .44 * r, .08 * r, turf);
 }
-function pasture(c, width, height, random, storm) {
+function pasture(c, width, height, random, storm, night = false) {
     const w = width + 48, h = height + 48;
     box(c, -24, -24, -75, w, h, 62, ['#a25e40', '#b46f43', '#854931']);
     // Break up the two exposed walls with soil strata, pebbles and sod.
@@ -180,8 +180,9 @@ function pasture(c, width, height, random, storm) {
     }
     box(c, -24, -24, -15, w, h, 15, turf);
     onGround(c, () => {
-        const greens = storm ? ['#32856d', '#3b916f', '#409970', '#4ca672', '#56ad74', '#68b679', '#7ac27f']
-            : ['#93cc51', '#99d152', '#9fd454', '#a4d958', '#a9dc59', '#b0df5c', '#b6e260'];
+        const greens = night ? ['#478a77', '#4e9177', '#57977b', '#5c9d7b', '#63a37c', '#69a97c', '#72af7e']
+            : storm ? ['#32856d', '#3b916f', '#409970', '#4ca672', '#56ad74', '#68b679', '#7ac27f']
+                : ['#93cc51', '#99d152', '#9fd454', '#a4d958', '#a9dc59', '#b0df5c', '#b6e260'];
         for (let x = -24; x < width + 24; x += 36) {
             for (let y = -24; y < height + 24; y += 36) {
                 const wave = Math.sin(x / 90 + y / 71) + Math.cos(y / 82 - x / 145);
@@ -191,7 +192,8 @@ function pasture(c, width, height, random, storm) {
         }
         for (let i = 0; i < 630; i++) {
             const x = random() * width, y = random() * height;
-            c.fillStyle = random() < .5 ? (storm ? '#3b916f' : '#89bf46') : (storm ? '#86cc80' : '#c6e96b');
+            c.fillStyle = random() < .5 ? (night ? '#488775' : storm ? '#3b916f' : '#89bf46')
+                : (night ? '#89c788' : storm ? '#86cc80' : '#c6e96b');
             c.fillRect(x, y, 5 + random() * 10, 4);
             if (random() < .35)
                 c.fillRect(x + 7, y + 6, 6, 4);
@@ -428,6 +430,66 @@ export function plantFlowers(c, w, h, random, storm, level = 0, water = [], pen)
         }
     }
 }
+// The horizon fades to pale lavender behind the keyboard hints. Light
+// sources are painted directly so twilight needs no offscreen canvases.
+export function twilight(c, width, height) {
+    const sky = c.createLinearGradient(0, 0, 0, height);
+    sky.addColorStop(0, '#283463');
+    sky.addColorStop(.46, '#50639a');
+    sky.addColorStop(.73, '#968fc3');
+    sky.addColorStop(1, '#fee0cf');
+    c.fillStyle = sky;
+    c.fillRect(0, 0, width, height);
+    const stars = Math.ceil(width * height / 11600);
+    for (let i = 0; i < stars; i++) {
+        const x = Math.round((i * .381966 + .057) % 1 * width);
+        const y = Math.round((i * .71432 + i * i * .0192) % 1 * height * .76);
+        c.fillStyle = ['#ffffeca1', '#fef8dc', '#cef6ff85'][i % 3];
+        if (i % 7 === 0) {
+            c.fillRect(x - 1, y - 4, 2, 8);
+            c.fillRect(x - 4, y - 1, 8, 2);
+        }
+        else
+            c.fillRect(x, y, 2, 2);
+    }
+    const unit = Math.max(2, Math.min(5, Math.round(Math.min(width, height) / 170)));
+    const x = Math.round(width * .845), y = Math.round(Math.max(100, height * .21));
+    const halo = c.createRadialGradient(x, y, 0, x, y, unit * 22);
+    halo.addColorStop(0, '#fff3b986');
+    halo.addColorStop(1, '#fff3b900');
+    c.fillStyle = halo;
+    c.fillRect(x - 22 * unit, y - 22 * unit, 44 * unit, 44 * unit);
+    c.save();
+    c.translate(x, y);
+    c.scale(unit, unit);
+    // A stepped crescent with a warm rim along the shaded edge.
+    const rows = [[-2, 2], [-4, 0], [-5, -1], [-5, -2], [-6, -2], [-6, -2], [-6, -1], [-6, 0], [-5, 2], [-5, 6], [-4, 5], [-2, 3]];
+    rows.forEach(([left, right], row) => {
+        c.fillStyle = '#ffdf8d';
+        c.fillRect(left, row - 6, right - left, 1);
+        c.fillStyle = '#fff5c7';
+        c.fillRect(left, row - 6, right - left - 1, 1);
+    });
+    c.restore();
+}
+function fireflies(c, time) {
+    c.save();
+    const points = [[130, 118], [152, 131], [290, 751], [306, 788], [333, 767], [830, 88], [853, 65],
+        [1123, 228], [1107, 255], [882, 816], [897, 840], [90, 682], [68, 663]];
+    points.forEach(([x, y], i) => {
+        const t = time / 1200 + i * 3.81;
+        const u = horizontal(x, y) + 9 * Math.sin(t * .75), v = depth(x, y) * .72 - 23 + 12 * Math.cos(t);
+        c.globalAlpha = .64 + .35 * Math.sin(t * 2);
+        const glow = c.createRadialGradient(u, v, 0, u, v, 18);
+        glow.addColorStop(0, '#faff6bf0');
+        glow.addColorStop(1, '#fcff4500');
+        c.fillStyle = glow;
+        c.fillRect(u - 18, v - 18, 36, 36);
+        c.fillStyle = '#fffee2';
+        c.fillRect(u - 2.5, v - 2.5, 5, 5);
+    });
+    c.restore();
+}
 export class Meadow {
     pen;
     chapter = -1;
@@ -464,6 +526,8 @@ export class Meadow {
         scene.sort((a, b) => a.depth - b.depth);
         for (const item of scene)
             item.draw();
+        if (lessons[chapter].predators?.length)
+            fireflies(ctx, time);
     }
     paint(c, ctx, w, h, pen, obstacles) {
         const sprite = this.cache.sprite;
@@ -471,11 +535,11 @@ export class Meadow {
         const level = chapter + 1;
         const lesson = lessons[chapter];
         const water = lesson.water ?? [];
-        const farmhouse = level === lessons.length;
+        const farmhouse = level === 23 || level === lessons.length;
         let seed = 2137 + chapter * 53;
         const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
         const place = (x, y, model) => this.scenery.push({ depth: depth(x, y), draw: () => model(ctx, x, y) });
-        pasture(c, w, h, random, storm);
+        pasture(c, w, h, random, storm, !!lesson.predators?.length);
         plantFlowers(c, w, h, random, storm, level, water, farmhouse ? pen : undefined);
         const trees = [0, 1, 2].map(i => sprite(150, 200, -75, -150, brush => tree(brush, i === 0, i === 1)));
         const shrubs = [lime, leaf, pine].map(color => sprite(92, 84, -46, -58, brush => {

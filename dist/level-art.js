@@ -1,3 +1,5 @@
+import { isPredator } from './predators.js';
+import { drawPredator, predatorPose } from './predator-art.js';
 import { animalPose } from './animal-motion.js';
 import { drawAnimal } from './animals.js';
 import { DEFAULT_CONFIG } from './config.js';
@@ -96,7 +98,10 @@ export function preview(c, piece, scale, icon = false) {
         return;
     }
     atPoint(c, piece, () => {
-        if (kind === 'dog' || kind === 'friend' || kind === 'sheep') {
+        if (isPredator(kind)) {
+            drawPredator(c, kind, predatorPose({ kind, angle: .62, held: false, moving: false }, 0, 0, true));
+        }
+        else if (kind === 'dog' || kind === 'friend' || kind === 'sheep') {
             const config = DEFAULT_CONFIG.dogs.find(d => d.id === dog) ?? DEFAULT_CONFIG.dogs[0];
             const animal = kind === 'sheep' ? new Sheep(0, 0, 150) :
                 new Dog(config.id, config.name, config.key, config.color, 0, 0, config.personality);
@@ -118,6 +123,7 @@ export function preview(c, piece, scale, icon = false) {
 }
 // Orthographic view boxes include raised parts (the pennant, ears and heart).
 const frames = {
+    coyote: [85, 88, 18], wolf: [95, 92, 18], bear: [102, 106, 21],
     dog: [76, 76, 19], sheep: [76, 70, 16], friend: [93, 88, 25],
     tree: [140, 144, 49], rock: [124, 110, 14], hedge: [150, 151, 21],
     water: [262, 188, 0], pen: [264, 222, 18],

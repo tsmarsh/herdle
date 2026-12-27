@@ -1,3 +1,5 @@
+import { isPredator } from './predators.js';
+import { guardCircle } from './predator-art.js';
 import { type Joined, joinedFeatures, outlineFeature, pond, wall } from './level-shore.js';
 import { type Bounds, type Corner, bounds, corners } from './boundaries.js';
 import type { Level, LevelSession, Piece, Point } from './level.js';
@@ -109,8 +111,10 @@ export function pickPiece(pieces: Piece[], ground: Point, scale: number): number
             if (distance <= 1.08 || footprint <= r) score = 2 + distance;
         } else {
             const animal = p.kind === 'dog' || p.kind === 'sheep' || p.kind === 'friend';
-            const distance = Math.hypot(x, y+(animal ? 16 : 0));
-            if (distance <= Math.max(38, 14/scale)) score = distance / Math.max(38, 14/scale);
+            const predator = isPredator(p.kind);
+            const distance = Math.hypot(x, y+(predator ? 22 : animal ? 16 : 0));
+            const hit = Math.max(predator ? 48 : 38, 14/scale);
+            if (distance <= hit) score = distance / hit;
             if (p.kind === 'friend' && Math.abs(y+83) <= Math.max(28, 12/scale) &&
                 x <= Math.max(33, 12/scale)) score = Math.min(score, .5);
         }
@@ -287,6 +291,8 @@ class Landscape {
                 if (start) path.unshift(start);
                 route(c, path, unit, kind === 'trail' ? '#815318' : '#c02d48');
             }
+            const selected = pieces[options.selected];
+            if (selected && isPredator(selected.kind)) atPoint(c, selected, () => guardCircle(c,unit,false));
             const feature = this.joined.get(options.selected);
             if (feature) outlineFeature(c,pieces,feature,unit);
             else if (pieces[options.selected]) outline(c, pieces[options.selected], unit);

@@ -147,3 +147,23 @@ test('a small feature keeps four separate corner grips and a centre to drag', t 
         assert.deepEqual([...handles].sort(),['ne','nw','se','sw'],kind);
     }
 });
+
+for (const mobile of [true, false]) {
+    test(`the wolf and its counter aim at the same guard post on ${mobile ? 'phone' : 'desktop'}`, t => {
+        const level = levelFromChapter(24);
+        const wolf = level.pieces.findIndex(p => p.kind === 'wolf');
+        const view = board(t, level, mobile);
+        const session = createLevelSession(level);
+        view.display(level, session);
+        const visitor = session.journey.predators[0];
+        const {x,y} = view.screen(visitor.pos);
+        const unit = (view.screen({x:100, y:0}).x - view.screen({x:0, y:0}).x) / 94;
+        const badge = y - Math.max(34,96*unit);
+        assert.equal(view.hit(x,y-40*unit), wolf, 'pick the animal by its ears');
+        assert.deepEqual(view.markerAt(x,y), visitor.pos);
+        assert.deepEqual(view.markerAt(x,badge), visitor.pos);
+        visitor.held = true;
+        assert.equal(view.markerAt(x,y), undefined, 'leave taps near a held animal for the dogs');
+        assert.equal(view.markerAt(x,badge), undefined);
+    });
+}

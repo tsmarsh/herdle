@@ -10,6 +10,42 @@ const coats = {
     duke: ['#90593b', '#71432e', '#503027'],
     fido: ['#918fa2', '#666479', '#4a495e']
 };
+// The body turns around the feet and the head around the neck. Project
+// each block's top corners, then extrude the two camera-facing sides.
+export function voxelPart(ctx, angle, yaw = angle, pivot = 0) {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const near = Math.sign(c) || 1, forward = s > 0;
+    const pivotX = pivot * (Math.cos(angle) - c);
+    const pivotY = pivot * (Math.sin(angle) - s);
+    function block(x, y, z, length, width, height, fur) {
+        const u = pivotX + c * x - s * y;
+        const v = (pivotY + s * x + c * y) * 0.72 - (z + height) * 0.694;
+        const dx = c * length / 2, dy = s * length * 0.36;
+        const wx = -s * width / 2, wy = c * width * 0.36;
+        const drop = height * 0.694;
+        function side(a, b, h, k) {
+            ctx.fillStyle = fur[a < 0 ? 1 : 2];
+            ctx.beginPath();
+            ctx.moveTo(u + a - h, v + b - k);
+            ctx.lineTo(u + a + h, v + b + k);
+            ctx.lineTo(u + a + h, v + b + k + drop);
+            ctx.lineTo(u + a - h, v + b - k + drop);
+            ctx.closePath();
+            ctx.fill();
+        }
+        side(near * wx, near * wy, dx, dy);
+        side(forward ? dx : -dx, Math.abs(dy), wx, wy);
+        ctx.fillStyle = fur[0];
+        ctx.beginPath();
+        ctx.moveTo(u - dx - wx, v - dy - wy);
+        ctx.lineTo(u + dx - wx, v + dy - wy);
+        ctx.lineTo(u + dx + wx, v + dy + wy);
+        ctx.lineTo(u - dx + wx, v - dy + wy);
+        ctx.closePath();
+        ctx.fill();
+    }
+    return { block, near, forward };
+}
 export function drawAnimal(ctx, animal, pose) {
     const dog = animal instanceof Dog;
     const coat = dog ? coats[animal.id] ?? charcoal : wool;
@@ -21,43 +57,7 @@ export function drawAnimal(ctx, animal, pose) {
     ctx.ellipse(3, 1, (dog ? 29 : 24) * shadow, 13 * shadow, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.translate(0, -pose.jump * .694);
-    // The body turns around the feet and the head around the neck. Project
-    // each block's top corners, then extrude the two camera-facing sides.
-    function part(yaw, pivot) {
-        const c = Math.cos(yaw), s = Math.sin(yaw);
-        const near = Math.sign(c) || 1, forward = s > 0;
-        const pivotX = pivot * (Math.cos(angle) - c);
-        const pivotY = pivot * (Math.sin(angle) - s);
-        function block(x, y, z, length, width, height, fur) {
-            const u = pivotX + c * x - s * y;
-            const v = (pivotY + s * x + c * y) * 0.72 - (z + height) * 0.694;
-            const dx = c * length / 2, dy = s * length * 0.36;
-            const wx = -s * width / 2, wy = c * width * 0.36;
-            const drop = height * 0.694;
-            function side(a, b, h, k) {
-                ctx.fillStyle = fur[a < 0 ? 1 : 2];
-                ctx.beginPath();
-                ctx.moveTo(u + a - h, v + b - k);
-                ctx.lineTo(u + a + h, v + b + k);
-                ctx.lineTo(u + a + h, v + b + k + drop);
-                ctx.lineTo(u + a - h, v + b - k + drop);
-                ctx.closePath();
-                ctx.fill();
-            }
-            side(near * wx, near * wy, dx, dy);
-            side(forward ? dx : -dx, Math.abs(dy), wx, wy);
-            ctx.fillStyle = fur[0];
-            ctx.beginPath();
-            ctx.moveTo(u - dx - wx, v - dy - wy);
-            ctx.lineTo(u + dx - wx, v + dy - wy);
-            ctx.lineTo(u + dx + wx, v + dy + wy);
-            ctx.lineTo(u - dx + wx, v - dy + wy);
-            ctx.closePath();
-            ctx.fill();
-        }
-        return { block, near, forward };
-    }
-    const { block, near, forward } = part(angle, 0);
+    const { block, near, forward } = voxelPart(ctx, angle);
     for (const side of [-near, near]) {
         for (const end of forward ? [-1, 1] : [1, -1]) {
             const step = side * end * stride;
@@ -81,7 +81,7 @@ export function drawAnimal(ctx, animal, pose) {
         }
     }
     function head() {
-        const { block, near, forward } = part(angle + pose.look, 11);
+        const { block, near, forward } = voxelPart(ctx, angle, angle + pose.look, 11);
         const base = (dog ? 24 : 18) + back + pose.head;
         const muzzle = base + Math.min(0, pose.head * .15);
         const face = dog ? coat : charcoal;
