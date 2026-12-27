@@ -123,7 +123,7 @@ const frames = {
     water: [262, 188, 0], pen: [264, 222, 18],
     trail: [80, 80, 0], chase: [66, 54, 0], watch: [80, 80, 0], nextWatch: [88, 82, 0]
 };
-export function drawIcon(canvas, kind, dog) {
+export function iconContext(canvas, span, rise) {
     const w = canvas.clientWidth || 76, h = canvas.clientHeight || 58;
     const ratio = Math.max(2, window.devicePixelRatio);
     canvas.width = Math.round(w * ratio);
@@ -131,11 +131,17 @@ export function drawIcon(canvas, kind, dog) {
     const c = canvas.getContext('2d');
     if (!c)
         return;
-    const [span, rise, offset] = frames[kind];
     const scale = Math.min(w / span, h / rise);
     c.scale(ratio, ratio);
     c.translate(w / 2, h / 2);
     c.scale(scale, scale);
+    return c;
+}
+export function drawIcon(canvas, kind, dog) {
+    const [span, rise, offset] = frames[kind];
+    const c = iconContext(canvas, span, rise);
+    if (!c)
+        return;
     c.translate(kind === 'pen' ? -18 : kind === 'friend' ? -5 : 0, offset);
     const piece = { kind, dog, x: 0, y: 0 };
     if (kind === 'pen' || kind === 'water') {

@@ -1,12 +1,41 @@
 import { joinedFeatures, outlineFeature, pond, wall } from './level-shore.js';
 import { bounds, corners } from './boundaries.js';
-import { atPoint, drawPen, marker, preview, terrain } from './level-art.js';
+import { atPoint, drawPen, iconContext, marker, preview, terrain } from './level-art.js';
 import { brokenFence, onGround, pasture, plantFlowers, shadow, SpriteCache } from './meadow.js';
 import Renderer, { depth, project } from './renderer.js';
 import Vector from './vector.js';
 import { isRaining, splashes } from './weather.js';
 export { drawIcon } from './level-art.js';
 const width = 1200, height = 900;
+// Inspector previews use the selected contours, including any holes, rather
+// than the single item that represents a material in the placement palette.
+export function drawFeatureIcon(canvas, pieces) {
+    const feature = joinedFeatures(pieces).get(0);
+    if (!feature)
+        return;
+    const box = corners(feature.box);
+    const left = project(box.sw).x, right = project(box.ne).x;
+    const rise = Math.max(...pieces.map(p => p.kind === 'hedge' ? 45 : .8 * (p.radius ?? 0)));
+    const top = project(box.nw).y - rise, bottom = project(box.se).y;
+    const c = iconContext(canvas, right - left + 24, bottom - top + 24);
+    if (!c)
+        return;
+    c.translate(-(left + right) / 2, -(top + bottom) / 2);
+    if (pieces[0].kind === 'water')
+        pond(c, pieces, feature);
+    else {
+        const items = pieces.map((p, i) => ({ p, i }));
+        for (const { p, i } of items.sort((a, b) => depth(a.p) - depth(b.p))) {
+            obstacle(c, p, i, i, feature);
+        }
+    }
+}
+function obstacle(c, p, index, variety, join) {
+    if (join)
+        wall(c, p, index, join);
+    if (!join || p.kind !== 'hedge')
+        atPoint(c, p, () => terrain(c, p, variety));
+}
 class FieldCamera extends Renderer {
     zoomFactor = 1;
     headroom = 0;
@@ -233,12 +262,7 @@ class Landscape {
             if (!p.radius)
                 continue;
             const variety = p.kind === 'tree' ? trees++ : rocks++;
-            layers.push({ depth: depth(p), draw: () => {
-                    if (join)
-                        wall(c, p, index, join);
-                    if (!join || p.kind !== 'hedge')
-                        atPoint(c, p, () => terrain(c, p, variety));
-                } });
+            layers.push({ depth: depth(p), draw: () => obstacle(c, p, index, variety, join) });
         }
         onGround(c, () => {
             c.beginPath();
