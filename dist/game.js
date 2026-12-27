@@ -3,6 +3,7 @@ import { passages } from './passages.js';
 import { createSession } from './session.js';
 import Renderer, { groundSteering } from './renderer.js';
 import { Joystick } from './joystick.js';
+import { PackStick } from './pack-stick.js';
 import { bindDogButton } from './dog-button.js';
 import { encodeJourney, progressKey, restoreJourney } from './progress.js';
 import { betterScore } from './score.js';
@@ -80,22 +81,31 @@ class Game {
     sound = new SoundEngine();
     audioEnabled = false;
     joystick;
+    packStick;
     steeringDog;
     worldWidth = 1200;
     worldHeight = 900;
     constructor() {
         this.canvas = element('game-canvas');
         this.renderer = new Renderer(this.canvas, this.worldWidth, this.worldHeight);
-        this.joystick = new Joystick(document.querySelector('footer'), (x, y) => {
+        const footer = document.querySelector('footer');
+        this.joystick = new Joystick(footer, (x, y, retarget) => {
             const direction = groundSteering(x, y);
-            if (!this.session.steer(direction.x, direction.y))
+            if (!this.session.steer(direction.x, direction.y, retarget)) {
+                this.steeringDog = undefined;
                 return;
+            }
             this.steeringDog = this.activeDogs.find(d => d.selected);
             this.renderer.aim = null;
             this.sound.voice(this.session.takeVoice());
         }, () => {
             this.steeringDog = undefined;
             this.session.stopSteering();
+        });
+        this.packStick = new PackStick(footer, indices => {
+            this.activeDogs.forEach((dog, i) => dog.selected = indices.includes(i));
+            this.joystick.retarget();
+            this.updateHUD();
         });
         this.setupInput();
         this.setupConfigUI();
@@ -155,7 +165,7 @@ class Game {
         }
     }
     loadChapter(index) {
-        this.joystick.reset();
+        this.resetControls();
         this.sound.stopCues();
         this.session = createSession(index, this.config);
         const { chapter, journey, dogs } = this.session;
@@ -181,6 +191,7 @@ class Game {
             bindDogButton(button, () => this.toggleDog(dog));
             return button;
         }));
+        this.packStick.setTeam(this.activeDogs);
         this.canvas.setAttribute('aria-label', this.chapterTitle + ' pasture');
         this.updateHUD();
         this.updateScore(this.session.step(0));
@@ -193,6 +204,7 @@ class Game {
     }
     showStory(beat) {
         this.joystick.setEnabled(false);
+        this.packStick.setEnabled(false);
         element('story-title').textContent = beat.title;
         element('story-passage').textContent = beat.passage;
         element('story-action').textContent = beat.action;
@@ -207,6 +219,7 @@ class Game {
         element('story-card').hidden = true;
         element('hud').hidden = element('controls-hint').hidden = false;
         this.joystick.setEnabled(true);
+        this.packStick.setEnabled(true);
         this.updateHint();
         this.canvas.focus();
         this.updateView();
@@ -224,7 +237,7 @@ class Game {
     }
     updateView() {
         if (document.querySelector('dialog[open]'))
-            this.joystick.reset();
+            this.resetControls();
         this.updateAudio();
         const story = !element('story-card').hidden && element('story-title').textContent;
         document.title = (document.querySelector('dialog[open] h2')?.textContent || story || this.chapterTitle) + ' · Herdle';
@@ -255,6 +268,7 @@ class Game {
             element('stopwatch').textContent = time;
     }
     updateHUD() {
+        this.packStick.sync();
         for (const dog of this.activeDogs) {
             element('dog-' + dog.id).setAttribute('aria-pressed', String(dog.selected));
         }
@@ -272,13 +286,17 @@ class Game {
         const free = this.activeDogs.filter(d => !waiting.includes(d));
         const posted = selected.find(d => waiting.includes(d));
         if (posted && free.length) {
+            if (this.packStick.visible)
+                return 'Choose ' + free[0].name + ' on the right to leave ' + posted.name + ' here.';
             const next = selected.length === 1 ? ' Then select ' + free[0].name + '.' : '';
             return action + ' ' + posted.name + ' to leave him here.' + next;
         }
         if (!selected.length)
             return free.length === 1 ? 'Select ' + free[0].name + ' to move him.' : 'Choose a dog to move.';
-        if (selected.length > 1)
-            return 'Choose one dog at a time. ' + action + ' a selected dog to leave him behind.';
+        if (this.packStick.visible && chapter === 8)
+            return 'Choose a dog on the right for each heart. Center selects both.';
+        if (selected.length > 1 && !this.packStick.visible)
+            return action + ' a selected dog to leave him behind.';
         if (journey.lostDogs.length > 1 && waiting.length)
             return 'Send ' + selected[0].name + ' to the remaining heart.';
         if (journey.gaps.length && waiting.length) {
@@ -319,13 +337,17 @@ class Game {
         if (hint.textContent !== message)
             hint.textContent = message;
     }
-    toggleDog(dog) {
+    resetControls() {
         this.joystick.reset();
+        this.packStick.reset();
+    }
+    toggleDog(dog) {
+        this.resetControls();
         dog.selected = !dog.selected;
         this.updateHUD();
     }
     moveDogs(p) {
-        this.joystick.reset();
+        this.resetControls();
         const sent = this.session.move(p.x, p.y);
         this.sound.voice(this.session.takeVoice());
         this.updateScore(this.session.step(0));
@@ -334,6 +356,8 @@ class Game {
     }
     pause() {
         element('stick-help').hidden = !this.joystick.visible;
+        element('pack-help').hidden = !this.packStick.visible;
+        element('pack-help').textContent = this.packStick.help;
         element('show-hint').hidden = !optionalPaw(this.session.chapter);
         element('show-hint').textContent = this.renderer.showGuide ? 'Hide gold paw' : 'Show gold paw';
         dialog('paused').showModal();
@@ -359,7 +383,7 @@ class Game {
             if (this.chapterComplete)
                 return;
             if (this.activeDogs.some(d => d.key === key)) {
-                this.joystick.reset();
+                this.resetControls();
                 this.keysPressed[key] = true;
                 this.activeDogs.forEach(d => d.selected = !!this.keysPressed[d.key]);
                 this.updateHUD();
@@ -385,7 +409,7 @@ class Game {
         });
         const zoom = element('zoom');
         zoom.addEventListener('click', () => {
-            this.joystick.reset();
+            this.resetControls();
             this.renderer.zoomed = !this.renderer.zoomed;
             this.updateHUD();
             zoom.setAttribute('aria-pressed', String(this.renderer.zoomed));
@@ -393,9 +417,9 @@ class Game {
         });
         let start = new Vector(), last = new Vector(), dragged = false;
         this.canvas.addEventListener('pointerdown', e => {
-            this.joystick.reset();
             if (!e.isPrimary || e.button !== 0)
                 return;
+            this.resetControls();
             this.canvas.setPointerCapture(e.pointerId);
             this.renderer.aim = null;
             start = last = new Vector(e.clientX, e.clientY);

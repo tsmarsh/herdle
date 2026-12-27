@@ -6,10 +6,12 @@ A storm has scattered four sheepdogs across a voxel farm. [Play The Way Home](ht
 
 Serve the project directory over HTTP, for example with `npx serve .`, and open the local URL it prints. The story opens with Ace selected. Choose **Find Shep** and follow the heart. A gold paw suggests where to put a dog. It moves as the flock moves. The blue shield marks a gap that needs guarding.
 
-- On a touchscreen, drag the paw on the joystick to steer the selected dogs. Nudge it to walk, push farther to run, and lift your thumb to stop. The stick works in the browser and in designer playtests.
+- On a touchscreen, steer with the **left stick**. Nudge the paw to walk, push farther to run, and lift your thumb to stop.
+- When you have several dogs, slide the **right stick** to a portrait to pick one, between neighbors to pick a pair, or to the center for everyone. With four dogs, move just off center toward a portrait to pick that dog and its two neighbors. The lit portraits and rings in the pasture show who will follow you.
+- Lift your right thumb to keep your choice. You can switch dogs while steering with your left thumb. Dogs you leave behind stop where they are. Both sticks work in the story and in designer playtests.
 - Click or tap the field to send selected dogs there. Pick another spot to redirect them, or the same spot to cancel.
 - To steer a sheep, put a dog on the side opposite the way you want her to go. Follow behind to keep her moving. Swing out wide to change sides without startling her, or back off to let her settle.
-- Select dogs with **A/S/D/F**. Hold several keys together to select a group, or toggle dogs by tapping them or their portraits.
+- Select dogs with **A/S/D/F**. Hold several keys together to select a group. Tap a dog on the field to add or remove it, or click its portrait on desktop.
 - With the field focused, use the arrow keys to aim and **Enter** to send the dogs.
 - Use the magnifying glass to zoom in on a selected dog. Drag the enlarged pasture to pan.
 - Use the chapter menu to revisit any field in **The Way Home**. The game saves completed chapters and where to resume on this device.
@@ -20,7 +22,7 @@ Your first dog order starts the stopwatch. The clock pauses with the game and st
 Each field awards up to **three sheep**. Earn one for finishing, one for meeting the time target and one for meeting the handling target.
 
 - **Golden sheep** — Use taps, clicks or keyboard destinations. Stay within both the click and dog targets for the third sheep. Each order counts as one click, even when you send several dogs together. Redirecting or cancelling a destination also counts.
-- **Silver sheep** — Steer with the joystick. The click counter disappears and only the dog target applies to the third sheep. You can still tap to move. Restart or open another field to try for gold again.
+- **Silver sheep** — Steer with the left stick. The click counter disappears and only the dog target applies to the third sheep. You can still tap to move. Restart or open another field to try for gold again.
 
 The chapter menu keeps your best golden and silver runs separately on this device. Ties go to the fastest run, then to fewer clicks for gold and finally fewer dogs. Earlier completions keep their checkmark until you replay them for a score.
 
@@ -126,6 +128,7 @@ src/
   flock.ts       Sheep steering, flock interactions, collisions and pen entry
   renderer.ts    Orthographic camera, ground picking, steering projection and selection
   joystick.ts    Touch and keyboard input for the on-screen steering stick
+  pack-stick.ts  Persistent selection for one or more dogs on touchscreens
   meadow.ts      Camera-sized voxel scenery cache, direct drawing fallback and depth sorting
   weather.ts     Cloud banks, rain, splashes and puddle ripples
   animals.ts     Animated block models for dogs and sheep

@@ -24,6 +24,7 @@ TypeScript source files in `src/`, compiled to `dist/`:
 ```
 game.ts          Game loop orchestrator
   ├── joystick.ts  Analog input for touch devices, also used by designer playtests
+  ├── pack-stick.ts  Select dogs with the right thumb, even while steering
   ├── progress.ts  Browser and Mac saves and migration
   ├── session.ts   Shared setup, commands and fixed simulation clock
   │   ├── passages.ts  Story cards and lesson groups
@@ -52,7 +53,7 @@ game.ts          Game loop orchestrator
 - **Night Watch** adds three herding fields after the original 23. A coyote needs one dog nearby, a wolf two and a bear three. Use the shared rules in `src/predators.ts` in story levels and designer playtests. Complete the field with all predators held and all sheep penned.
 - **Sheep movement** comes from the dogs’ current positions and velocities, nearby sheep and physical terrain. Keep steering in `src/flock.ts` independent of chapter numbers, dog destinations, hints and intended solutions. The pen has three solid sides and an open gate.
 - **Lessons** in `src/story.ts` specify the starting flock, field and team objectives. The gold paw is a suggestion for the player. Withdrawing a dog should let a lone sheep slow down. Approaching from opposite sides should turn her in opposite directions. Test both through the shared session.
-- **Dog controls:** A/S/D/F selects dogs; left-click sets destination. Multiple dogs can be selected at once. On touch devices, convert stick displacement with `groundSteering` before calling the session’s `steer`. The first accepted stick movement switches that attempt to silver sheep. Score and save silver runs separately using time and dogs. Destination-only runs keep the golden sheep and click target. Reset the stick before changing selections, switching fields, pausing or issuing destination orders.
+- **Dog controls:** A/S/D/F selects dogs; left-click sets destination. Multiple dogs can be selected at once. On touch devices, convert stick displacement with `groundSteering` before calling the session’s `steer`. The first accepted stick movement switches that attempt to silver sheep. Score and save silver runs separately using time and dogs. Destination-only runs keep the golden sheep and click target. The right stick selects only controllable dogs and keeps its position on release. Pass selection changes to `joystick.retarget()` to hand off a held direction immediately. Selecting dogs alone is free. Reset both pointers before switching fields, pausing, issuing destination orders or changing selection outside the right stick.
 - **`dist/` is committed** for GitHub Pages deployment — keep it in sync with source.
 - **ESM throughout:** `"type": "module"` in package.json, `NodeNext` resolution in tsconfig.
 

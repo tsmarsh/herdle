@@ -27,7 +27,8 @@ test('a change to a nested import refreshes the entire browser game together', t
         assert.ok(designer.includes(`href="../${prefix}/designer/style.css"`));
         assert.ok(designer.includes(`href="../${prefix}/fonts/fredoka.woff2"`));
         for (const path of [
-            'dist/game.js', 'dist/renderer.js', 'dist/animals.js', 'dist/designer.js', 'dist/level.js',
+            'dist/game.js', 'dist/joystick.js', 'dist/pack-stick.js', 'dist/renderer.js',
+            'dist/animals.js', 'dist/designer.js', 'dist/level.js',
             'style.css', 'designer/style.css', 'styles/joystick.css', 'fonts/fredoka.woff2',
             'sounds/ace-ack.wav', 'sounds/lamb-safe.wav', 'sounds/plop.wav'
         ]) {
@@ -60,4 +61,5 @@ test('the offline Mac game has no link to a missing designer page', t => {
     assert.doesNotMatch(page, /href="designer\/"/);
     assert.doesNotMatch(page, /@import[^;]*joystick/);
     assert.match(page, /#joystick/);
+    assert.match(page, /#pack-stick\s*\{/);
 });

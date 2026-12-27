@@ -7,6 +7,7 @@ import { chapters } from './story.js';
 import { DEFAULT_CONFIG } from './config.js';
 import SoundEngine from './sound.js';
 import { Joystick } from './joystick.js';
+import { PackStick } from './pack-stick.js';
 import { bindDogButton } from './dog-button.js';
 import { groundSteering } from './renderer.js';
 const element = (id) => document.getElementById(id);
@@ -38,13 +39,23 @@ let ghost;
 let snap = false;
 let sceneTime = 0;
 let previous;
-const joystick = new Joystick(document.querySelector('footer'), (x, y) => {
+const footer = document.querySelector('footer');
+const joystick = new Joystick(footer, (x, y, retarget) => {
     const direction = groundSteering(x, y);
-    if (!session.steer(direction.x, direction.y))
+    if (!session.steer(direction.x, direction.y, retarget))
         return;
     cursor = undefined;
     sound.voice(session.takeVoice());
 }, () => session.stopSteering());
+const packStick = new PackStick(footer, indices => {
+    team().forEach((dog, i) => dog.selected = indices.includes(i));
+    joystick.retarget();
+    updatePack();
+});
+function resetControls() {
+    joystick.reset();
+    packStick.reset();
+}
 function icon(name) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     const use = document.createElementNS(svg.namespaceURI, 'use');
@@ -70,7 +81,7 @@ function audio() {
     sound.setWeather(active ? level().weather : 'clear');
 }
 function show(id) {
-    joystick.reset();
+    resetControls();
     dialog(id).showModal();
     title();
     audio();
@@ -580,10 +591,10 @@ function drop(kind, p) {
 }
 let drag;
 function begin(e, fromTile) {
-    if (playing)
-        joystick.reset();
     if (!e.isPrimary || drag || (e.button !== 0 && e.button !== 1))
         return;
+    if (playing)
+        resetControls();
     if (playing && finishedAt !== undefined)
         return;
     const node = e.currentTarget;
@@ -772,7 +783,10 @@ field.onkeydown = e => {
 const team = () => session.dogs.filter(d => !session.journey.lostDogs.includes(d));
 const held = new Set();
 function pack() {
-    element('pack').replaceChildren(...team().map(d => {
+    const dogs = team();
+    packStick.setTeam(dogs);
+    packStick.setEnabled(true);
+    element('pack').replaceChildren(...dogs.map(d => {
         const b = document.createElement('button');
         b.textContent = d.name;
         bindDogButton(b, () => { d.selected = !d.selected; syncDogs(); });
@@ -783,15 +797,19 @@ function pack() {
         b.prepend(face);
         return b;
     }));
-    syncDogs();
+    updatePack();
 }
 function syncDogs() {
-    joystick.reset();
+    resetControls();
+    updatePack();
+}
+function updatePack() {
+    packStick.sync();
     for (const d of team())
         press(button('dog-' + d.id), d.selected);
 }
 function move(target) {
-    joystick.reset();
+    resetControls();
     session.move(target.x, target.y);
     sound.voice(session.takeVoice());
     cursor = undefined;
@@ -811,7 +829,7 @@ function orderAt(p) {
 function start() {
     if (issues(level()).length)
         return showIssues();
-    joystick.reset();
+    resetControls();
     if (drag)
         cancelDrag();
     choose('select');
@@ -822,11 +840,11 @@ function start() {
     joystick.setEnabled(true);
     setText('run-name', level().name);
     display(level());
+    pack();
     view.resize();
     fit();
     sound.stopCues();
     sound.prime();
-    pack();
     title();
     audio();
     field.focus();
@@ -834,6 +852,7 @@ function start() {
 }
 function exit() {
     joystick.setEnabled(false);
+    packStick.setEnabled(false);
     playing = false;
     previous = finishedAt = cursor = undefined;
     document.body.classList.remove('playing');
@@ -847,7 +866,7 @@ function exit() {
 function pause() {
     if (finishedAt !== undefined)
         return;
-    notice('Paused', level().name, 'Resume', () => field.focus());
+    notice('Paused', level().name + (packStick.visible ? '\n' + packStick.help : ''), 'Resume', () => field.focus());
     setText('cancel', 'Back to editor');
     const cancel = button('cancel');
     cancel.onclick = () => { dialog('notice').close(); exit(); };
@@ -873,15 +892,17 @@ function advance(seconds) {
     const hint = journey.feedback.startsWith('Deep water') ? 'Deep water! Go around the bank.' :
         journey.predators.length && journey.feedback ? journey.feedback :
             !dogs.length ? 'Choose a dog to move' :
-                joystick.visible && !dogsUsed ? 'Drag the stick to steer or tap the field to send a dog' :
-                    !friends && penned === session.sheep.length && journey.feedback ? journey.feedback :
-                        journey.guards.some(g => !g) ? 'Leave a dog at each blue shield and guide the flock home' :
-                            friends ? (journey.guidePoint ? 'Follow the gold paw to find the lost dog' : 'Bring a dog to each heart') :
-                                'Move ' + dogs.map(d => d.name).join(' and ') + ' behind the sheep to guide them into the pen';
+                packStick.visible && !dogsUsed ? 'Choose dogs on the right. Steer on the left or tap the field.' :
+                    joystick.visible && !dogsUsed ? 'Drag the stick to steer or tap the field to send a dog' :
+                        !friends && penned === session.sheep.length && journey.feedback ? journey.feedback :
+                            journey.guards.some(g => !g) ? 'Leave a dog at each blue shield and guide the flock home' :
+                                friends ? (journey.guidePoint ? 'Follow the gold paw to find the lost dog' : 'Bring a dog to each heart') :
+                                    'Move ' + dogs.map(d => d.name).join(' and ') + ' behind the sheep to guide them into the pen';
     setText('hint', hint);
     if (!scorecard)
         return;
     joystick.setEnabled(false);
+    packStick.setEnabled(false);
     finishedAt = sceneTime;
     const { sheep, parClicks, parDogs, parSeconds } = scorecard;
     const medal = silver ? 'silver' : 'golden';

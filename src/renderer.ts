@@ -167,7 +167,10 @@ export default class Renderer extends Camera {
         // Short landscape windows dock the story and dog controls beside the field.
         const side = footer.width < w / 2;
         const left = side ? footer.right : 0;
-        this.fit(w - left, top, side ? h - 14 : footer.top - 14, focus);
+        // In landscape the pack selector sits opposite the steering stick.
+        const pack = side && document.querySelector('#pack-stick:not([hidden])');
+        const right = pack ? pack.getBoundingClientRect().left : w;
+        this.fit(right - left, top, side ? h - 14 : footer.top - 14, focus);
         this.origin = this.origin.add(new Vector(left, 0));
         this.center = this.center.add(new Vector(left, 0));
     }
@@ -203,15 +206,15 @@ export default class Renderer extends Camera {
             .dist(tap) < Math.max(14, 33 * this.scale));
     }
 
-    private ring(p: Vector, radius: number, color: string): void {
+    private ring(p: Vector, radius: number, color: string, stroke = 5): void {
         const ctx = this.ctx;
         ctx.beginPath();
         ctx.ellipse(p.x, p.y, radius, radius * tilt, 0, 0, Math.PI * 2);
         ctx.strokeStyle = '#23482666';
-        ctx.lineWidth = 8;
+        ctx.lineWidth = stroke * 1.6;
         ctx.stroke();
         ctx.strokeStyle = color;
-        ctx.lineWidth = 5;
+        ctx.lineWidth = stroke;
         ctx.stroke();
     }
 
@@ -256,7 +259,10 @@ export default class Renderer extends Camera {
             draw: () => {
                 ctx.save();
                 const p = project(animal.pos);
-                if (animal instanceof Dog && animal.selected && !field?.editing) this.ring(p, 42, '#fffce0');
+                if (animal instanceof Dog && animal.selected && !field?.editing) {
+                    // Keep the selected pack visible even on a phone-sized field.
+                    this.ring(p, 42, '#fffce0', Math.max(5, 2 / this.scale));
+                }
                 ctx.translate(p.x, p.y);
                 const pose = animalPose(animal, index, chapter, time, celebration, this.reducedMotion.matches);
                 drawAnimal(ctx, animal, pose);
