@@ -1,7 +1,7 @@
 # Herdle for Mac
 
 The universal app runs on Apple silicon and Intel Macs with macOS 13 or later.
-AppKit hosts the same game as the website in a persistent WKWebView. All 23 chapters,
+AppKit hosts the same game as the website in a persistent WKWebView. All 26 chapters,
 fonts, graphics and sound effects work offline. The app keeps its own progress
 on that Mac. It doesn't sync with browsers or Vision Pro.
 

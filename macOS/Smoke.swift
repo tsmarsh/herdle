@@ -44,7 +44,7 @@ struct Smoke {
         try await waitFor("document.getElementById('zoom').getAttribute('aria-pressed') === 'true'")
         shortcut("l")
         try await waitFor("document.getElementById('level-select').open")
-        try await waitFor("document.title.includes('Chapters') && document.querySelectorAll('#level-grid button').length === 23")
+        try await waitFor("document.title.includes('Chapters') && document.querySelectorAll('#level-grid button').length === 26")
         try await waitFor("document.activeElement === document.querySelector('#level-grid button[aria-current]')")
         _ = try await game.evaluateJavaScript("document.querySelectorAll('#level-grid button')[4].click()")
         try await waitFor("""
@@ -75,6 +75,14 @@ struct Smoke {
         try await waitFor("document.getElementById('paused').open && !document.getElementById('show-hint').hidden")
         _ = try await game.evaluateJavaScript("document.getElementById('show-hint').click()")
         try await waitFor("!document.getElementById('paused').open")
+        shortcut("l")
+        try await waitFor("document.getElementById('level-select').open")
+        _ = try await game.evaluateJavaScript("document.querySelectorAll('#level-grid button')[24].click()")
+        try await waitFor("""
+            document.title.includes('Moonlit Brook') &&
+            document.getElementById('controls-hint').textContent.includes('wolf')
+            """)
+        print("WKWebView opened Night Watch and showed the wolf's guarding hint")
         shortcut("l")
         try await waitFor("document.getElementById('level-select').open")
         _ = try await game.evaluateJavaScript("document.querySelectorAll('#level-grid button')[3].click()")

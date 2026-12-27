@@ -53,9 +53,9 @@ const opening = {
     passage: 'Thunder rattles the barn. The storm has scattered the four sheepdogs across the farm. Through the rain, Ace hears a woof from the haystack.'
 };
 // Once players have practised handling a sheep, let them try the next
-// field independently. They can still ask for the paw in the pause menu.
+// field independently. From The last hill onwards the paw is always opt-in.
 function optionalPaw(chapter: number): boolean {
-    return chapter >= passages.length - 3 ||
+    return chapter >= 20 ||
         (chapter >= 5 && chapter % 2 === 1 && chapter !== 9);
 }
 
@@ -271,7 +271,9 @@ class Game {
     }
 
     private updateHint(): void {
-        const prompt = !this.renderer.showGuide && this.session.journey.guidePoint ? ' Pause for a paw.' : '';
+        const { journey } = this.session;
+        const prompt = !this.renderer.showGuide && journey.guidePoint && journey.predators.every(p => p.held) ?
+            ' Pause for a paw.' : '';
         const message = this.hint() + prompt + (this.renderer.zoomed ? ' · Drag to pan' : '');
         const hint = element('controls-hint');
         if (hint.textContent !== message) hint.textContent = message;

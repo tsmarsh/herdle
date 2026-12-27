@@ -98,6 +98,21 @@ test('switching objectives keeps shared terrain and dogs as one reversible edit'
     assert.deepEqual(palette('reunion').filter(k => !palette('herd').includes(k)), ['friend', 'trail', 'chase']);
 });
 
+test('predators belong to herding fields and return with an undone objective change', () => {
+    const store = browser();
+    const draft = new Workspace(() => store);
+    for (const kind of ['coyote', 'wolf', 'bear']) {
+        assert.ok(palette('herd').includes(kind), kind);
+        assert.ok(!palette('reunion').includes(kind), kind);
+        draft.edit(place(draft.level, placement(draft.level, kind, {x: 700, y: 120})).level);
+        draft.edit(changeGoal(draft.level, 'reunion'));
+        assert.ok(!draft.level.pieces.some(p => p.kind === kind));
+        draft.history(false);
+        assert.deepEqual(new Workspace(() => store).level.pieces.at(-1), {kind, x: 700, y: 120});
+        draft.edit(removeFeature(draft.level, draft.level.pieces.length - 1));
+    }
+});
+
 test('switching a four-dog pasture designates the last dog as lost', () => {
     let pasture = starterLevel();
     for (const y of [180, 740]) {

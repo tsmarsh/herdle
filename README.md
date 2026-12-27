@@ -35,9 +35,11 @@ The first 20 fields come in pairs. Try a new skill in the first field, then use 
 | 17–18 | Floodwater | Find a dry path to Shep across the flooded meadow. | Guide a sheep along the bank. |
 | 19–20 | The whole pack | Cover two gaps while a third dog herds. | Use all four dogs and change the watch at the bend. |
 
-The last three fields put familiar skills together for the first time. In **The Quiet Fold**, a scattered flock is easily startled. In **The Broken Ford**, the gap in the fence is across the flood. In **The Last Pasture**, a flock needs gathering and the guards have to change positions on the way to the farmhouse.
+Fields 21–23 put familiar skills together for the first time. In **The Quiet Fold**, a scattered flock is easily startled. In **The Broken Ford**, the gap in the fence is across the flood. In **The Last Pasture**, a flock needs gathering and the guards have to change positions on the way to the farmhouse.
 
-The gold paw steps back during practice and in the last three fields. To see it again, choose **Pause → Show gold paw** on web and Mac or **Hint** on Vision Pro.
+In **Night Watch** (fields 24–26), a rustle wakes the dogs after they reach home. A **coyote** needs **one dog** nearby to hold it back, a **wolf** needs **two**, and a **bear** needs **three**. The predator follows loose sheep after the first order. Select the guards, tap the predator and leave those dogs on watch while another herds. Keep a clear line of sight between the dogs and the predator. If a guard leaves, the predator can move again. The field is complete when every sheep is penned and all predators are held.
+
+The gold paw steps back during practice and from field 21 onwards. To see it again, choose **Pause → Show gold paw** on web and Mac or **Hint** on Vision Pro.
 
 Listen for each dog’s own bark when you give an order, change direction or run into deep water. A missing dog calls back when you find them. A lamb and a ewe each keep their own voice as they start moving, get startled or settle in the pen.
 
@@ -53,18 +55,19 @@ Sheep react to every dog nearby. They keep a little space between themselves and
 
 Open **Chapters → Level designer** or visit [the designer](https://hurdle.tildarc.com/designer/). Start on **Clover Bend** and choose **Playtest**. Send Ace to the middle of the open gate to see how the flock moves. Choose **Edit** to return to the same starting positions.
 
-- Choose **Levels** to start a field, duplicate a draft, or edit a copy of any of the 23 story chapters under **Templates**. Edits and playtest scores leave the story and your chapter records untouched.
+- Choose **Levels** to start a field, duplicate a draft, or edit a copy of any of the 26 story chapters under **Templates**. Edits and playtest scores leave the story and your chapter records untouched.
 - Pick an item and click or tap the field to place it. Drag to move it. Select a pen, patch of water or obstacle and drag a corner to resize it. Use the inspector to type exact dimensions. On a phone, tap the sliders to open the inspector. The pen opens towards the middle of the field.
 - Rocks, hedges and water join automatically when they touch another piece of the same type. Move, resize or delete the whole feature in one step. Use the eraser to trim one section or split a wall or pond.
 - With the pasture focused, use the arrow keys to aim or move a selected item. Press `[` to shrink selected terrain or a pen and `]` to grow it. Press **Enter** to place, select or send a dog, and **Delete** to remove a selection. Use **Ctrl/⌘ Z** to undo and **Ctrl/⌘ Shift Z** to redo.
 - For a herding field, place up to twelve sheep and one pen. Leave a dog free to drive if you add guards. For a reunion, give each lost dog a rescuer. A trail suggests a route for the lead dog. Chase points send a single lost dog on to the next meeting spot.
+- Add a coyote, wolf or bear to a herding field. The paw count shows how many dogs to keep nearby. Select a predator to change its species or starting position in the inspector.
 - Choose the weather, flock temperament, first sheep’s voice and gold targets. The designer checks starting positions and missing pieces. Play the field to check that the routes work and the targets feel fair.
 
 Drafts save in this browser. **Export** downloads a JSON file to keep or share. Choose **Levels → Import** to open it in another browser. Importing a level creates a draft. It does not publish it.
 
 ## Mac
 
-The [universal Mac app](macOS/README.md) includes all 23 chapters and the same controls offline. Its saves are separate from browser saves.
+The [universal Mac app](macOS/README.md) includes all 26 chapters and the same controls offline. Its saves are separate from browser saves.
 
 ## Apple Vision Pro
 
@@ -72,7 +75,7 @@ Open `visionOS/Herdle.xcodeproj` in Xcode 16 or newer with the visionOS SDK inst
 
 The pasture opens in a movable volume. Place it below eye level and resize it using the system controls. Ace starts selected. Look at the grass and pinch to send him there, or click the grass in Simulator. Pinch a different patch to redirect him. Pinch his destination again to stop. Use the dog buttons to select several dogs together.
 
-Pinch **Chapters** or the field name on the front panel to revisit a chapter. A checkmark shows which fields you’ve finished. Reopening a chapter starts it over. Finish a chapter and the next one is ready when you return. After the dogs get home you can replay the story.
+Pinch **Chapters** or the field name on the front panel to revisit a chapter. A checkmark shows which fields you’ve finished. Reopening a chapter starts it over. Finish a chapter and the next one is ready when you return. After Night Watch you can replay the story.
 
 SwiftUI and RealityKit draw the game in 3D. JavaScriptCore runs the shared TypeScript simulation offline. The Xcode project includes the built script, so you can run it without installing Node. After changing the shared rules, run these commands from the repository root and commit the updated `dist/` and `visionOS/Herdle/Simulation.js` files. The visionOS build uses esbuild because JavaScriptCore needs one script without browser module imports.
 
@@ -111,6 +114,7 @@ src/
   session.ts     Common field setup, commands and simulation clock
   simulation.ts  JavaScriptCore bridge for visionOS
   story.ts       The Way Home chapter layouts and rescue rules
+  predators.ts   Predator movement and the number of dogs needed on watch
   passages.ts    Field names, lesson groups, clues and story cards shared by all platforms
   entities.ts    Dog movement, sheep state, obstacles and pens
   flock.ts       Sheep steering, flock interactions, collisions and pen entry

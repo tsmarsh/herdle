@@ -1,15 +1,18 @@
+import { predatorKinds } from './predators.js';
 import { bounds, corners, members, moveFeature, resizeFeature, type Corner } from './boundaries.js';
 import { type Level, type Piece, type Point, type Kind, clampPiece, makePiece, parseLevel, starterLevel } from './level.js';
 
 export const draftKey = 'herdle-designer-v1';
 export const labels: Record<Kind, string> = {
+    coyote: 'Coyote', wolf: 'Wolf', bear: 'Bear',
     dog: 'Dog', sheep: 'Sheep', pen: 'Pen', tree: 'Tree', rock: 'Rock', hedge: 'Hedge',
     water: 'Water', watch: 'Guard', nextWatch: 'Next guard', friend: 'Lost dog', trail: 'Trail', chase: 'Chase'
 };
 
 export function palette(goal: Level['goal']): Kind[] {
     return ['dog', goal === 'herd' ? 'sheep' : 'friend', goal === 'herd' ? 'pen' : 'trail',
-        'tree', 'rock', 'hedge', 'water', goal === 'herd' ? 'watch' : 'chase'];
+        'tree', 'rock', 'hedge', 'water', goal === 'herd' ? 'watch' : 'chase',
+        ...(goal === 'herd' ? predatorKinds : [])];
 }
 
 export function changeGoal(level: Level, goal: Level['goal']): Level {

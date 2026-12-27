@@ -2,6 +2,7 @@ import { blankLevel, createLevelSession, issues, levelFromChapter, starterLevel 
 import { LevelView, drawFeatureIcon, drawIcon } from './level-view.js';
 import { bounds, groups, members, resizeFeature } from './boundaries.js';
 import { changeGoal, labels, palette, place, placement, position, replacePiece, removeFeature, setMeasurement, transform, Workspace } from './designer-workspace.js';
+import { dogsNeeded, isPredator, predatorKinds } from './predators.js';
 import { chapters } from './story.js';
 import { DEFAULT_CONFIG } from './config.js';
 import SoundEngine from './sound.js';
@@ -136,13 +137,21 @@ function describe(p, count) {
     const dog = DEFAULT_CONFIG.dogs.find(d => d.id === p.dog);
     return labels[p.kind] + (dog ? ' · ' + dog.name : '');
 }
+function guardHint(kind) {
+    const n = dogsNeeded(kind);
+    return 'Keep ' + n + (n === 1 ? ' dog' : ' dogs') + ' near the ' + kind + ' to hold it back.';
+}
 function instruction() {
     if (playing)
         return;
     const { pieces } = level();
     const piece = pieces[selected];
     let hint;
-    if (piece) {
+    const target = piece?.kind ?? brush;
+    if (target && isPredator(target)) {
+        hint = guardHint(target);
+    }
+    else if (piece) {
         const name = describe(piece, members(pieces, selected).length);
         hint = name + (piece.radius || piece.width ? ' · Drag a corner to resize' :
             mobile.matches ? ' selected · Tap the sliders to edit' : ' selected · Drag or use arrow keys to move');
@@ -197,7 +206,11 @@ function catalog() {
     if (tiles.dataset.goal === level().goal)
         return;
     tiles.dataset.goal = level().goal;
-    tiles.replaceChildren(...palette(level().goal).map(kind => {
+    const predators = element('predator-tiles');
+    element('predators').hidden = level().goal !== 'herd';
+    tiles.replaceChildren();
+    predators.replaceChildren();
+    for (const kind of palette(level().goal)) {
         const b = action(labels[kind], () => {
             if (brush === kind)
                 choose('select');
@@ -210,8 +223,19 @@ function catalog() {
         b.prepend(image);
         b.onpointerdown = e => begin(e, kind);
         press(b, kind === brush);
-        return b;
-    }));
+        if (isPredator(kind)) {
+            const count = document.createElement('span');
+            count.className = 'requirement';
+            count.setAttribute('aria-hidden', 'true');
+            count.append(icon('i-paw'), String(dogsNeeded(kind)));
+            b.append(count);
+            b.title = guardHint(kind);
+            b.setAttribute('aria-description', b.title);
+            predators.append(b);
+        }
+        else
+            tiles.append(b);
+    }
     thumbnail();
 }
 function arm(kind) {
@@ -296,6 +320,9 @@ function inspect() {
         const available = DEFAULT_CONFIG.dogs.filter(d => d.id === p.dog || !level().pieces.some(q => q.dog === d.id));
         choice('Dog', available.map(d => [d.id, d.name]), p.dog, dog => update({ dog: dog }));
     }
+    if (isPredator(p.kind)) {
+        choice('Predator', predatorKinds.map(kind => [kind, labels[kind]]), p.kind, kind => update({ kind: kind }));
+    }
     if (p.kind === 'watch' || p.kind === 'nextWatch') {
         choice('Guard shift', [['watch', 'First'], ['nextWatch', 'Second']], p.kind, kind => update({ kind: kind }));
     }
@@ -328,7 +355,8 @@ function inspect() {
         chase: 'The lost dog runs here when found. Add more points for a longer chase.'
     };
     setText('note', joined ? (p.radius ? 'Width and height scale together. ' : '') +
-        'Use the eraser to trim one section.' : notes[p.kind] || '');
+        'Use the eraser to trim one section.' : isPredator(p.kind) ?
+        guardHint(p.kind) + ' It follows the flock again if a guard leaves.' : notes[p.kind] || '');
     if (focus)
         document.getElementById(focus)?.focus({ preventScroll: true });
 }
@@ -386,6 +414,8 @@ input('name').onkeydown = e => {
 };
 input('goal').onchange = () => {
     const goal = input('goal').value;
+    if (brush && !palette(goal).includes(brush))
+        choose('select');
     edit(changeGoal(level(), goal), -1);
     announce('Objective changed. Undo to restore the previous layout.');
 };
@@ -816,11 +846,12 @@ function advance(seconds) {
     setText('time', (elapsedTicks / 60).toFixed(1) + 's');
     const dogs = team().filter(d => d.selected);
     const hint = journey.feedback.startsWith('Deep water') ? 'Deep water! Go around the bank.' :
-        !dogs.length ? 'Choose a dog to move' :
-            !friends && penned === session.sheep.length && journey.feedback ? journey.feedback :
-                journey.guards.some(g => !g) ? 'Leave a dog at each blue shield and guide the flock home' :
-                    friends ? (journey.guidePoint ? 'Follow the gold paw to find the lost dog' : 'Bring a dog to each heart') :
-                        'Move ' + dogs.map(d => d.name).join(' and ') + ' behind the sheep to guide them into the pen';
+        journey.predators.length && journey.feedback ? journey.feedback :
+            !dogs.length ? 'Choose a dog to move' :
+                !friends && penned === session.sheep.length && journey.feedback ? journey.feedback :
+                    journey.guards.some(g => !g) ? 'Leave a dog at each blue shield and guide the flock home' :
+                        friends ? (journey.guidePoint ? 'Follow the gold paw to find the lost dog' : 'Bring a dog to each heart') :
+                            'Move ' + dogs.map(d => d.name).join(' and ') + ' behind the sheep to guide them into the pen';
     setText('hint', hint);
     if (!scorecard)
         return;
@@ -923,7 +954,7 @@ function frame(now) {
     requestAnimationFrame(frame);
 }
 new ResizeObserver(() => { view.resize(); renameSize(); }).observe(field);
-new ResizeObserver(thumbnail).observe(element('tiles'));
+new ResizeObserver(thumbnail).observe(element('palette'));
 document.fonts.ready.then(renameSize);
 refresh();
 choose('select');

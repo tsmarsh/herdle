@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Herdle is a TypeScript herding game with a 3D voxel pasture rendered through Canvas 2D. Players guide up to four sheepdogs through 23 chapters of The Way Home on web, Mac and Vision Pro.
+Herdle is a TypeScript herding game with a 3D voxel pasture rendered through Canvas 2D. Players guide up to four sheepdogs through 26 chapters of The Way Home on web, Mac and Vision Pro.
 
 ## Commands
 
@@ -27,6 +27,7 @@ game.ts          Game loop orchestrator
   ├── session.ts   Shared setup, commands and fixed simulation clock
   │   ├── passages.ts  Story cards and lesson groups
   │   ├── story.ts    Chapter layouts and rescue rules
+  │   ├── predators.ts Predator movement and guarding
   │   ├── flock.ts    Sheep steering, contact with terrain and pen entry
   │   └── entities.ts  Dogs, sheep, obstacles and pens
   ├── renderer.ts  Camera and drawing
@@ -47,6 +48,7 @@ game.ts          Game loop orchestrator
 
 ## Key Design Details
 
+- **Night Watch** adds three herding fields after the original 23. A coyote needs one dog nearby, a wolf two and a bear three. Use the shared rules in `src/predators.ts` in story levels and designer playtests. Complete the field with all predators held and all sheep penned.
 - **Sheep movement** comes from the dogs’ current positions and velocities, nearby sheep and physical terrain. Keep steering in `src/flock.ts` independent of chapter numbers, dog destinations, hints and intended solutions. The pen has three solid sides and an open gate.
 - **Lessons** in `src/story.ts` specify the starting flock, field and team objectives. The gold paw is a suggestion for the player. Withdrawing a dog should let a lone sheep slow down. Approaching from opposite sides should turn her in opposite directions. Test both through the shared session.
 - **Dog controls:** A/S/D/F selects dogs; left-click sets destination. Multiple dogs can be selected at once.
@@ -57,4 +59,4 @@ game.ts          Game loop orchestrator
 
 The volumetric app lives in `visionOS/Herdle.xcodeproj`. After edits to shared simulation code, run `npm run build:visionos` and `node --test tests/simulation.test.mjs`. Keep the JavaScriptCore resource `visionOS/Herdle/Simulation.js` in sync. The Mac app instead embeds a self-contained version of the web game. See README for simulator setup.
 
-The simulator loads the 23 chapters of The Way Home directly by zero-based index. Keep `src/story.ts`, `src/passages.ts` and scene landmarks in that order. Save progress in `campaignChapter` and `completedCampaignChapters`. Preserve migration from the original seven chapters.
+The simulator loads the 26 chapters of The Way Home directly by zero-based index. Keep `src/story.ts`, `src/passages.ts` and scene landmarks in that order. Save progress in `campaignChapter` and `completedCampaignChapters`. Preserve migration from the original seven chapters.
