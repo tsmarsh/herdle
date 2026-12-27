@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Herdle is a TypeScript herding game with a 3D voxel pasture rendered through Canvas 2D. Players guide up to four sheepdogs through 29 chapters of The Way Home on web, Mac and Vision Pro.
+Herdle is a TypeScript herding game with a 3D voxel pasture rendered through Canvas 2D. Players guide up to four sheepdogs through 29 chapters of The Way Home on web, Mac, Vision Pro and Apple TV.
 
 ## Commands
 
@@ -42,7 +42,7 @@ game.ts          Game loop orchestrator
 
 **game.ts** — Initializes canvas, entities, and input handlers. Runs the `requestAnimationFrame` loop to advance the session and render the pasture.
 
-**session.ts** — Browser and Mac use the same mutable game session as visionOS. Edit the shared passages in `src/passages.ts`. The JavaScriptCore bridge supplies them to Swift. Browser and Mac each save the current chapter and completed chapters in `herdle-journey`. Only the save migration should know about previous chapter offsets. Rebuild the Mac app with `macOS/build.sh` after changing browser code.
+**session.ts** — Browser and Mac use the same mutable game session as visionOS and tvOS. Edit the shared passages in `src/passages.ts`. The JavaScriptCore bridge supplies them to Swift. Browser and Mac each save the current chapter and completed chapters in `herdle-journey`. Only the save migration should know about previous chapter offsets. Rebuild the Mac app with `macOS/build.sh` after changing browser code.
 
 **entities.ts** — Dog movement and steering, sheep state, circular obstacles and rectangular pens.
 
@@ -66,3 +66,7 @@ game.ts          Game loop orchestrator
 The volumetric app lives in `visionOS/Herdle.xcodeproj`. After edits to shared simulation code, run `npm run build:visionos` and `node --test tests/simulation.test.mjs`. Keep the JavaScriptCore resource `visionOS/Herdle/Simulation.js` in sync. The Mac app instead embeds a self-contained version of the web game. See README for simulator setup.
 
 The simulator loads the 29 chapters of The Way Home directly by zero-based index. Keep `src/story.ts`, `src/passages.ts` and scene landmarks in that order. Save progress in `campaignChapter` and `completedCampaignChapters`. Preserve migration from the original seven chapters.
+
+## tvOS
+
+Open `tvOS/Herdle.xcodeproj` and use the Herdle scheme with tvOS 26 or later. The project builds the shared Swift simulation, RealityKit pasture, animal animation, sounds and bundled JavaScript directly from their existing locations. Keep TV presentation and input in `tvOS/Herdle/`. Keep the Vision Pro build working when editing the shared scene. The simulator and unsigned device builds both run `tvOS/check-bundle.sh` against the compiled app.

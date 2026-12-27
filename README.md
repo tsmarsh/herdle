@@ -51,7 +51,7 @@ In **Night Watch** (fields 24–26), a rustle wakes the dogs after they reach ho
 
 In **Two flocks** (fields 27–29), one fence splits the pen in half. Look for the white and black sheep signs, then follow the matching arrows through the two openings. The sheep still like to travel together. Slip a dog between them to split the flock, then circle behind one group at a time. A sheep stops at the wrong gate and you can turn it back towards its own half.
 
-The gold paw steps back during practice and from field 21 onwards. To see it again, choose **Pause → Show gold paw** on web and Mac or **Hint** on Vision Pro.
+The gold paw steps back during practice and from field 21 onwards. To see it again, choose **Pause → Show gold paw** on web, Mac and Apple TV or **Hint** on Vision Pro.
 
 Listen for each dog’s own bark when you give an order, change direction or run into deep water. A missing dog calls back when you find them. A lamb and a ewe each keep their own voice as they start moving, get startled or settle in the pen.
 
@@ -81,6 +81,16 @@ Drafts save in this browser. **Export** downloads a JSON file to keep or share. 
 ## Mac
 
 The [universal Mac app](macOS/README.md) includes all 29 chapters and the same controls offline. Its saves are separate from browser saves.
+
+## Apple TV
+
+Open [Herdle for Apple TV](tvOS/Herdle.xcodeproj) in Xcode with the tvOS SDK installed. Choose the **Herdle** scheme and an Apple TV simulator running tvOS 26 or later, then press **Run**. For a physical Apple TV, select your development team in Signing & Capabilities and choose the paired device.
+
+- **Game controller** — Use the left stick to steer and the right stick to choose dogs. The arrows beside their portraits show where to aim. Let go to keep your selection. Press **Y / △** or click the right stick for the whole team.
+- **Siri Remote** — Hold a direction on the clickpad to move and release to stop. Click the centre to cycle through the available dogs and then the whole pack. Press **Play/Pause** to pause or resume.
+- Open **Chapters** from the start or pause menu to revisit a field and see your best silver scores. The game saves progress locally on this Apple TV. Both controls award silver sheep for completing the field, beating the time target and staying within the dog target.
+
+The TV app shares all 29 chapters, animal animations, sounds and offline rules with Vision Pro. After changing the shared rules, follow the rebuild steps below. The **tvOS Build** workflow checks simulator and unsigned device builds on pushes and pull requests to `main`. It checks the game files, controller profiles, icon and Top Shelf artwork in each app.
 
 ## Apple Vision Pro
 
@@ -125,7 +135,7 @@ src/
   level.ts       Portable level files, templates, validation and session setup
   level-view.ts  Designer camera, placement preview and field drawing
   session.ts     Common field setup, commands and simulation clock
-  simulation.ts  JavaScriptCore bridge for visionOS
+  simulation.ts  JavaScriptCore bridge for visionOS and tvOS
   story.ts       The Way Home chapter layouts and rescue rules
   predators.ts   Predator movement and the number of dogs needed on watch
   passages.ts    Field names, lesson groups, clues and story cards shared by all platforms
