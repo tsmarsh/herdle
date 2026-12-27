@@ -1,0 +1,22 @@
+name: tvOS Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for Apple TV Simulator
+        run: |
+          xcodebuild -project tvOS/Herdle.xcodeproj -scheme Herdle \
+            -destination 'generic/platform=tvOS Simulator' \
+            -configuration Debug -derivedDataPath "$RUNNER_TEMP/Herdle" \
+            CODE_SIGNING_ALLOWED=NO build
+      - name: Check Apple TV game resources and controller support
+        run: tvOS/check-bundle.sh "$RUNNER_TEMP/Herdle/Build/Products/Debug-appletvsimulator/Herdle.app"
