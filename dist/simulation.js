@@ -1,6 +1,7 @@
 // JSContext evaluates a script, without a browser module loader. build:visionos
 // uses esbuild to package just this API and the shared game rules into one IIFE.
 import { Dog } from './entities.js';
+import { dogsNeeded, guardRadius } from './predators.js';
 import { chapters, weatherForChapter } from './story.js';
 import { passages as story } from './passages.js';
 import { createSession } from './session.js';
@@ -47,6 +48,9 @@ export function step(seconds) {
     const guards = journey.guards;
     return JSON.stringify({
         dogs: dogs.map(toPose), sheep: sheep.map(toPose), ...score,
+        predators: journey.predators.map(({ kind, pos, angle, moving, guardedBy, held }) => ({
+            kind, ...pos, angle, moving, guardedBy, held, guardRadius, required: dogsNeeded(kind)
+        })),
         voice: session.takeVoice(), droppings: session.takeDroppings(),
         guidePoint: journey.guidePoint, feedback: journey.feedback,
         regrouping: journey.regrouping,

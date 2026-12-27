@@ -18,6 +18,8 @@ test('an old selection outside the story resumes at the first unfinished lesson'
     const legacy = { 'herdle-route-version': 2, 'herdle-current': [14], 'herdle-completed': [1], 'herdle-chapters': [0, 2] };
     assert.deepEqual(restore(legacy), { current: 1, finished: new Set([0, 2]), best: new Map() });
     legacy['herdle-chapters'] = Array.from({length: 23}, (_, i) => i);
+    assert.equal(restore(legacy).current, 23);
+    legacy['herdle-chapters'].push(23, 24, 25);
     assert.equal(restore(legacy).current, 0);
 });
 

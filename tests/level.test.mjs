@@ -35,7 +35,7 @@ function drive(game, orders) {
     return advance(game);
 }
 
-test('all 23 story copies survive a file round trip and still accept the reference dog orders', () => {
+test('all 26 story copies survive a file round trip and still accept the reference dog orders', () => {
     const original = JSON.stringify([chapters, lessons, DEFAULT_CONFIG]);
     for (const [index, name] of chapters.entries()) {
         const level = roundTrip(levelFromChapter(index));
@@ -53,6 +53,7 @@ test('all 23 story copies survive a file round trip and still accept the referen
         if (level.goal === 'herd') assert.deepEqual(game.field.pen, baseline.field.pen, name);
         else assert.ok(game.field.pen.x + game.field.pen.width < 0, name);
         assert.deepEqual(game.journey.gaps, baseline.journey.gaps, name);
+        assert.deepEqual(game.journey.predators, baseline.journey.predators, name);
         assert.deepEqual(game.journey.guidePoint, baseline.journey.guidePoint, name);
         for (const dog of game.dogs) dog.personality.distractibility = 0;
         assert.equal(drive(game, plays[index]).scorecard?.sheep, 3, name);

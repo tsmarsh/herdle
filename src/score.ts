@@ -42,6 +42,9 @@ const targets: [number, number, number][] = [
     [35, 9, 1],  // The Quiet Fold
     [30, 9, 2],  // The Broken Ford
     [75, 18, 4], // The Last Pasture
+    [20, 5, 2],  // A Rustle in the Grass
+    [32, 8, 3],  // Moonlit Brook
+    [45, 12, 4], // The Honey Tree
 ];
 
 export function chapterPar(chapter: number): Par {

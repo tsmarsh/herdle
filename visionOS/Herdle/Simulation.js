@@ -208,12 +208,107 @@ var Herdle = (() => {
     }
   };
 
+  // dist/predators.js
+  var guardRadius = 160;
+  function dogsNeeded(kind) {
+    return { coyote: 1, wolf: 2, bear: 3 }[kind];
+  }
+  function spawnPredator({ kind, x, y }) {
+    return { kind, pos: new Vector(x, y), angle: 1.9, moving: false, guardedBy: 0, held: false };
+  }
+  function clear(a, b, field, radius = 0) {
+    const v = b.sub(a);
+    const length2 = v.x * v.x + v.y * v.y;
+    for (const rock of field.obstacles) {
+      const offset = rock.pos.sub(a);
+      const t = length2 ? Math.max(0, Math.min(1, (v.x * offset.x + v.y * offset.y) / length2)) : 0;
+      if (offset.sub(v.mul(t)).mag() < rock.radius + radius)
+        return false;
+    }
+    function crosses({ x, y, width: width3, height: height3 }) {
+      const w = width3 / 2 + radius, h = height3 / 2 + radius;
+      const dx = (a.x + b.x) / 2 - (x + width3 / 2), dy = (a.y + b.y) / 2 - (y + height3 / 2);
+      return Math.abs(dx) < w + Math.abs(v.x) / 2 && Math.abs(dy) < h + Math.abs(v.y) / 2 && (!length2 || Math.abs(dx * v.y - dy * v.x) < w * Math.abs(v.y) + h * Math.abs(v.x));
+    }
+    return !crosses(field.pen) && !field.water.some(crosses);
+  }
+  function guardSpot(predator, dog, dogs, field) {
+    const center = predator.pos;
+    for (const radius of [110, 72]) {
+      for (const i of [5, 3, 1, 7, 11, 9, 0, 2, 4, 6, 8, 10]) {
+        const angle = i * Math.PI / 6;
+        const spot = center.add(new Vector(Math.cos(angle), Math.sin(angle)).mul(radius));
+        if (spot.x < 24 || spot.x > 1176 || spot.y < 24 || spot.y > 876)
+          continue;
+        if (dogs.some((d) => dog !== d && spot.dist(d.destination ?? d.pos) < 73))
+          continue;
+        if (clear(center, spot, field, dog.radius))
+          return spot;
+      }
+    }
+    return center;
+  }
+  function assignGuards(predators, dogs, field) {
+    const assignments = /* @__PURE__ */ new Map();
+    const nearby = new Map(predators.map((p) => [p, dogs.filter((d) => p.pos.dist(d.pos) <= guardRadius && clear(p.pos, d.pos, field)).sort((a, b) => p.pos.dist(a.pos) - p.pos.dist(b.pos))]));
+    function assign(p, tried) {
+      for (const dog of nearby.get(p)) {
+        if (tried.has(dog))
+          continue;
+        tried.add(dog);
+        const previous = assignments.get(dog);
+        if (!previous || assign(previous, tried)) {
+          assignments.set(dog, p);
+          return true;
+        }
+      }
+      return false;
+    }
+    for (const p of predators) {
+      p.guardedBy = 0;
+      while (p.guardedBy < dogsNeeded(p.kind) && assign(p, /* @__PURE__ */ new Set()))
+        p.guardedBy++;
+      p.held = p.guardedBy === dogsNeeded(p.kind);
+    }
+    return assignments;
+  }
+  function stepPredators(predators, dogs, sheep, field, dt) {
+    const guards = assignGuards(predators, dogs, field);
+    const loose = sheep.filter((s) => s.state !== SheepState.PENNED);
+    for (const p of predators) {
+      p.moving = false;
+      const target = loose.reduce((best, s) => !best || p.pos.dist(s.pos) < p.pos.dist(best.pos) ? s : best, void 0);
+      if (!target)
+        continue;
+      const towards = target.pos.sub(p.pos);
+      p.angle = Math.atan2(towards.y, towards.x);
+      if (p.held || !dt)
+        continue;
+      const distance = towards.mag();
+      const speed = p.guardedBy ? 6 : Math.min(34, Math.max(5, (distance - 110) / 2));
+      const { x, y } = target.pos;
+      const nearFence = Math.min(x, y, 1200 - x, 900 - y) < 155;
+      const stride = Math.min(speed * dt, distance - (nearFence ? 130 : 74));
+      if (stride <= 0)
+        continue;
+      const next = p.pos.add(towards.normalize().mul(stride));
+      if (!clear(p.pos, next, field, 12))
+        continue;
+      p.pos = next;
+      p.moving = true;
+    }
+    return dogs.filter((d) => d.destination || !guards.get(d)?.held);
+  }
+  function startles(p, sheep, field) {
+    return !p.held && p.pos.dist(sheep.pos) < 120 && clear(p.pos, sheep.pos, field);
+  }
+
   // dist/flock.js
   var width = 1200;
   var height = 900;
   var clamp = (n, low, high) => Math.max(low, Math.min(n, high));
   var dot = (a, b) => a.x * b.x + a.y * b.y;
-  function steering(sheep, flock, dogs, timid) {
+  function steering(sheep, flock, dogs, field) {
     if (sheep.state === SheepState.PENNED)
       return { desired: new Vector(), spooked: false };
     let pressure = new Vector();
@@ -221,7 +316,7 @@ var Herdle = (() => {
     for (const dog of dogs) {
       const away = sheep.pos.sub(dog.pos);
       const distance = away.mag();
-      const bouncy = timid && dog.id === "shep";
+      const bouncy = field.timid && dog.id === "shep";
       const range = sheep.warnRadius * (bouncy ? 1.2 : 1);
       if (distance >= range)
         continue;
@@ -236,6 +331,13 @@ var Herdle = (() => {
       pressure = pressure.add(heading.mul(strength * (pace + 24 * approach)));
       if (bouncy || distance < range * 0.4)
         spooked = true;
+    }
+    for (const predator of field.predators ?? []) {
+      if (!startles(predator, sheep, field))
+        continue;
+      const away = sheep.pos.sub(predator.pos);
+      pressure = pressure.add(away.normalize().mul(120 - away.mag()));
+      spooked = true;
     }
     let cohesion = new Vector(), alignment = new Vector(), separation = new Vector();
     let count = 0;
@@ -294,7 +396,7 @@ var Herdle = (() => {
     sheep.vel = velocity;
   }
   function stepFlock(flock, dogs, field, dt) {
-    const moves = flock.map((s) => steering(s, flock, dogs, !!field.timid));
+    const moves = flock.map((s) => steering(s, flock, dogs, field));
     for (const [i, sheep] of flock.entries()) {
       const safe = sheep.state === SheepState.PENNED;
       if (safe && sheep.vel.mag() === 0)
@@ -492,7 +594,7 @@ var Herdle = (() => {
     },
     {
       name: "The Quiet Fold",
-      lesson: "The last three",
+      lesson: "The last hill",
       hint: "The strays want to be together, but a bouncing dog frightens them.",
       title: "A little courage",
       action: "Check the ford",
@@ -500,7 +602,7 @@ var Herdle = (() => {
     },
     {
       name: "The Broken Ford",
-      lesson: "The last three",
+      lesson: "The last hill",
       hint: "The gap is on the far bank. Who can reach it without crossing the water?",
       title: "One field from home",
       action: "Bring them in",
@@ -508,11 +610,35 @@ var Herdle = (() => {
     },
     {
       name: "The Last Pasture",
-      lesson: "The last three",
+      lesson: "The last hill",
       hint: "Watch the strays and the fence. Which gap will matter after the turn?",
+      title: "One ear open",
+      action: "Take the night watch",
+      passage: "The dogs settle by the fire. Then Ace hears a rustle outside. A coyote has followed a lamb down from the hill."
+    },
+    {
+      name: "A Rustle in the Grass",
+      lesson: "Night Watch",
+      hint: "Send Ace near the coyote to hold it back. Use Shep to guide the lamb home.",
+      title: "A nose in the dark",
+      action: "Follow the howl",
+      passage: "The coyote sits down to watch the stars. Across the brook a long howl sends Duke bounding out to join the others."
+    },
+    {
+      name: "Moonlit Brook",
+      lesson: "Night Watch",
+      hint: "Keep two dogs near the wolf. Guide the ewe along the dry bank with the third.",
+      title: "A sticky paw print",
+      action: "Fetch Fido",
+      passage: "The wolf turns its ears towards the woods. Fido has found a trail of honey leading from the old hive towards two little lambs."
+    },
+    {
+      name: "The Honey Tree",
+      lesson: "Night Watch",
+      hint: "Keep three dogs near the bear. Leave the fourth free to guide both lambs into the pen.",
       title: "Home at last",
       action: "Play again",
-      passage: "Every sheep has grass and water. Ace, Shep, Duke and Fido curl up by the fire. When the rain starts again, nobody stirs."
+      passage: "The bear ambles off in search of honey. Every sheep has grass and water. Ace, Shep, Duke and Fido curl up by the fire. When the rain starts again, nobody stirs."
     }
   ];
 
@@ -640,6 +766,29 @@ var Herdle = (() => {
       obstacles: row(715, [300, 410], 63),
       flock: [at(535, 320), at(375, 565)],
       pen: pasture(550)
+    },
+    // Night Watch. Hold the visitor at the edge of the field, then drive the flock.
+    {
+      team: 2,
+      sheepVoice: "lamb",
+      predators: [{ kind: "coyote", x: 480, y: 125 }],
+      flock: [at(490, 515)],
+      pen: pasture(515)
+    },
+    {
+      team: 3,
+      predators: [{ kind: "wolf", x: 475, y: 115 }],
+      water: [{ x: 630, y: 0, width: 160, height: 445 }],
+      flock: [at(495, 585)],
+      pen: pasture(585)
+    },
+    {
+      team: 4,
+      sheepVoice: "lamb",
+      predators: [{ kind: "bear", x: 455, y: 110 }],
+      obstacles: row(705, [285, 405], 65),
+      flock: [at(450, 640), at(615, 600)],
+      pen: pasture(640)
     }
   ];
   var chapters = passages.map((p) => p.name);
@@ -694,6 +843,7 @@ var Herdle = (() => {
       __publicField(this, "sheep");
       __publicField(this, "field");
       __publicField(this, "lostDogs");
+      __publicField(this, "predators");
       __publicField(this, "notice", "");
       __publicField(this, "trailIndex", 0);
       __publicField(this, "chase", 0);
@@ -705,6 +855,9 @@ var Herdle = (() => {
       this.sheep = sheep;
       this.field = field;
       this.lostDogs = dogs.slice(lesson.team);
+      this.predators = lesson.predators?.map(spawnPredator) ?? [];
+      if (this.predators.length)
+        stepPredators(this.predators, dogs, sheep, field, 0);
       lesson.friends?.forEach(({ x, y }, i) => {
         const dog = this.lostDogs[i];
         dog.pos = at(x, y);
@@ -720,6 +873,17 @@ var Herdle = (() => {
     get feedback() {
       if (this.notice)
         return this.notice;
+      const loose = this.predators.find((p) => !p.held);
+      if (loose) {
+        const need = dogsNeeded(loose.kind) - loose.guardedBy;
+        const more = loose.guardedBy ? " more" : "";
+        return `Send ${need}${more} dog${need === 1 ? "" : "s"} near the ${loose.kind} to hold it back.`;
+      }
+      if (this.predators.length) {
+        const kind = this.predators[0].kind;
+        const held = this.predators.length > 1 ? "Predators" : kind[0].toUpperCase() + kind.slice(1);
+        return held + " held. Keep the guards close and guide the flock home.";
+      }
       if (this.lesson.timid && this.sheep.some((s) => s.state === SheepState.SPOOKED)) {
         return "The lamb is startled. Keep Shep back and give Fido room to work.";
       }
@@ -767,6 +931,9 @@ var Herdle = (() => {
     }
     order(dog, point) {
       this.notice = "";
+      const predator = this.predators.find((p) => p.pos.dist(point) < 28);
+      if (predator)
+        point = guardSpot(predator, dog, this.dogs, this.field);
       if (this.lostDogs.length > 1) {
         const friend = this.lostDogs.find((d) => d.pos.dist(point) < 70);
         if (friend) {
@@ -821,10 +988,13 @@ var Herdle = (() => {
       if (!this.started)
         return false;
       const { pen, obstacles, water } = this.field;
-      stepFlock(this.sheep, this.dogs, { pen, obstacles, water, timid: this.lesson.timid }, dt);
+      const predators = this.predators;
+      const drivers = predators.length ? stepPredators(predators, this.dogs, this.sheep, this.field, dt) : this.dogs;
+      stepFlock(this.sheep, drivers, { pen, obstacles, water, predators, timid: this.lesson.timid }, dt);
       const home = this.sheep.every((s) => s.state === SheepState.PENNED);
+      const safe = predators.every((p) => p.held);
       if (!this.gaps.length)
-        return home;
+        return home && safe;
       if (this.lesson.nextWatch && !this.changedWatch) {
         if (this.guards.every(Boolean))
           this.firstWatchCovered = true;
@@ -832,7 +1002,7 @@ var Herdle = (() => {
         if (this.firstWatchCovered && (pastRocks || home))
           this.changedWatch = true;
       }
-      if (!home)
+      if (!home || !safe)
         return false;
       const guards = this.guards;
       if (!guards.every(Boolean)) {
@@ -948,8 +1118,14 @@ var Herdle = (() => {
     // The Quiet Fold
     [30, 9, 2],
     // The Broken Ford
-    [75, 18, 4]
+    [75, 18, 4],
     // The Last Pasture
+    [20, 5, 2],
+    // A Rustle in the Grass
+    [32, 8, 3],
+    // Moonlit Brook
+    [45, 12, 4]
+    // The Honey Tree
   ];
   function chapterPar(chapter) {
     const [seconds, clicks, dogs] = targets[chapter];
@@ -1189,6 +1365,16 @@ var Herdle = (() => {
       dogs: dogs.map(toPose),
       sheep: sheep.map(toPose),
       ...score,
+      predators: journey.predators.map(({ kind, pos, angle, moving, guardedBy, held }) => ({
+        kind,
+        ...pos,
+        angle,
+        moving,
+        guardedBy,
+        held,
+        guardRadius,
+        required: dogsNeeded(kind)
+      })),
       voice: session.takeVoice(),
       droppings: session.takeDroppings(),
       guidePoint: journey.guidePoint,

@@ -1,9 +1,10 @@
 import { SheepState } from './entities.js';
+import { startles } from './predators.js';
 import Vector from './vector.js';
 const width = 1200, height = 900;
 const clamp = (n, low, high) => Math.max(low, Math.min(n, high));
 const dot = (a, b) => a.x * b.x + a.y * b.y;
-function steering(sheep, flock, dogs, timid) {
+function steering(sheep, flock, dogs, field) {
     if (sheep.state === SheepState.PENNED)
         return { desired: new Vector(), spooked: false };
     let pressure = new Vector();
@@ -11,7 +12,7 @@ function steering(sheep, flock, dogs, timid) {
     for (const dog of dogs) {
         const away = sheep.pos.sub(dog.pos);
         const distance = away.mag();
-        const bouncy = timid && dog.id === 'shep';
+        const bouncy = field.timid && dog.id === 'shep';
         const range = sheep.warnRadius * (bouncy ? 1.2 : 1);
         if (distance >= range)
             continue;
@@ -28,6 +29,13 @@ function steering(sheep, flock, dogs, timid) {
         pressure = pressure.add(heading.mul(strength * (pace + 24 * approach)));
         if (bouncy || distance < range * .4)
             spooked = true;
+    }
+    for (const predator of field.predators ?? []) {
+        if (!startles(predator, sheep, field))
+            continue;
+        const away = sheep.pos.sub(predator.pos);
+        pressure = pressure.add(away.normalize().mul(120 - away.mag()));
+        spooked = true;
     }
     // Keep a little room between neighbours, but match the pace of a nearby
     // flock and turn back towards it before it drifts out of sight.
@@ -94,7 +102,7 @@ function move(sheep, velocity, field, dt) {
 // Decide from one snapshot, then integrate each animal exactly once. The pen
 // is only a physical enclosure. Neither it nor any dog order steers a sheep.
 export function stepFlock(flock, dogs, field, dt) {
-    const moves = flock.map(s => steering(s, flock, dogs, !!field.timid));
+    const moves = flock.map(s => steering(s, flock, dogs, field));
     for (const [i, sheep] of flock.entries()) {
         // Keep rolling just inside the gate to make room for the next sheep.
         // Penned animals are safe and no longer respond to the dogs.

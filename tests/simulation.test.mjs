@@ -17,9 +17,10 @@ test('the native chapter list opens the story directly, from the storm to the fa
     const { api } = openGame();
     const names = JSON.parse(api.levels());
     assert.deepEqual(names, chapters);
-    assert.equal(names.length, 23);
+    assert.equal(names.length, 26);
     assert.equal(names[0], 'Caught in the Storm');
-    assert.equal(names.at(-1), 'The Last Pasture');
+    assert.equal(names[22], 'The Last Pasture');
+    assert.equal(names.at(-1), 'The Honey Tree');
     for (const invalid of [-1, 0.5, names.length]) {
         assert.throws(() => api.load(invalid), /Unknown chapter/);
     }
@@ -146,7 +147,7 @@ test('the native gap and driving markers can be used to bring the last sheep hom
 
 test('the last pasture resets the whole pack, flock and guards when replayed', () => {
     const {api, frame} = openGame();
-    const last = chapters.length - 1;
+    const last = 22;
     api.load(last);
     const opening = frame();
     assert.equal(opening.dogs.length, 4);
@@ -196,4 +197,32 @@ test('a startled lamb’s pile crosses the bridge once without changing gameplay
     assert.ok(Number.isFinite(hit.piles[0].x) && Number.isFinite(hit.piles[0].y));
     assert.deepEqual(miss.piles, []);
     assert.deepEqual(hit.gameplay, miss.gameplay);
+});
+
+test('the native game reports live guard counts and clears assignments on replay', () => {
+    const { api, frame } = openGame();
+    api.load(22);
+    assert.deepEqual(frame().predators, []);
+    api.load(24);
+    const [wolf] = frame().predators;
+    assert.equal(wolf.kind, 'wolf');
+    assert.equal(wolf.required, 2);
+    assert.equal(wolf.guardRadius, 160);
+    assert.equal(wolf.guardedBy, 0);
+    assert.equal(wolf.held, false);
+    assert.equal(wolf.moving, false);
+    assert.ok(Number.isFinite(wolf.angle));
+    api.move(wolf.x, wolf.y);
+    const [approach] = advance(frame, 2).predators;
+    assert.equal(approach.guardedBy, 1);
+    assert.equal(approach.moving, true);
+    api.toggle('ace');
+    api.toggle('shep');
+    api.move(approach.x, approach.y);
+    const [held] = advance(frame, 3).predators;
+    assert.equal(held.held, true);
+    assert.equal(held.moving, false);
+    assert.equal(held.guardedBy, 2);
+    api.load(24);
+    assert.deepEqual(frame().predators, [wolf]);
 });

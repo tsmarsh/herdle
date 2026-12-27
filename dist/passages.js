@@ -121,21 +121,39 @@ export const passages = [
         passage: 'The farmhouse chimney is in sight. Three fields to go. In the first, a nervous little flock has drifted apart.'
     },
     {
-        name: 'The Quiet Fold', lesson: 'The last three',
+        name: 'The Quiet Fold', lesson: 'The last hill',
         hint: 'The strays want to be together, but a bouncing dog frightens them.',
         title: 'A little courage', action: 'Check the ford',
         passage: 'Once they’re together, the lambs walk home cheek to cheek. At the ford, the water has washed a hole in the fence.'
     },
     {
-        name: 'The Broken Ford', lesson: 'The last three',
+        name: 'The Broken Ford', lesson: 'The last hill',
         hint: 'The gap is on the far bank. Who can reach it without crossing the water?',
         title: 'One field from home', action: 'Bring them in',
         passage: 'A warm light comes on in the kitchen. In the last field the flock is scattered, and the fence is down in several places.'
     },
     {
-        name: 'The Last Pasture', lesson: 'The last three',
+        name: 'The Last Pasture', lesson: 'The last hill',
         hint: 'Watch the strays and the fence. Which gap will matter after the turn?',
+        title: 'One ear open', action: 'Take the night watch',
+        passage: 'The dogs settle by the fire. Then Ace hears a rustle outside. A coyote has followed a lamb down from the hill.'
+    },
+    {
+        name: 'A Rustle in the Grass', lesson: 'Night Watch',
+        hint: 'Send Ace near the coyote to hold it back. Use Shep to guide the lamb home.',
+        title: 'A nose in the dark', action: 'Follow the howl',
+        passage: 'The coyote sits down to watch the stars. Across the brook a long howl sends Duke bounding out to join the others.'
+    },
+    {
+        name: 'Moonlit Brook', lesson: 'Night Watch',
+        hint: 'Keep two dogs near the wolf. Guide the ewe along the dry bank with the third.',
+        title: 'A sticky paw print', action: 'Fetch Fido',
+        passage: 'The wolf turns its ears towards the woods. Fido has found a trail of honey leading from the old hive towards two little lambs.'
+    },
+    {
+        name: 'The Honey Tree', lesson: 'Night Watch',
+        hint: 'Keep three dogs near the bear. Leave the fourth free to guide both lambs into the pen.',
         title: 'Home at last', action: 'Play again',
-        passage: 'Every sheep has grass and water. Ace, Shep, Duke and Fido curl up by the fire. When the rain starts again, nobody stirs.'
+        passage: 'The bear ambles off in search of honey. Every sheep has grass and water. Ace, Shep, Duke and Fido curl up by the fire. When the rain starts again, nobody stirs.'
     }
 ];

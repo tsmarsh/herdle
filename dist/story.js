@@ -1,4 +1,5 @@
 import { Obstacle, Pen, SheepState } from './entities.js';
+import { dogsNeeded, guardSpot, spawnPredator, stepPredators } from './predators.js';
 import { stepFlock } from './flock.js';
 import { passages } from './passages.js';
 import Vector from './vector.js';
@@ -88,6 +89,21 @@ export const lessons = [
     {
         team: 4, ...switchWatch, obstacles: row(715, [300, 410], 63),
         flock: [at(535, 320), at(375, 565)], pen: pasture(550)
+    },
+    // Night Watch. Hold the visitor at the edge of the field, then drive the flock.
+    {
+        team: 2, sheepVoice: 'lamb', predators: [{ kind: 'coyote', x: 480, y: 125 }],
+        flock: [at(490, 515)], pen: pasture(515)
+    },
+    {
+        team: 3, predators: [{ kind: 'wolf', x: 475, y: 115 }],
+        water: [{ x: 630, y: 0, width: 160, height: 445 }],
+        flock: [at(495, 585)], pen: pasture(585)
+    },
+    {
+        team: 4, sheepVoice: 'lamb', predators: [{ kind: 'bear', x: 455, y: 110 }],
+        obstacles: row(705, [285, 405], 65),
+        flock: [at(450, 640), at(615, 600)], pen: pasture(640)
     }
 ];
 export const chapters = passages.map(p => p.name);
@@ -144,6 +160,7 @@ export class Journey {
     sheep;
     field;
     lostDogs;
+    predators;
     notice = '';
     trailIndex = 0;
     chase = 0;
@@ -156,6 +173,9 @@ export class Journey {
         this.sheep = sheep;
         this.field = field;
         this.lostDogs = dogs.slice(lesson.team);
+        this.predators = lesson.predators?.map(spawnPredator) ?? [];
+        if (this.predators.length)
+            stepPredators(this.predators, dogs, sheep, field, 0);
         lesson.friends?.forEach(({ x, y }, i) => {
             const dog = this.lostDogs[i];
             dog.pos = at(x, y);
@@ -171,6 +191,17 @@ export class Journey {
     get feedback() {
         if (this.notice)
             return this.notice;
+        const loose = this.predators.find(p => !p.held);
+        if (loose) {
+            const need = dogsNeeded(loose.kind) - loose.guardedBy;
+            const more = loose.guardedBy ? ' more' : '';
+            return `Send ${need}${more} dog${need === 1 ? '' : 's'} near the ${loose.kind} to hold it back.`;
+        }
+        if (this.predators.length) {
+            const kind = this.predators[0].kind;
+            const held = this.predators.length > 1 ? 'Predators' : kind[0].toUpperCase() + kind.slice(1);
+            return held + ' held. Keep the guards close and guide the flock home.';
+        }
         if (this.lesson.timid && this.sheep.some(s => s.state === SheepState.SPOOKED)) {
             return 'The lamb is startled. Keep Shep back and give Fido room to work.';
         }
@@ -221,6 +252,9 @@ export class Journey {
     }
     order(dog, point) {
         this.notice = '';
+        const predator = this.predators.find(p => p.pos.dist(point) < 28);
+        if (predator)
+            point = guardSpot(predator, dog, this.dogs, this.field);
         if (this.lostDogs.length > 1) {
             const friend = this.lostDogs.find(d => d.pos.dist(point) < 70);
             if (friend) {
@@ -280,10 +314,13 @@ export class Journey {
         if (!this.started)
             return false;
         const { pen, obstacles, water } = this.field;
-        stepFlock(this.sheep, this.dogs, { pen, obstacles, water, timid: this.lesson.timid }, dt);
+        const predators = this.predators;
+        const drivers = predators.length ? stepPredators(predators, this.dogs, this.sheep, this.field, dt) : this.dogs;
+        stepFlock(this.sheep, drivers, { pen, obstacles, water, predators, timid: this.lesson.timid }, dt);
         const home = this.sheep.every(s => s.state === SheepState.PENNED);
+        const safe = predators.every(p => p.held);
         if (!this.gaps.length)
-            return home;
+            return home && safe;
         // A watch is a separate team objective. Sheep keep reacting to every
         // dog even when a gap is unattended. A missed watch can be made up.
         if (this.lesson.nextWatch && !this.changedWatch) {
@@ -295,7 +332,7 @@ export class Journey {
             if (this.firstWatchCovered && (pastRocks || home))
                 this.changedWatch = true;
         }
-        if (!home)
+        if (!home || !safe)
             return false;
         const guards = this.guards;
         if (!guards.every(Boolean)) {
