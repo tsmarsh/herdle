@@ -27,10 +27,24 @@ export class Obstacle {
     }
 }
 
+export type GateSide = 'left' | 'right' | 'top' | 'bottom';
+
 export class Pen {
     public center: Vector;
-    constructor(public x: number, public y: number, public width: number, public height: number) {
+    public readonly gateSide: GateSide;
+
+    constructor(public x: number, public y: number, public width: number, public height: number, gateSide?: GateSide) {
         this.center = new Vector(x + width / 2, y + height / 2);
+        this.gateSide = gateSide ?? (this.center.x < 600 ? 'right' : 'left');
+    }
+
+    get gate(): Vector {
+        switch (this.gateSide) {
+            case 'left': return new Vector(this.x, this.center.y);
+            case 'right': return new Vector(this.x + this.width, this.center.y);
+            case 'top': return new Vector(this.center.x, this.y);
+            case 'bottom': return new Vector(this.center.x, this.y + this.height);
+        }
     }
 
     contains(entity: Entity): boolean {
@@ -41,6 +55,22 @@ export class Pen {
             entity.pos.y < this.y + this.height
         );
     }
+}
+
+// The shared rail is never a gate. The white half comes first from
+// top to bottom for a horizontal divider, left to right for a vertical one.
+export function splitPen(x: number, y: number, width: number, height: number,
+    split: 'horizontal' | 'vertical', whiteGate: GateSide, blackGate: GateSide) {
+    const across = split === 'horizontal';
+    if (whiteGate === (across ? 'bottom' : 'right') || blackGate === (across ? 'top' : 'left')) {
+        throw new RangeError('Put both gates on the outside of the pen.');
+    }
+    const w = across ? width : width / 2;
+    const h = across ? height / 2 : height;
+    return {
+        pen: new Pen(x, y, w, h, whiteGate),
+        blackPen: new Pen(across ? x : x + w, across ? y + h : y, w, h, blackGate)
+    };
 }
 
 export class Dog extends Entity {
