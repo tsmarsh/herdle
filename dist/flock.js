@@ -91,12 +91,19 @@ function move(sheep, velocity, field, dt) {
     for (const bank of field.water)
         surface(bank.x, bank.y, bank.width, bank.height);
     function rails(pen, closed) {
-        const left = pen.center.x < width / 2;
-        surface(pen.x, pen.y, pen.width, 0);
-        surface(pen.x, pen.y + pen.height, pen.width, 0);
-        if (left || closed)
+        const opening = closed ? undefined : pen.gateSide;
+        // The white half already supplied the shared divider. Skip its
+        // twin so a sheep sliding along it feels the usual rail pressure.
+        const white = field.pen;
+        const sharedTop = pen.x === white.x && pen.y === white.y + white.height;
+        const sharedLeft = pen.y === white.y && pen.x === white.x + white.width;
+        if (opening !== 'top' && !sharedTop)
+            surface(pen.x, pen.y, pen.width, 0);
+        if (opening !== 'bottom')
+            surface(pen.x, pen.y + pen.height, pen.width, 0);
+        if (opening !== 'left' && !sharedLeft)
             surface(pen.x, pen.y, 0, pen.height);
-        if (!left || closed)
+        if (opening !== 'right')
             surface(pen.x + pen.width, pen.y, 0, pen.height);
     }
     // At the wrong gate a sheep balks, but can still slide along the fence
@@ -137,7 +144,9 @@ export function stepFlock(flock, dogs, field, dt) {
             if (speed < 1)
                 sheep.vel = new Vector();
         }
-        else if (pen?.contains(sheep) && Math.abs(pen.center.x - sheep.pos.x) <= pen.width / 2 - 24) {
+        else if (pen?.contains(sheep) && (pen.verticalGate
+            ? Math.abs(pen.center.x - sheep.pos.x) <= pen.width / 2 - 24
+            : Math.abs(pen.center.y - sheep.pos.y) <= pen.height / 2 - 24)) {
             sheep.state = SheepState.PENNED;
         }
         else if (spooked)

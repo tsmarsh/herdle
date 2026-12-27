@@ -169,25 +169,34 @@ export function storyField(chapter: number) {
 
 type Field = ReturnType<typeof storyField>;
 
-function gate(pen: Pen) {
-    return at(pen.center.x < 600 ? pen.x + pen.width : pen.x, pen.center.y);
-}
-
 // The paw is a suggestion to the player. It is never an input to the flock.
 // Where a hedge or the brook cuts across the view, suggest the nearer open end.
 function aimFrom(pos: Vector, field: Field, pen = field.pen): Vector {
-    const { obstacles, water } = field;
-    const opening = gate(pen);
-    const side = pen.center.x < 600 ? -1 : 1;
-    const inside = at(opening.x + side * 65, opening.y);
-    if ((opening.x - pos.x) * side < 40 && Math.abs(pos.y - opening.y) > pen.height / 2 - 18) {
-        return at(opening.x - side * 110, pos.y);
+    // Solve with the gate facing left, then restore pasture coordinates.
+    const sign = pen.gateSide === 'left' || pen.gateSide === 'top' ? 1 : -1;
+    const local = ({x,y}: Vector) => pen.verticalGate ? at(sign * x, y) : at(sign * y, x);
+    const world = ({x,y}: Vector) => pen.verticalGate ? at(sign * x, y) : at(y, sign * x);
+    const span = pen.verticalGate ? pen.height : pen.width;
+    const start = local(pos), opening = local(pen.gate);
+    if (opening.x - start.x < 40 && Math.abs(start.y - opening.y) > span / 2 - 18) {
+        return world(at(opening.x - 110, start.y));
     }
-    if (!obstacles.length && !water.length) return inside;
     const bounds = [
-        ...obstacles.map(({pos, radius}) => ({ x:pos.x-radius, y:pos.y-radius, width:2*radius, height:2*radius })),
-        ...water
+        ...field.obstacles.map(({pos, radius}) => {
+            const {x, y} = local(pos);
+            return { x:x-radius, y:y-radius, width:2*radius, height:2*radius };
+        }),
+        ...field.water.map(({x, y, width, height}) => {
+            const a = local(at(x, y)), b = local(at(x + width, y + height));
+            return { x:Math.min(a.x, b.x), y:a.y, width:Math.abs(a.x - b.x), height:b.y - a.y };
+        })
     ];
+    return world(aroundBend(start, opening, bounds, pen.verticalGate ? 900 : 1200));
+}
+
+function aroundBend(pos: Vector, opening: Vector, bounds: Water[], depth: number) {
+    const inside = at(opening.x + 65, opening.y);
+    if (!bounds.length) return inside;
     const left = Math.min(...bounds.map(r => r.x)), right = Math.max(...bounds.map(r => r.x + r.width));
     if (pos.x >= right) return inside;
     const top = Math.min(...bounds.map(r => r.y)), bottom = Math.max(...bounds.map(r => r.y + r.height));
@@ -195,9 +204,9 @@ function aimFrom(pos: Vector, field: Field, pen = field.pen): Vector {
     const y = pos.y + (opening.y - pos.y) * (crossing - pos.x) / (opening.x - pos.x);
     const exit = pos.y + (opening.y - pos.y) * (right - pos.x) / (opening.x - pos.x);
     if (Math.max(y, exit) < top - 32 || Math.min(y, exit) > bottom + 32) return inside;
-    const turns = [top - 84, bottom + 84].filter(y => y > 30 && y < 870);
+    const turns = [top - 84, bottom + 84].filter(y => y > 30 && y < depth - 30);
     // Prefer room to turn over a marginally shorter squeeze against a fence.
-    const cost = (y: number) => Math.abs(pos.y - y) + Math.abs(opening.y - y) - Math.min(y, 900 - y, 200);
+    const cost = (y: number) => Math.abs(pos.y - y) + Math.abs(opening.y - y) - Math.min(y, depth - y, 200);
     const turn = turns.sort((a, b) => cost(a) - cost(b))[0];
     if (!turn) return inside;
     return at(Math.abs(pos.y - turn) > 45 && pos.x < left ? pos.x : right + 50, turn);
@@ -248,7 +257,10 @@ export class Journey {
             const outside = this.sheep.filter(s => s.state !== SheepState.PENNED);
             for (const s of outside) {
                 const other = s.black ? this.field.pen : this.blackPen;
-                if (Math.abs(s.pos.x - gate(other).x) < 48 && Math.abs(s.pos.y - other.center.y) < other.height / 2) {
+                const delta = s.pos.sub(other.gate);
+                if (other.verticalGate
+                    ? Math.abs(delta.x) < 48 && Math.abs(delta.y) < other.height / 2
+                    : Math.abs(delta.y) < 48 && Math.abs(delta.x) < other.width / 2) {
                     return s.black ? 'Wrong gate! Turn the black sheep towards the black sign.'
                         : 'Wrong gate! Turn the white sheep towards the white sign.';
                 }
@@ -430,7 +442,7 @@ export class Journey {
             return false;
         }
         if (!this.dogs.some(d => !guards.includes(d) &&
-            (d.pos.dist(gate(pen)) < 220 || (blackPen && d.pos.dist(gate(blackPen)) < 220)))) {
+            (d.pos.dist(pen.gate) < 220 || (blackPen && d.pos.dist(blackPen.gate) < 220)))) {
             this.notice = blackPen ? 'Leave a dog on watch. Bring the free dog to either gate.'
                 : 'Leave the guards on watch. Bring the free dog to the pen gate.';
             return false;

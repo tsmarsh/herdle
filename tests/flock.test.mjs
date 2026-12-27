@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_CONFIG } from '../dist/config.js';
-import { Dog, Obstacle, Pen, Sheep } from '../dist/entities.js';
+import { Dog, Obstacle, Pen, Sheep, splitPen } from '../dist/entities.js';
 import { stepFlock } from '../dist/flock.js';
 import Vector from '../dist/vector.js';
 
@@ -182,4 +182,46 @@ test('a dog between two neighbours can split them even with the same fleece', ()
         stepFlock(pair, [ace], field, 1/60);
     }
     assert.ok(pair[0].pos.y < 315 && pair[1].pos.y > 575);
+});
+
+test('a divider always belongs to both halves and can never be a gate', () => {
+    const horizontal = splitPen(75, 100, 290, 300, 'horizontal', 'top', 'right');
+    assert.deepEqual(horizontal.pen, new Pen(75, 100, 290, 150, 'top'));
+    assert.deepEqual(horizontal.blackPen, new Pen(75, 250, 290, 150, 'right'));
+    const vertical = splitPen(75, 100, 290, 300, 'vertical', 'bottom', 'right');
+    assert.deepEqual(vertical.pen, new Pen(75, 100, 145, 300, 'bottom'));
+    assert.deepEqual(vertical.blackPen, new Pen(220, 100, 145, 300, 'right'));
+    for (const gates of [['horizontal','bottom','left'], ['horizontal','left','top'],
+                         ['vertical','right','top'], ['vertical','top','left']]) {
+        assert.throws(() => splitPen(75, 100, 290, 300, ...gates), /outside/);
+    }
+});
+
+test('each gate admits its own fleece from the configured side and blocks the other', () => {
+    for (const gates of [['horizontal','top','bottom'], ['horizontal','right','left'],
+                         ['vertical','left','right'], ['vertical','bottom','top']]) {
+        const pasture = { ...field, ...splitPen(455, 300, 290, 300, ...gates) };
+        for (const [pen, black] of [[pasture.pen,false], [pasture.blackPen,true]]) {
+            const outward = pen.gate.sub(pen.center).normalize();
+            const start = pen.gate.add(outward.mul(35));
+            const pressure = start.add(outward.mul(40));
+            const ace = dog(pressure.x, pressure.y);
+            const matched = new Sheep(start.x, start.y, 150, black);
+            const wrong = new Sheep(start.x, start.y, 150, !black);
+            advance([matched], [ace], 90, pasture);
+            advance([wrong], [ace], 90, pasture);
+            assert.equal(matched.state, 'penned', pen.gateSide);
+            assert.ok(pen.contains(matched));
+            assert.notEqual(wrong.state, 'penned');
+            assert.ok(!pen.contains(wrong));
+        }
+    }
+});
+
+test('opening a top gate closes the old left entrance', () => {
+    const pasture = { ...field, pen: new Pen(850, 300, 290, 300, 'top') };
+    const ewe = lamb(795);
+    advance([ewe], [dog(755, 450)], 120, pasture);
+    assert.ok(ewe.pos.x <= pasture.pen.x - ewe.radius);
+    assert.notEqual(ewe.state, 'penned');
 });

@@ -38,6 +38,10 @@ export class Pen {
         this.gateSide = gateSide ?? (this.center.x < 600 ? 'right' : 'left');
     }
 
+    get verticalGate() {
+        return this.gateSide === 'left' || this.gateSide === 'right';
+    }
+
     get gate(): Vector {
         switch (this.gateSide) {
             case 'left': return new Vector(this.x, this.center.y);
