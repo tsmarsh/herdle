@@ -179,11 +179,11 @@ private struct Story: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(card.sheep) out of 3 silver sheep, \(card.time.spoken), \(card.dogsUsed) dogs")
                 } else {
-                    Label {
-                        Text(game.gamepad ? "Left stick to steer, right to choose dogs. Y or R3 selects all. Or use the remote’s clickpad and centre button." :
-                            "Hold the clickpad edges to steer. Press the centre to switch dogs.")
-                    } icon: {
-                        Image(systemName: game.gamepad ? "gamecontroller.fill" : "appletvremote.gen4.fill")
+                    VStack(alignment: .leading, spacing: 14) {
+                        if game.gamepad {
+                            Label("Left stick steers. Right stick picks dogs. Y or R3 selects all.", systemImage: "gamecontroller.fill")
+                        }
+                        Label("Hold the clickpad edges to steer. Press the centre to switch dogs.", systemImage: "appletvremote.gen4.fill")
                     }
                     .font(.system(size: 27, weight: .semibold)).foregroundStyle(leaf)
                     .fixedSize(horizontal: false, vertical: true)

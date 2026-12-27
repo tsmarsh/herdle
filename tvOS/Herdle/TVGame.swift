@@ -2,6 +2,33 @@ import GameController
 import SwiftUI
 import UIKit
 
+// tvOS can synthesize remote arrow presses from a physical stick. Prefer the
+// original analog sample whenever either stick or the pack button is in use.
+// The thresholds match stickVector and GamepadSticks in the shared simulation.
+@MainActor
+struct TVSteering {
+    var directions = Set<UIPress.PressType>()
+
+    mutating func sample(_ controller: GCExtendedGamepad?, engine: Simulation, seconds: Double) throws {
+        if let controller {
+            let left = controller.leftThumbstick, right = controller.rightThumbstick
+            if hypot(left.xAxis.value, left.yAxis.value) > 0.16 ||
+                hypot(right.xAxis.value, right.yAxis.value) >= 0.23 ||
+                controller.buttonY.isPressed || controller.rightThumbstickButton?.isPressed == true {
+                directions.removeAll()
+            }
+            if directions.isEmpty {
+                try engine.gamepad(controller, seconds: seconds)
+                return
+            }
+        }
+        func axis(_ positive: UIPress.PressType, _ negative: UIPress.PressType) -> Float {
+            (directions.contains(positive) ? 1 : 0) - (directions.contains(negative) ? 1 : 0)
+        }
+        try engine.steerRemote(x: axis(.rightArrow, .leftArrow), y: axis(.downArrow, .upArrow), seconds: seconds)
+    }
+}
+
 @MainActor @Observable
 final class TVGame: NSObject {
     enum Screen { case opening, playing, paused, chapters, result, failure }
@@ -34,7 +61,7 @@ final class TVGame: NSObject {
     @ObservationIgnored private var previous = Screen.opening
     @ObservationIgnored private var controller: GCExtendedGamepad?
     @ObservationIgnored private var menuHeld = false
-    @ObservationIgnored private var remoteDirections = Set<UIPress.PressType>()
+    @ObservationIgnored private var steering = TVSteering()
 
     func start() {
         guard engine == nil else { return }
@@ -95,7 +122,7 @@ final class TVGame: NSObject {
     }
 
     private func suspend() throws {
-        remoteDirections.removeAll()
+        steering.directions.removeAll()
         sounds.stop()
         try engine?.resetGamepad()
     }
@@ -129,8 +156,8 @@ final class TVGame: NSObject {
 
     func direction(_ button: UIPress.PressType, down: Bool) {
         guard screen == .playing else { return }
-        if down { remoteDirections.insert(button) }
-        else { remoteDirections.remove(button) }
+        if down { steering.directions.insert(button) }
+        else { steering.directions.remove(button) }
     }
 
     private func fail(_ error: Error) {
@@ -165,15 +192,7 @@ final class TVGame: NSObject {
             guard screen == .playing || screen == .opening || screen == .result else { return }
             pasture.advance(delta, complete: screen == .result, reduceMotion: reduceMotion)
             guard screen == .playing else { return }
-            if let controller, remoteDirections.isEmpty {
-                try engine.gamepad(controller, seconds: delta)
-            } else {
-                func axis(_ positive: UIPress.PressType, _ negative: UIPress.PressType) -> Float {
-                    (remoteDirections.contains(positive) ? 1 : 0) - (remoteDirections.contains(negative) ? 1 : 0)
-                }
-                let x = axis(.rightArrow, .leftArrow), y = axis(.downArrow, .upArrow)
-                try engine.steerRemote(x: x, y: y, seconds: delta)
-            }
+            try steering.sample(controller, engine: engine, seconds: delta)
             try render(engine.step(delta))
         } catch { fail(error) }
     }
@@ -206,7 +225,7 @@ final class TVGame: NSObject {
         guard frame.complete, let card = frame.scorecard, result == nil else { return }
         result = card
         screen = .result
-        remoteDirections.removeAll()
+        steering.directions.removeAll()
         completed.insert(chapter)
         _ = CampaignProgress.record(card, for: chapter, in: .standard)
         UserDefaults.standard.set(Array(completed), forKey: CampaignProgress.completions)
