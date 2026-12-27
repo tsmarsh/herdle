@@ -21,7 +21,7 @@ echo 'Compiling the tvOS controller checks'
 xcrun --sdk appletvsimulator swiftc -sdk "$sdk" \
     -target "$(uname -m)-apple-tvos26.0-simulator" -parse-as-library \
     visionOS/Herdle/{Simulation,FarmSounds,Pasture,AnimalMotion,PredatorActor}.swift \
-    tvOS/Herdle/{TVGame,TVScenery}.swift tests/TVSession.swift -o "$work/check"
+    tvOS/Herdle/TV*.swift tests/TVSession.swift -o "$work/check"
 
 cd "$work"
 echo 'Checking the TV session and controls'
