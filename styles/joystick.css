@@ -105,3 +105,97 @@ footer.steering-controls kbd { display: none }
     footer.steering-controls :is(#controls-hint, #hint) { padding: 5px 9px; font-size: 13px }
     #joystick { grid-area: 3 / 1 }
 }
+
+/* The loose pack stick takes the place of the row of dog buttons on touch. */
+footer.pack-controls {
+    --pack-size: clamp(130px, 41vw, 172px);
+    grid-template-columns: var(--stick-size) minmax(0, 1fr) var(--pack-size);
+    column-gap: 8px;
+}
+footer.pack-controls :is(#hud, #pack) { display: none }
+#pack-stick {
+    position: relative;
+    grid-area: 2 / 3;
+    width: var(--pack-size);
+    height: var(--pack-size);
+    border-radius: 50%;
+    background: radial-gradient(circle, #cde1c5 28%, #b0ceaf 44%, #96ba9a 45%, #fffbea 46%, #fffdf1 67%, #e3debe 69%);
+    box-shadow: 0 3px 0 #c3bd9e, 0 7px 16px #25493d29;
+    pointer-events: auto;
+    touch-action: none;
+    cursor: grab;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+#pack-stick:active { cursor: grabbing }
+#pack-stick button {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    width: 30%;
+    height: 30%;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    flex-direction: column;
+    gap: 1px;
+    border-radius: 50%;
+    border: 1px solid #c7d2b5;
+    background: #fffbea;
+    color: #244735;
+    box-shadow: 0 2px 1px #879c7a;
+    font: 600 calc(var(--pack-size) * .085)/1 Fredoka, sans-serif;
+    touch-action: none;
+    cursor: inherit;
+}
+#pack-stick button[aria-pressed="true"] {
+    background: #256646;
+    color: #fffbea;
+    border-color: #faf9e4;
+    box-shadow: 0 0 0 2px #22573f, 0 3px 3px #193d3461;
+}
+#pack-stick svg { width: 50%; height: 47%; fill: revert; stroke: none; color: var(--coat, #373c3d) }
+#pack-stick [aria-pressed="true"] svg { filter: drop-shadow(0 0 1px #fffbea) }
+#pack-stick.solo [aria-pressed="true"] {
+    box-shadow: 0 0 0 3px #ffd55c, 0 0 0 4px #905822, 0 3px 4px 3px #24473542;
+}
+#dog-shep, #pack-shep { --coat: #bd763a }
+#dog-duke, #pack-duke { --coat: #926344 }
+#dog-fido, #pack-fido { --coat: #737885 }
+#pack-stick #pack-all {
+    left: 50%;
+    top: 50%;
+    width: 20%;
+    height: 20%;
+    background: #f7f7dc;
+    box-shadow: none;
+    color: #2e6048;
+    border: 0;
+}
+#pack-stick #pack-all[aria-pressed="true"] { color: #fffbea; background: #256646 }
+.pack-cap {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    width: 18%;
+    height: 18%;
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #fff7b4, #ffcf51 58%, #e49b2e 62%);
+    box-shadow: 0 0 0 3px #ffd55c, 0 0 0 4px #905822, 0 3px 4px 3px #24473542;
+    pointer-events: none;
+}
+@media (min-width: 740px) and (min-height: 541px) {
+    footer.pack-controls { grid-template-columns: var(--pack-size) minmax(0, 1fr) var(--pack-size) }
+    footer.pack-controls #joystick { align-self: center; justify-self: start; margin: 0 }
+    #pack-stick { grid-area: 1 / 3 / 3 / 4 }
+    footer.pack-controls :is(#controls-hint, #hint) { grid-row: 1 / 3 }
+}
+@media (max-height: 540px) and (min-width: 540px) {
+    :root { --pack-landscape: clamp(128px, 38vh, 164px); --steering-lane: clamp(142px, 22vw, 190px) }
+    footer.pack-controls { --pack-size: var(--pack-landscape); grid-template-columns: minmax(0, 1fr) }
+    #pack-stick {
+        position: fixed;
+        bottom: max(12px, env(safe-area-inset-bottom));
+        right: max(var(--edge), env(safe-area-inset-right));
+    }
+}

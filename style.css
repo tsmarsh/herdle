@@ -92,9 +92,6 @@ footer { bottom: max(20px, env(safe-area-inset-bottom)); flex-direction: column;
 #hud { display: flex; gap: 12px }
 .dog { font-size: 21px; padding: 5px 14px; min-height: 50px; border: 2px solid transparent }
 .dog svg { width: 36px; height: 36px; color: var(--coat, #373c3d) }
-#dog-shep { --coat: #bd763a }
-#dog-duke { --coat: #926344 }
-#dog-fido { --coat: #737885 }
 .dog[aria-pressed="true"] { border-color: var(--green); background: #fff8cf; box-shadow: 0 3px 0 var(--green), 0 6px 16px #22544825 }
 kbd { font: 600 15px Fredoka, sans-serif; background: #fffdf1; padding: 2px 7px; border-radius: 7px; border: 1px solid #bbba98; border-bottom-width: 3px }
 #controls-hint { color: #385c60; font-size: 16px; text-align: center }
@@ -218,7 +215,7 @@ input { display: block; width: 100%; accent-color: var(--green); margin: 6px 0 }
 [hidden], #save-warning:empty { display: none !important }
 #pause { padding: 0; aspect-ratio: 1 }
 #paused { width: min(92%, 320px); text-align: center }
-#stick-help { margin: 0 0 18px; text-wrap: balance }
+#stick-help, #pack-help { margin: 0 0 14px; text-wrap: balance }
 #paused #restart { margin-left: 12px }
 #show-hint { display: block; margin: 14px auto 0; background: #ffdf77 }
 #config-apply, #resume, #story-action { background: var(--green); color: white }
@@ -288,7 +285,10 @@ body[data-weather="clearing"] .sky {
     #story-action { min-height: 43px }
 }
 @media (max-height: 540px) and (min-width: 540px) {
+    #paused:has(#pack-help:not([hidden])) { width: min(92%, 465px); padding: 15px 18px; font-size: 15px }
+    #paused :is(h2, #stick-help, #pack-help) { margin-bottom: 10px }
     footer { width: clamp(192px, 29%, 260px); right: auto }
+    footer.pack-controls { width: var(--steering-lane) }
     footer:has(#story-card:not([hidden]) #story-result:not([hidden])) { width: clamp(242px, 40%, 300px) }
     #hud { flex-wrap: wrap; justify-content: start }
     .dog { font-size: 15px; gap: 5px; padding: 3px 5px }
