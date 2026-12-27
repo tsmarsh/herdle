@@ -113,6 +113,10 @@ button.small { width: 33px; height: 33px; min-height: 33px; min-width: 33px; mar
 #predator-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px }
 #predator-tiles button { font-size: 13px; padding: 3px 0 5px; gap: 1px; border-radius: 12px; background: #fcf2dc; border-color: #e6d9bb; box-shadow: 0 2px 0 #e6d9bb }
 #predator-tiles canvas { height: 41px }
+@media (min-width: 941px) and (min-height: 706px) {
+    #tiles [data-piece="pen"] { grid-column: span 2; flex-direction: row; gap: 5px }
+    #tiles [data-piece="pen"] canvas { width: 70px }
+}
 .requirement { display: flex; align-items: center; gap: 3px; font-size: 13px; color: #78522e; font-weight: 600 }
 .requirement svg { width: 14px; height: 14px }
 @media (min-width: 941px) and (min-height: 591px) {
@@ -173,6 +177,8 @@ input[type="number"] { width: 65px; min-height: 33px; text-align: center; margin
 input::-webkit-inner-spin-button, input::-webkit-outer-spin-button { -webkit-appearance: none }
 #preview { display: block; width: 100%; height: 95px; background: #f1f4e6; border-radius: 13px }
 #fields { gap: 11px }
+#fields label:has(#white-gate, #black-gate) { display: flex; justify-content: space-between; align-items: center; gap: 4px }
+#fields :has(> #white-gate, > #black-gate) { flex: 0 0 97px; margin-top: 0 }
 #fields input[type="number"] { width: 79px }
 .targets p { margin-top: 10px }
 .targets p, #note, #reunion-note, #library-note { font-size: 15px; color: var(--muted); line-height: 1.4 }
@@ -290,7 +296,7 @@ dialog .heading button { min-height: 36px; margin: -6px -6px -6px 0 }
     #predator-tiles button { flex-direction: row; padding: 2px 0; gap: 7px; font-size: 14px }
     #predator-tiles canvas { width: 45px; height: 37px }
     #tiles { grid-template-columns: repeat(8, 1fr); gap: 6px }
-    #tiles[data-goal="herd"] { grid-template-columns: repeat(10, 1fr) }
+    #tiles[data-goal="herd"] { grid-template-columns: repeat(9, 1fr) }
     #tiles canvas { height: 44px }
     #tiles button { font-size: 14px; padding: 3px 0 5px; border-radius: 12px }
     #hint { padding-inline: 5px; font-size: 15px; margin-bottom: 7px }
@@ -314,6 +320,7 @@ dialog .heading button { min-height: 36px; margin: -6px -6px -6px 0 }
     .requirement svg { width: 12px; height: 12px }
     #tiles { grid-template-columns: repeat(4, 1fr) }
     #tiles[data-goal="herd"] { grid-template-columns: repeat(5, 1fr) }
+    #tiles [data-piece="pen"] { grid-column: span 2 }
     #tiles button { font-size: 13px; padding-block: 2px 4px; gap: 0 }
     #tiles canvas { height: clamp(32px, 5.5vh, 47px) }
     .tools { gap: 5px; justify-content: center }
@@ -344,6 +351,7 @@ dialog .heading button { min-height: 36px; margin: -6px -6px -6px 0 }
     #tiles canvas { height: clamp(22px, 7.5vh, 36px) }
     #tiles button { padding: 1px; gap: 0; font-size: 13px }
     #tiles[data-goal="herd"] { grid-template-columns: repeat(5, 1fr); gap: 4px }
+    #tiles [data-piece="pen"] { grid-column: span 2 }
     #tiles[data-goal="herd"] button { font-size: 12px }
     #predators { margin-top: 4px }
     #predator-tiles button { display: flex; flex-direction: column; padding: 0; gap: 0; font-size: 13px }

@@ -1,17 +1,18 @@
 import { predatorKinds } from './predators.js';
 import { bounds, corners, members, moveFeature, resizeFeature } from './boundaries.js';
-import { clampPiece, isPen, makePiece, parseLevel, starterLevel } from './level.js';
+import { clampPiece, hasLegacyPen, isPen, makePiece, parseLevel, penLayout, starterLevel } from './level.js';
 export const draftKey = 'herdle-designer-v1';
+export const legacyDraftKey = draftKey + '-before-split';
 export const labels = {
     coyote: 'Coyote', wolf: 'Wolf', bear: 'Bear',
-    blackSheep: 'Black sheep', blackPen: 'Black pen',
-    dog: 'Dog', sheep: 'White sheep', pen: 'White pen', tree: 'Tree', rock: 'Rock', hedge: 'Hedge',
+    blackSheep: 'Black sheep',
+    dog: 'Dog', sheep: 'White sheep', pen: 'Pen', tree: 'Tree', rock: 'Rock', hedge: 'Hedge',
     water: 'Water', watch: 'Guard', nextWatch: 'Next guard', friend: 'Lost dog', trail: 'Trail', chase: 'Chase'
 };
 export function palette(goal) {
     const terrain = ['tree', 'rock', 'hedge', 'water'];
     return goal === 'herd'
-        ? ['sheep', 'pen', 'blackSheep', 'blackPen', 'dog', 'watch', ...terrain, ...predatorKinds]
+        ? ['sheep', 'blackSheep', 'pen', 'dog', 'watch', ...terrain, ...predatorKinds]
         : ['dog', 'friend', 'trail', ...terrain, 'chase'];
 }
 export function changeGoal(level, goal) {
@@ -35,10 +36,19 @@ export function position({ x, y }, snap) {
     const step = snap ? 50 : 1;
     return { x: Math.round(x / step) * step, y: Math.round(y / step) * step };
 }
-export function replacePiece(level, index, change) {
+// Keep the new sheep and the divider in the same undo step.
+function put(level, index, piece) {
     const pieces = level.pieces.slice();
-    pieces[index] = clampPiece({ ...pieces[index], ...change });
+    pieces[index] = piece;
+    if (piece.kind === 'blackSheep' && !level.pieces.some(p => p.kind === 'blackSheep')) {
+        const pen = pieces.findIndex(p => isPen(p.kind) && !p.split);
+        if (pen >= 0)
+            pieces[pen] = penLayout(pieces[pen], 'horizontal');
+    }
     return { ...level, pieces };
+}
+export function replacePiece(level, index, change) {
+    return put(level, index, clampPiece({ ...level.pieces[index], ...change }));
 }
 // A gesture always starts from the saved geometry. A wall that brushes
 // another during a drag only joins it if they still meet on release.
@@ -67,17 +77,15 @@ export function removeFeature(level, index, trim = false) {
     const removed = new Set(trim ? [index] : members(level.pieces, index));
     return { ...level, pieces: level.pieces.filter((_, i) => !removed.has(i)) };
 }
-// A pen is unique per fleece. Moving one keeps its size and the other pen.
+// Relocating the pen keeps its dimensions, divider and gates together.
 export function placement(level, kind, at) {
     const pen = isPen(kind) && level.pieces.find(p => p.kind === kind);
     return pen ? clampPiece({ ...pen, ...at }) : makePiece(kind, at.x, at.y, level);
 }
 export function place(level, piece) {
-    const pieces = level.pieces.slice();
-    const pen = isPen(piece.kind) ? pieces.findIndex(p => p.kind === piece.kind) : -1;
-    const index = pen < 0 ? pieces.length : pen;
-    pieces[index] = piece;
-    return { level: { ...level, pieces }, index };
+    const pen = isPen(piece.kind) ? level.pieces.findIndex(p => isPen(p.kind)) : -1;
+    const index = pen < 0 ? level.pieces.length : pen;
+    return { level: put(level, index, piece), index };
 }
 function distinct(name, others) {
     let candidate = name.trim() || 'Untitled pasture';
@@ -96,6 +104,7 @@ export class Workspace {
     lastSave = null;
     blocked = false;
     warning = '';
+    converted = false;
     // Fetching localStorage itself can throw, for example in a sandboxed frame.
     constructor(storage = () => localStorage) {
         this.storage = storage;
@@ -108,6 +117,16 @@ export class Workspace {
                 this.drafts = drafts.map(parseLevel);
                 this.current = current;
                 this.lastSave = raw;
+                if (drafts.some(hasLegacyPen)) {
+                    this.converted = true;
+                    // Keep the previous file intact until an explicit edit. If
+                    // we cannot preserve it, keep editing in memory only.
+                    const backup = this.storage().getItem(legacyDraftKey);
+                    if (backup === null)
+                        this.storage().setItem(legacyDraftKey, raw);
+                    else if (backup !== raw)
+                        throw Error();
+                }
             }
             else
                 this.save();

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bounds, groups, members } from '../dist/boundaries.js';
 import {
-    Workspace, changeGoal, draftKey, palette, place, placement, position, replacePiece, removeFeature, setMeasurement, transform
+    Workspace, changeGoal, draftKey, legacyDraftKey, palette, place, placement, position, replacePiece, removeFeature, setMeasurement, transform
 } from '../dist/designer-workspace.js';
-import { blankLevel, issues, levelFromChapter, starterLevel } from '../dist/level.js';
+import { blankLevel, issues, levelFromChapter, penLayout, starterLevel } from '../dist/level.js';
 import { chapters } from '../dist/story.js';
 
 function browser() {
@@ -279,24 +279,74 @@ test('a horizontal nudge after a corner resize does not disturb the vertical pos
     for (const i of selected) assert.equal(moved.pieces[i].y, resized.pieces[i].y);
 });
 
-test('each fleece keeps its own pen when moving, resizing and reloading the draft', () => {
+test('the first black sheep divides the existing pen in one edit, keeping one set of handles', () => {
     const store = browser();
     const draft = new Workspace(() => store);
     draft.add(blankLevel());
-    for (const kind of ['blackSheep', 'blackPen']) {
-        assert.ok(palette('herd').includes(kind));
-        assert.ok(!palette('reunion').includes(kind));
-        const x = kind === 'blackPen' ? 170 : 450;
-        draft.edit(place(draft.level, placement(draft.level, kind, {x, y: 195})).level);
-    }
-    const original = draft.level.pieces[2];
-    draft.edit(setMeasurement(draft.level, 4, 'width', 240));
-    draft.edit(place(draft.level, placement(draft.level, 'blackPen', {x: 880, y: 155})).level);
+    const original = draft.level;
+    assert.ok(palette('herd').includes('blackSheep'));
+    assert.ok(!palette('reunion').includes('blackSheep'));
+    assert.ok(!palette('herd').includes('blackPen'));
+    draft.edit(place(original, placement(original, 'blackSheep', {x:450, y:195})).level);
+    assert.deepEqual(draft.level.pieces[2], { ...original.pieces[2], split:'horizontal', gateSide:'left', blackGateSide:'left' });
+    draft.history(false);
+    assert.deepEqual(draft.level, original);
+    draft.history(true);
+    assert.deepEqual(issues(draft.level), []);
+    draft.edit(setMeasurement(draft.level, 2, 'width', 240));
+    draft.edit(replacePiece(draft.level, 2, {gateSide:'top', blackGateSide:'right'}));
+    draft.edit(place(draft.level, placement(draft.level, 'pen', {x:880, y:155})).level);
     const {level} = new Workspace(() => store);
-    assert.deepEqual(level.pieces[2], original);
-    assert.deepEqual(level.pieces.slice(4), [{kind: 'blackPen', x: 880, y: 155, width: 240, height: 300}]);
-    assert.ok(issues(level).includes('Move the pens apart.'));
+    assert.deepEqual(level.pieces.filter(p => p.kind === 'pen'), [
+        {kind:'pen', x:880, y:155, width:240, height:300, split:'horizontal', gateSide:'top', blackGateSide:'right'}
+    ]);
+    assert.match(issues(level).join(), /white gate/);
     draft.history(false);
     assert.deepEqual(issues(draft.level), []);
     assert.ok(!changeGoal(level, 'reunion').pieces.some(p => p.kind.startsWith('black')));
+});
+
+test('changing fleece or placing the pen last also adds the divider without clobbering custom gates', () => {
+    const base = blankLevel();
+    const sheep = place(base, placement(base, 'sheep', {x: 430, y: 180})).level;
+    const mixed = replacePiece(sheep, 3, {kind:'blackSheep'});
+    assert.deepEqual(issues(mixed), []);
+    const without = removeFeature(mixed, 2);
+    const pen = placement(without, 'pen', {x:155, y:225});
+    assert.deepEqual([pen.split,pen.gateSide,pen.blackGateSide], ['horizontal','right','right']);
+    const rotated = penLayout(pen, 'vertical');
+    assert.deepEqual([rotated.gateSide,rotated.blackGateSide], ['bottom','right']);
+    const single = penLayout(rotated);
+    assert.deepEqual(single, { kind:'pen', x:155, y:225, width:290, height:300, gateSide:'bottom' });
+    const more = place(mixed, placement(mixed, 'blackSheep', {x:310, y:380})).level;
+    assert.deepEqual(more.pieces[2], mixed.pieces[2]);
+});
+
+test('loading an old two-pen draft preserves the raw original before the next save', () => {
+    const store = browser();
+    const old = blankLevel();
+    old.pieces.push({kind:'blackSheep', x:560, y:145}, {...old.pieces[2],kind:'blackPen',x:155});
+    const raw = JSON.stringify({drafts:[old,starterLevel()], current:0});
+    store.setItem(draftKey, raw);
+    const draft = new Workspace(() => store);
+    assert.equal(draft.converted, true);
+    assert.equal(store.getItem(draftKey), raw);
+    assert.equal(store.getItem(legacyDraftKey), raw);
+    assert.deepEqual(issues(draft.level), []);
+    draft.edit({ ...draft.level, name:'Shared pasture' });
+    assert.equal(store.getItem(legacyDraftKey), raw);
+    const loaded = new Workspace(() => store);
+    assert.equal(loaded.converted, false);
+    assert.deepEqual(loaded.level, draft.level);
+    assert.equal(loaded.level.pieces.find(p=>p.kind==='pen').split,'horizontal');
+    const full = browser();
+    full.setItem(draftKey, raw);
+    const limited = new Workspace(() => ({ ...full, setItem(key, value) {
+        if (key === legacyDraftKey) throw Error('No space for backup');
+        full.setItem(key, value);
+    }}));
+    limited.edit({ ...limited.level, name:'Export this copy' });
+    assert.equal(limited.level.name,'Export this copy');
+    assert.match(limited.warning, /Export/);
+    assert.equal(full.getItem(draftKey),raw);
 });

@@ -2,9 +2,9 @@ import { isPredator } from './predators.js';
 import { guardCircle } from './predator-art.js';
 import { type Joined, joinedFeatures, outlineFeature, pond, wall } from './level-shore.js';
 import { type Bounds, type Corner, bounds, corners } from './boundaries.js';
-import { isPen, isSheep, type Level, type LevelSession, type Piece, type Point } from './level.js';
+import { enclosures, isPen, isSheep, type Level, type LevelSession, type Piece, type Point } from './level.js';
 import { atPoint, drawPen, iconContext, marker, preview, terrain } from './level-art.js';
-import { brokenFence, type Layer, onGround, pasture, plantFlowers, shadow, SpriteCache } from './meadow.js';
+import { brokenFence, type Layer, onGround, pasture, penMarker, plantFlowers, shadow, SpriteCache } from './meadow.js';
 import Renderer, { depth, project } from './renderer.js';
 import Vector from './vector.js';
 import { isRaining, splashes } from './weather.js';
@@ -84,11 +84,17 @@ function watchOffset(pieces: Piece[], p: Piece, unit: number) {
     return new Vector();
 }
 
+function penSigns(p: Piece) {
+    const { pen, blackPen } = enclosures(p);
+    const signs = [penMarker(pen, p.split)];
+    if (blackPen) signs.push(penMarker(blackPen, p.split, true));
+    return signs;
+}
+
 // Test in projected units so that users can grab a treetop, a face or the
 // heart above a lost dog. A small screen keeps a finger-sized hit area.
 export function pickPiece(pieces: Piece[], ground: Point, scale: number): number {
     const tap = project(ground);
-    const sorting = pieces.some(p => p.kind === 'blackPen');
     let best = -1, nearest = Infinity;
     pieces.forEach((p, i) => {
         const delta = tap.sub(project(p)).sub(watchOffset(pieces, p, scale));
@@ -98,12 +104,12 @@ export function pickPiece(pieces: Piece[], ground: Point, scale: number): number
             const pad = isPen(p.kind) ? 12 : 0;
             if (Math.abs(ground.x-p.x) <= p.width!/2 + pad && Math.abs(ground.y-p.y) <= p.height!/2 + pad) {
                 score = 5 + delta.mag()/1600;
-            } else if (isPen(p.kind) && sorting) {
-                const post = project({x: p.x, y: p.y-p.height!/2});
-                if (Math.abs(tap.x-post.x) <= 55 && tap.y > post.y-127 && tap.y < post.y) score = 4;
             } else if (isPen(p.kind)) {
-                const flag = project({x: p.x + (p.x < width/2 ? -1 : 1)*p.width!/2, y: p.y-p.height!/2});
-                if (tap.x >= flag.x-10 && tap.x <= flag.x+48 && tap.y > flag.y-80 && tap.y < flag.y) score = 4;
+                for (const mark of penSigns(p)) {
+                    const post = project(mark);
+                    const dx = tap.x - post.x - (p.split ? 0 : 18);
+                    if (Math.abs(dx) <= mark.radius && tap.y > post.y-mark.rise-mark.radius && tap.y < post.y) score = 4;
+                }
             }
         } else if (p.radius) {
             const r = p.radius;
@@ -268,7 +274,7 @@ class Landscape {
                 if (!join) atPoint(c, p, () => terrain(c, p, 0));
                 else if (index === join.indices[0]) pond(c, pieces, join);
             }
-            if (isPen(p.kind)) drawPen(c, p, layers, !!session.field.blackPen);
+            if (isPen(p.kind)) drawPen(c, p, layers);
             if (!p.radius) continue;
             const variety = p.kind === 'tree' ? trees++ : rocks++;
             layers.push({depth: depth(p), draw: () => obstacle(c,p,index,variety,join)});
@@ -319,7 +325,7 @@ class Landscape {
             if (options.ghost) {
                 c.save();
                 c.globalAlpha = .68;
-                preview(c, options.ghost, unit, false, !!session.field.blackPen);
+                preview(c, options.ghost, unit);
                 c.restore();
                 outline(c, options.ghost, unit, true);
             }
@@ -377,8 +383,12 @@ export class LevelView {
         // extra sky, but the ground must not shift underneath a moving tool.
         this.camera.headroom = 0;
         for (const p of this.level?.pieces ?? []) {
-            const rise = p.kind === 'tree' ? 2.15*p.radius! : p.kind === 'friend' ? 114 :
-                isPen(p.kind) && this.session.field.blackPen ? 127 + p.height!*.94*.36 : 0;
+            if (isPen(p.kind)) {
+                for (const mark of penSigns(p)) {
+                    this.camera.headroom = Math.max(this.camera.headroom, mark.rise+mark.radius-project(mark).y-72);
+                }
+            }
+            const rise = p.kind === 'tree' ? 2.15*p.radius! : p.kind === 'friend' ? 114 : 0;
             this.camera.headroom = Math.max(this.camera.headroom, rise - project(p).y - 72);
         }
         this.camera.frame(1, true);

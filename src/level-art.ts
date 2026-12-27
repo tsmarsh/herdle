@@ -3,8 +3,8 @@ import { drawPredator, predatorPose } from './predator-art.js';
 import { animalPose } from './animal-motion.js';
 import { drawAnimal } from './animals.js';
 import { DEFAULT_CONFIG } from './config.js';
-import { Dog, Pen, Sheep } from './entities.js';
-import { isPen, isSheep, type DogId, type Kind, type Piece, type Point } from './level.js';
+import { Dog, Sheep } from './entities.js';
+import { enclosures, isPen, isSheep, type Kind, type Piece, type Point } from './level.js';
 import { boulder, flood, hedge, type Layer, onGround, paintPen, tree } from './meadow.js';
 import { depth, paintBadge, paintHeart, project } from './renderer.js';
 
@@ -20,14 +20,13 @@ export function atPoint(c: Brush, p: Point, paint: () => void) {
     c.restore();
 }
 
-export function drawPen(c: Brush, p: Piece, layers: Layer[], sorting: boolean) {
-    const width = p.width!, height = p.height!;
-    const pen = new Pen(p.x-width/2, p.y-height/2, width, height);
+export function drawPen(c: Brush, p: Piece, layers: Layer[]) {
+    const { pen, blackPen } = enclosures(p);
     let seed = 6935;
-    onGround(c, () => paintPen(c, 1200, pen, () => (seed = seed * 16807 % 2147483647) / 2147483647,
+    onGround(c, () => paintPen(c, pen, () => (seed = seed * 16807 % 2147483647) / 2147483647,
         (x, y, model) => layers.push({ depth: depth({x,y}), draw: () => model(c,x,y) }),
         (_w, _h, _left, _top, paint) => (ctx, x, y) => atPoint(ctx, {x,y}, () => paint(ctx)),
-        sorting ? p.kind === 'blackPen' : undefined));
+        blackPen));
 }
 
 export function terrain(c: Brush, piece: Piece, variety: number) {
@@ -97,11 +96,11 @@ export function marker(c: Brush, kind: Kind, scale: number) {
     c.restore();
 }
 
-export function preview(c: Brush, piece: Piece, scale: number, icon = false, sorting = false) {
+export function preview(c: Brush, piece: Piece, scale: number, icon = false) {
     const {kind, dog} = piece;
     if (isPen(kind)) {
         const layers: Layer[] = [];
-        drawPen(c, piece, layers, icon || sorting || kind === 'blackPen');
+        drawPen(c, piece, layers);
         for (const layer of layers.sort((a,b) => a.depth - b.depth)) layer.draw();
         return;
     }
@@ -128,9 +127,9 @@ export function preview(c: Brush, piece: Piece, scale: number, icon = false, sor
 const frames: Record<Kind, [number, number, number]> = {
     coyote: [85, 88, 18], wolf: [95, 92, 18], bear: [102, 106, 21],
     dog: [76, 76, 19], sheep: [76, 70, 16], friend: [93, 88, 25],
-    blackSheep: [76, 70, 16], blackPen: [242, 285, 54],
+    blackSheep: [76, 70, 16],
     tree: [140, 144, 49], rock: [124, 110, 14], hedge: [150, 151, 21],
-    water: [262, 188, 0], pen: [242, 285, 54],
+    water: [262, 188, 0], pen: [260, 255, 30],
     trail: [80, 80, 0], chase: [66, 54, 0], watch: [80, 80, 0], nextWatch: [88, 82, 0]
 };
 
@@ -148,16 +147,16 @@ export function iconContext(canvas: HTMLCanvasElement, span: number, rise: numbe
     return c;
 }
 
-export function drawIcon(canvas: HTMLCanvasElement, kind: Kind, dog?: DogId) {
+export function drawIcon(canvas: HTMLCanvasElement, kind: Kind, selected?: Piece) {
     const [span, rise, offset] = frames[kind];
     const c = iconContext(canvas, span, rise);
     if (!c) return;
     c.translate(kind === 'friend' ? -5 : 0, offset);
-    const piece: Piece = {kind, dog, x: 0, y: 0};
+    const piece: Piece = selected ? { ...selected } : {kind, x: 0, y: 0};
     if (isPen(kind) || kind === 'water') {
         piece.width = isPen(kind) ? 160 : 190;
         piece.height = isPen(kind) ? 160 : 161;
-        piece.x = 900;
+        piece.x = selected && selected.x < 600 ? 300 : 900;
         piece.y = 450;
         const center = project(piece);
         c.translate(-center.x, -center.y);

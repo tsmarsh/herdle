@@ -1,13 +1,14 @@
 import { DEFAULT_CONFIG } from './config.js';
-import { Obstacle, Pen } from './entities.js';
+import { Obstacle, Pen, splitPen } from './entities.js';
 import { dogsNeeded, isPredator, predatorKinds } from './predators.js';
 import { chapterPar } from './score.js';
 import { createLessonSession, createSession } from './session.js';
 import { chapters, lessons, weatherForChapter } from './story.js';
 import Vector from './vector.js';
 const dogs = ['ace', 'shep', 'duke', 'fido'];
-const kinds = ['dog', 'sheep', 'pen', 'blackSheep', 'blackPen', 'tree', 'rock', 'hedge', 'water', 'watch', 'friend', 'trail', 'chase', 'nextWatch', ...predatorKinds];
-export function isPen(kind) { return kind === 'pen' || kind === 'blackPen'; }
+const kinds = ['dog', 'sheep', 'pen', 'blackSheep', 'tree', 'rock', 'hedge', 'water', 'watch', 'friend', 'trail', 'chase', 'nextWatch', ...predatorKinds];
+const dividers = ['horizontal', 'vertical'];
+export function isPen(kind) { return kind === 'pen'; }
 export function isSheep(kind) { return kind === 'sheep' || kind === 'blackSheep'; }
 export function blankLevel() {
     return {
@@ -51,10 +52,20 @@ export function levelFromChapter(index) {
     function rectangle(kind, { x, y, width, height }) {
         pieces.push({ kind, x: x + width / 2, y: y + height / 2, width, height });
     }
-    if (!journey.lostDogs.length)
-        rectangle('pen', field.pen);
-    if (field.blackPen)
-        rectangle('blackPen', field.blackPen);
+    if (!journey.lostDogs.length) {
+        const { pen, blackPen } = field;
+        const across = blackPen && pen.x === blackPen.x;
+        const width = blackPen && !across ? pen.width * 2 : pen.width;
+        const height = across ? pen.height * 2 : pen.height;
+        const piece = { kind: 'pen', x: pen.x + width / 2, y: pen.y + height / 2, width, height };
+        if (blackPen || pen.gateSide !== (piece.x < 600 ? 'right' : 'left'))
+            piece.gateSide = pen.gateSide;
+        if (blackPen) {
+            piece.split = across ? 'horizontal' : 'vertical';
+            piece.blackGateSide = blackPen.gateSide;
+        }
+        pieces.push(piece);
+    }
     for (const bank of field.water)
         rectangle('water', bank);
     const terrain = index === 2 ? 'hedge' : index === 3 ? 'tree' : 'rock';
@@ -111,11 +122,42 @@ export function makePiece(kind, x, y, level) {
         if (!piece.dog)
             throw new Error('All four dogs are already on the field.');
     }
-    return clampPiece(piece);
+    const placed = clampPiece(piece);
+    return isPen(kind) && subset(level, 'blackSheep').length ? penLayout(placed, 'horizontal') : placed;
 }
 function rectangle(p) {
     const width = p.width, height = p.height;
     return { x: p.x - width / 2, y: p.y - height / 2, width, height };
+}
+export function gateSides(split, black = false) {
+    const sides = ['left', 'right', 'top', 'bottom'];
+    if (!split)
+        return sides;
+    const divider = split === 'horizontal' ? (black ? 'top' : 'bottom') : (black ? 'left' : 'right');
+    return sides.filter(side => side !== divider);
+}
+// The pen has a single footprint in a level file. Only the simulation and
+// painter work with its two halves. Keep any gate that still fits the layout.
+export function penLayout(piece, split) {
+    const p = { ...piece };
+    if (!split) {
+        delete p.split;
+        delete p.blackGateSide;
+        return p;
+    }
+    p.split = split;
+    const towardField = split === 'horizontal' ? (p.x < 600 ? 'right' : 'left') : (p.y < 450 ? 'bottom' : 'top');
+    if (!p.gateSide || !gateSides(split).includes(p.gateSide))
+        p.gateSide = towardField;
+    if (!p.blackGateSide || !gateSides(split, true).includes(p.blackGateSide))
+        p.blackGateSide = towardField;
+    return p;
+}
+export function enclosures(p) {
+    const { x, y, width, height } = rectangle(p);
+    if (p.split)
+        return splitPen(x, y, width, height, p.split, p.gateSide, p.blackGateSide);
+    return { pen: new Pen(x, y, width, height, p.gateSide) };
 }
 // Keep joins stable through fractional resizing and JSON round trips.
 const epsilon = 1e-8;
@@ -172,17 +214,11 @@ export function createLevelSession(level) {
     }));
     const obstacles = collisionObstacles(level);
     const water = of('water').map(rectangle);
-    function enclosure(kind) {
-        const piece = of(kind)[0];
-        if (!piece || level.goal !== 'herd')
-            return;
-        const { x, y, width, height } = rectangle(piece);
-        return new Pen(x, y, width, height);
-    }
     // The flock engine takes a pen even while the author is moving a gate or
     // building a reunion. Keep the unused rails clear of the entire field.
-    const pen = enclosure('pen') ?? new Pen(-3000, -3000, 290, 300);
-    const blackPen = enclosure('blackPen');
+    const piece = of('pen')[0];
+    const { pen, blackPen } = piece && level.goal === 'herd' ?
+        enclosures(piece) : { pen: new Pen(-3000, -3000, 290, 300), blackPen: undefined };
     const field = { pen, blackPen, obstacles, water, sheepSpawns: points('sheep') };
     return createLessonSession({
         starts, field, par: { ...level.par },
@@ -231,6 +267,19 @@ function parsePiece(raw) {
         piece.width = number(value.width);
         piece.height = number(value.height);
     }
+    if (isPen(kind)) {
+        if ('split' in value) {
+            piece.split = choice(value.split, dividers, 'divider direction');
+            piece.blackGateSide = choice(value.blackGateSide, gateSides(), 'black gate side');
+        }
+        if (piece.split || 'gateSide' in value) {
+            piece.gateSide = choice(value.gateSide, gateSides(), 'gate side');
+            if (piece.split && (!gateSides(piece.split).includes(piece.gateSide) ||
+                !gateSides(piece.split, true).includes(piece.blackGateSide))) {
+                throw new Error('Gates must face outside the pen, away from the divider.');
+            }
+        }
+    }
     keys(value, Object.keys(piece));
     const bounded = clampPiece(piece);
     if (bounded.x !== piece.x || bounded.y !== piece.y || bounded.radius !== piece.radius ||
@@ -244,6 +293,39 @@ function target(value, max) {
         throw new Error('Check the score targets.');
     }
     return value;
+}
+export function hasLegacyPen(raw) {
+    return !!raw && typeof raw === 'object' && 'pieces' in raw && Array.isArray(raw.pieces) &&
+        raw.pieces.some(piece => piece?.kind === 'blackPen');
+}
+function parsePieces(raw) {
+    let legacy;
+    const pieces = [];
+    for (const input of raw) {
+        const value = record(input, 'piece');
+        if (value.kind !== 'blackPen') {
+            pieces.push(parsePiece(value));
+            continue;
+        }
+        // Validate even the retired footprint before folding the two old
+        // rectangles into the original white pen (or the sole pen in a draft).
+        if (legacy)
+            throw new Error('Use only one pen.');
+        keys(value, ['kind', 'x', 'y', 'width', 'height']);
+        legacy = parsePiece({ ...value, kind: 'pen' });
+    }
+    const pens = pieces.filter(p => isPen(p.kind));
+    if (pens.length > 1 || (legacy && pens[0]?.split))
+        throw new Error('Use only one pen.');
+    if (legacy) {
+        const pen = pens[0] ?? legacy;
+        const divided = penLayout(pen, 'horizontal');
+        if (pens.length)
+            pieces[pieces.indexOf(pen)] = divided;
+        else
+            pieces.push(divided);
+    }
+    return pieces;
 }
 export function parseLevel(raw) {
     const value = record(raw, 'level');
@@ -259,14 +341,10 @@ export function parseLevel(raw) {
     keys(par, ['seconds', 'clicks', 'dogs']);
     if (!Array.isArray(value.pieces) || value.pieces.length > 80)
         throw new Error('Use up to 80 pieces.');
-    const pieces = Array.from(value.pieces, parsePiece);
+    const pieces = parsePieces(value.pieces);
     const roster = pieces.filter(p => p.dog).map(p => p.dog);
     if (new Set(roster).size !== roster.length)
         throw new Error('Each dog can appear only once.');
-    for (const kind of ['pen', 'blackPen']) {
-        if (pieces.filter(p => p.kind === kind).length > 1)
-            throw new Error('Use only one pen per fleece.');
-    }
     if (pieces.filter(p => isSheep(p.kind)).length > 12)
         throw new Error('Use up to 12 sheep.');
     return {
@@ -295,8 +373,8 @@ export function issues(level) {
     const errors = [];
     const of = (kind) => subset(level, kind);
     const team = of('dog'), friends = of('friend'), white = of('sheep'), black = of('blackSheep');
-    const flock = white.concat(black), pens = of('pen').concat(of('blackPen'));
-    const [pen] = of('pen'), [blackPen] = of('blackPen');
+    const flock = white.concat(black);
+    const [pen] = of('pen');
     const watches = of('watch'), next = of('nextWatch');
     const predators = predatorsOf(level);
     if (!team.length)
@@ -305,20 +383,29 @@ export function issues(level) {
         const needed = predators.reduce((count, p) => count + dogsNeeded(p.kind), 0);
         if (needed > team.length)
             errors.push('Use at least ' + needed + ' dogs to hold back the predators.');
-        if (pens.some(p => predators.some(visitor => inside(visitor, p, 12))))
+        if (pen && predators.some(visitor => inside(visitor, pen, 12)))
             errors.push('Start the predators outside the pen.');
-        const sorting = !!(black.length || blackPen);
+        const sorting = !!(black.length || pen?.split);
         if (!white.length)
             errors.push(sorting ? 'Add a white sheep to split the flock.' : 'Add at least one sheep.');
         if (!pen)
-            errors.push(sorting ? 'Add a white pen for the white sheep.' : 'Add a pen for the flock.');
-        if (black.length && !blackPen)
-            errors.push('Add a black pen for the black sheep.');
-        if (blackPen && !black.length)
-            errors.push('Add a black sheep for the black pen.');
-        if (pen && blackPen && Math.abs(pen.x - blackPen.x) < (pen.width + blackPen.width) / 2 &&
-            Math.abs(pen.y - blackPen.y) < (pen.height + blackPen.height) / 2)
-            errors.push('Move the pens apart.');
+            errors.push('Add a pen for the flock.');
+        if (pen && black.length && !pen.split)
+            errors.push('Select the pen and add a divider for the black sheep.');
+        if (pen?.split && !black.length)
+            errors.push('Add a black sheep or change the pen to Single.');
+        if (pen) {
+            const { pen: first, blackPen } = enclosures(pen);
+            for (const half of [first, blackPen]) {
+                if (!half)
+                    continue;
+                const space = { left: half.x, right: 1200 - half.x - half.width, top: half.y, bottom: 900 - half.y - half.height };
+                if (space[half.gateSide] <= 32) {
+                    const label = !blackPen ? 'gate' : half === first ? 'white gate' : 'black gate';
+                    errors.push('Change the ' + label + ' side or move the pen away from the pasture edge.');
+                }
+            }
+        }
         if (friends.length || of('trail').length || of('chase').length)
             errors.push('Remove the reunion pieces.');
         if (watches.length && watches.length >= team.length)
@@ -327,7 +414,7 @@ export function issues(level) {
             errors.push('Match the number of first and second watches.');
         if (crowded(watches, 148) || crowded(next, 148))
             errors.push('Space the watches farther apart.');
-        if (pens.some(p => flock.some(s => inside(s, p, 8))))
+        if (pen && flock.some(s => inside(s, pen, 8)))
             errors.push('Start the sheep outside the pen.');
     }
     else {
@@ -337,7 +424,7 @@ export function issues(level) {
             errors.push('Place a lost dog to find.');
         if (friends.length > team.length)
             errors.push('Each lost dog needs a rescuer.');
-        if (flock.length || pens.length || watches.length || next.length)
+        if (flock.length || pen || watches.length || next.length)
             errors.push('Remove the herding pieces.');
         if (friends.length > 1 && of('chase').length)
             errors.push('Use chase points with just one lost dog.');

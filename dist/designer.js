@@ -1,4 +1,4 @@
-import { blankLevel, createLevelSession, isPen, isSheep, issues, levelFromChapter, starterLevel } from './level.js';
+import { blankLevel, createLevelSession, gateSides, hasLegacyPen, isPen, isSheep, issues, levelFromChapter, penLayout, starterLevel } from './level.js';
 import { LevelView, drawFeatureIcon, drawIcon } from './level-view.js';
 import { bounds, groups, members, resizeFeature } from './boundaries.js';
 import { changeGoal, labels, palette, place, placement, position, replacePiece, removeFeature, setMeasurement, transform, Workspace } from './designer-workspace.js';
@@ -179,6 +179,12 @@ function instruction() {
     if (target && isPredator(target)) {
         hint = guardHint(target);
     }
+    else if (piece?.kind === 'pen') {
+        hint = mobile.matches ? 'Drag a corner to resize · Tap the sliders for gates' : 'Drag a corner to resize · Set gates in the pen panel';
+    }
+    else if (piece?.kind === 'blackSheep') {
+        hint = pieces.some(p => p.split) ? 'Pen divided · Select the pen to change gates' : 'Select the pen and add a divider';
+    }
     else if (piece) {
         const name = describe(piece, members(pieces, selected).length);
         hint = name + (piece.radius || piece.width ? ' · Drag a corner to resize' :
@@ -219,7 +225,7 @@ function selectionIcon(pieces, indices) {
     if (indices.length > 1)
         drawFeatureIcon(preview, indices.map(i => pieces[i]));
     else
-        drawIcon(preview, p.kind, p.dog);
+        drawIcon(preview, p.kind, p);
 }
 function thumbnail() {
     for (const b of buttons('[data-piece]')) {
@@ -329,13 +335,13 @@ function inspect() {
         label.append(field);
         fields.append(label);
     }
-    function choice(name, options, current, run) {
+    function choice(name, options, current, run, id = 'piece-choice') {
         const label = document.createElement('label');
         label.textContent = name;
         const wrapper = document.createElement('span');
         wrapper.className = 'select';
         const select = document.createElement('select');
-        select.id = 'piece-choice';
+        select.id = id;
         for (const [id, text] of options)
             select.add(new Option(text, id));
         select.value = current;
@@ -353,6 +359,36 @@ function inspect() {
     }
     if (isSheep(p.kind)) {
         choice('Fleece', [['sheep', 'White'], ['blackSheep', 'Black']], p.kind, kind => update({ kind: kind }));
+    }
+    if (isPen(p.kind)) {
+        // Number fields keep their DOM nodes while tabbing. Apply each
+        // dropdown to the latest position and size, not the initial preview.
+        const changePen = (change) => {
+            const pieces = level().pieces.slice();
+            pieces[selected] = change(pieces[selected]);
+            edit({ pieces });
+        };
+        choice('Divider', [['single', 'Single pen'], ['horizontal', 'Horizontal'], ['vertical', 'Vertical']], p.split ?? 'single', v => {
+            changePen(current => penLayout(current, v === 'single' ? undefined : v));
+            announce(v === 'single' ? 'One gate for the flock.' : 'Two gates. Choose a side for each fleece.');
+        }, 'pen-layout');
+        const gate = (black) => {
+            const key = black ? 'blackGateSide' : 'gateSide';
+            const options = gateSides(p.split, black).map(side => [side, side[0].toUpperCase() + side.slice(1)]);
+            if (!p.split)
+                options.unshift(['auto', 'Auto']);
+            choice(!p.split ? 'Gate side' : black ? 'Black gate' : 'White gate', options, p[key] ?? 'auto', v => changePen(current => {
+                const next = { ...current };
+                if (v === 'auto')
+                    delete next.gateSide;
+                else
+                    next[key] = v;
+                return next;
+            }), black ? 'black-gate' : 'white-gate');
+        };
+        gate(false);
+        if (p.split)
+            gate(true);
     }
     if (p.kind === 'watch' || p.kind === 'nextWatch') {
         choice('Guard shift', [['watch', 'First'], ['nextWatch', 'Second']], p.kind, kind => update({ kind: kind }));
@@ -379,10 +415,11 @@ function inspect() {
     syncMeasurements(level().pieces, indices);
     setText('remove-label', joined ? 'Remove ' + (p.kind === 'rock' ? 'wall' : joinedNames[p.kind].toLowerCase()) : 'Remove');
     const notes = {
-        pen: 'The gate faces the middle of the field. White sheep go here.',
-        blackPen: 'Black sheep go here. Leave room to reach the gate facing the middle of the field.',
-        blackSheep: 'Add a black pen for this sheep and a white one for the rest of the flock.',
-        sheep: 'Add a black sheep and its pen to make a sorting challenge.',
+        pen: p.split === 'horizontal' ? 'White sheep go above the divider and black sheep below.' :
+            p.split ? 'White sheep go left of the divider and black sheep right.' :
+                'Auto faces the gate toward the field. Add a divider to sort two fleeces.',
+        blackSheep: 'Select the pen to change its divider and the gate for each fleece.',
+        sheep: 'Adding the first black sheep divides the pen for sorting.',
         watch: 'Leave a dog at each shield while another herds.',
         nextWatch: 'A second shift replaces the first once the flock clears the obstacles.',
         trail: 'Gold paw marks guide the lead dog. They are optional in play.',
@@ -426,7 +463,7 @@ function refresh(keepFields = false) {
     if (keepFields) {
         const indices = members(draft.pieces, selected);
         syncMeasurements(draft.pieces, indices);
-        if (indices.length > 1)
+        if (indices.length > 1 || draft.pieces[selected]?.kind === 'pen')
             selectionIcon(draft.pieces, indices);
     }
     else
@@ -487,7 +524,7 @@ button('close-panel').onclick = () => {
     }
 };
 button('remove').onclick = () => { dialog('sheet').close(); remove(); field.focus(); };
-function openDraft(run) {
+function openDraft(run, converted = false) {
     protect(() => {
         run();
         dialog('library').close();
@@ -496,6 +533,8 @@ function openDraft(run) {
         fit();
         field.focus();
         announce('Opened ' + level().name);
+        if (converted)
+            notice('One divided pen', 'The old pens now share the white pen’s footprint. Select the pen to change its divider and gates. Your original file is unchanged.');
     });
 }
 function row(text, run) {
@@ -553,7 +592,7 @@ input('file').onchange = async () => {
         if (file.size > 256 * 1024)
             throw Error('Choose a level file smaller than 256 KB.');
         const data = JSON.parse(await file.text());
-        openDraft(() => workspace.add(data));
+        openDraft(() => workspace.add(data), hasLegacyPen(data));
     }
     catch (e) {
         notice('Import failed', e instanceof SyntaxError ? 'Choose a valid Herdle JSON file.' : e.message);
@@ -906,7 +945,7 @@ function advance(seconds) {
     const hint = journey.feedback.startsWith('Deep water') ? 'Deep water! Go around the bank.' :
         (journey.predators.length || journey.blackPen) && journey.feedback ? journey.feedback :
             !dogs.length ? 'Choose a dog to move' :
-                journey.blackPen ? 'Separate the flock. Guide each sheep to the pen with the matching fleece.' :
+                journey.blackPen ? 'Separate the flock. Guide each sheep to the gate with the matching fleece.' :
                     controller.active && !dogsUsed ? (packStick.visible ? 'Choose dogs with the right stick. ' : '') + 'Steer with the left stick.' :
                         packStick.visible && !dogsUsed ? 'Choose dogs on the right. Steer on the left or tap the field.' :
                             joystick.visible && !dogsUsed ? 'Drag the stick to steer or tap the field to send a dog' :
@@ -1054,4 +1093,8 @@ new ResizeObserver(thumbnail).observe(element('palette'));
 document.fonts.ready.then(renameSize);
 refresh();
 choose('select');
+if (workspace.converted) {
+    notice('One divided pen', 'Drafts with two pens now use the white pen’s footprint. Select the pen to change its divider and gates. ' +
+        (workspace.warning ? 'Your old drafts are untouched. Export to keep your edits.' : 'A backup of the original drafts is saved in this browser.'));
+}
 requestAnimationFrame(frame);

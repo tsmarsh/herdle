@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createLevelSession, levelFromChapter, starterLevel } from '../dist/level.js';
+import { createLevelSession, enclosures, levelFromChapter, penLayout, starterLevel } from '../dist/level.js';
 import { LevelView, pickPiece } from '../dist/level-view.js';
+import { penMarker } from '../dist/meadow.js';
 
 test('a sheep in the pen stays selectable without losing the gate or the water', () => {
     const pieces = [
@@ -169,15 +170,19 @@ for (const mobile of [true, false]) {
 }
 
 for (const mobile of [true, false]) {
-    test(`each lamb sign selects its own pen on ${mobile ? 'phone' : 'desktop'}`, t => {
+    test(`both lamb signs select the same pen on ${mobile ? 'phone' : 'desktop'}`, t => {
         const level = levelFromChapter(26);
         const view = board(t, level, mobile);
         const scale = (view.screen({x:100, y:0}).x - view.screen({x:0, y:0}).x) / 94;
-        for (const kind of ['blackPen', 'pen']) {
-            const index = level.pieces.findIndex(p => p.kind === kind);
-            const {x,y,height} = level.pieces[index];
-            const rail = view.screen({x, y:y-height/2});
-            assert.equal(view.hit(rail.x, rail.y - 77 * scale), index);
+        const index = level.pieces.findIndex(p => p.kind === 'pen');
+        for (const split of ['horizontal', 'vertical']) {
+            const piece = level.pieces[index] = penLayout(level.pieces[index], split);
+            const {pen, blackPen} = enclosures(piece);
+            view.display(level, createLevelSession(level));
+            for (const mark of [penMarker(pen, split), penMarker(blackPen, split, true)]) {
+                const post = view.screen(mark);
+                assert.equal(view.hit(post.x, post.y - mark.rise * scale), index);
+            }
         }
         const sheep = level.pieces.findIndex(p => p.kind === 'blackSheep');
         const point = view.screen(level.pieces[sheep]);

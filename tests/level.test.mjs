@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DEFAULT_CONFIG } from '../dist/config.js';
-import { blankLevel, clampPiece, createLevelSession, issues, levelFromChapter, makePiece, parseLevel, starterLevel } from '../dist/level.js';
+import { blankLevel, clampPiece, createLevelSession, issues, levelFromChapter, makePiece, parseLevel, penLayout, starterLevel } from '../dist/level.js';
 import { chapterPar } from '../dist/score.js';
 import { createSession } from '../dist/session.js';
 import { chapters, lessons, weatherForChapter } from '../dist/story.js';
@@ -230,23 +230,89 @@ test('a tree beyond the pen cannot bypass either watch on a custom field', () =>
     assert.equal(drive(game, [['shep', [[170, 680]]]]).complete, true);
 });
 
-test('a mixed flock needs both matching gates and clear starts for either fleece', () => {
+test('a mixed flock needs a divider and both halves must start clear of sheep and predators', () => {
     const level = blankLevel();
     const lamb = makePiece('blackSheep', 610, 640, level);
-    const pen = makePiece('blackPen', 180, 640, level);
     level.pieces.push(lamb);
     const game = createLevelSession(roundTrip(level));
-    assert.deepEqual(game.sheep.map(s => s.black), [false, true], 'show the black sheep even before its pen exists');
-    assert.match(issues(level).join(), /black pen/);
-    level.pieces.push(pen);
+    assert.deepEqual(game.sheep.map(s => s.black), [false, true], 'show the black sheep before a divider is added');
+    assert.match(issues(level).join(), /divider/);
+    const pen = level.pieces[2] = penLayout(level.pieces[2], 'horizontal');
     assert.deepEqual(issues(level), []);
-    assert.deepEqual({ ...createLevelSession(roundTrip(level)).field.blackPen.center }, {x:180, y:640});
     assert.throws(() => parseLevel({ ...level, pieces: [...level.pieces, pen] }), /one pen/);
     assert.throws(() => parseLevel({ ...level, pieces: [...level.pieces, ...Array(11).fill(lamb)] }), /12 sheep/);
     for (const piece of [level.pieces[1], lamb, { kind: 'coyote' }]) {
-        assert.match(issues({ ...level, pieces: [...level.pieces, { ...piece, x: pen.x, y: pen.y }] }).join(), /outside the pen/);
+        for (const y of [375, 525]) {
+            assert.match(issues({ ...level, pieces: [...level.pieces, { ...piece, x: pen.x, y }] }).join(), /outside the pen/);
+        }
     }
     assert.match(issues({ ...level, pieces: level.pieces.filter(p => p !== lamb) }).join(), /black sheep/);
-    assert.match(issues({ ...level, pieces: level.pieces.filter(p => p.kind !== 'pen') }).join(), /white pen/);
+    assert.match(issues({ ...level, pieces: level.pieces.filter(p => p.kind !== 'pen') }).join(), /Add a pen/);
     assert.match(issues({ ...level, pieces: level.pieces.filter(p => p.kind !== 'sheep') }).join(), /white sheep/);
+});
+
+test('independent outside gates survive a JSON round trip and meet at one movable divider', () => {
+    const level = blankLevel();
+    const p = level.pieces[2];
+    for (const gateSide of ['left', 'right', 'top', 'bottom']) {
+        level.pieces[2] = { ...p, gateSide };
+        const { pen, blackPen } = createLevelSession(roundTrip(level)).field;
+        assert.equal(pen.gateSide, gateSide);
+        assert.equal(blackPen, undefined);
+    }
+    level.pieces.push(makePiece('blackSheep', 610, 640, level));
+    for (const split of ['horizontal', 'vertical']) {
+        const across = split === 'horizontal';
+        for (const gateSide of across ? ['left', 'right', 'top'] : ['left', 'top', 'bottom']) {
+            for (const blackGateSide of across ? ['left', 'right', 'bottom'] : ['right', 'top', 'bottom']) {
+                level.pieces[2] = { ...p, split, gateSide, blackGateSide };
+                const { pen, blackPen } = createLevelSession(roundTrip(level)).field;
+                assert.deepEqual([pen.gateSide, blackPen.gateSide], [gateSide, blackGateSide]);
+                assert.deepEqual([pen.x, pen.y, pen.width, pen.height], across ? [850,300,290,150] : [850,300,145,300]);
+                assert.deepEqual([blackPen.x, blackPen.y, blackPen.width, blackPen.height], across ? [850,450,290,150] : [995,300,145,300]);
+            }
+        }
+    }
+});
+
+test('impossible entrances explain the correction and malformed gate data cannot enter a draft', () => {
+    const level = blankLevel();
+    const p = level.pieces[2];
+    const withPen = change => ({ ...level, pieces: [...level.pieces.slice(0,2), { ...p, ...change }] });
+    const divided = { split: 'horizontal', gateSide: 'left', blackGateSide: 'left' };
+    for (const change of [
+        {gateSide: 'bottom'}, {blackGateSide: 'top'}, {split: 'vertical', gateSide: 'right', blackGateSide: 'right'},
+        {split: 'vertical', gateSide: 'left', blackGateSide: 'left'}
+    ]) assert.throws(() => parseLevel(withPen({ ...divided, ...change })), /divider/);
+    for (const change of [
+        {split:'vertical'}, {blackGateSide:'left'}, {gateSide:'diagonal'}, {...divided, split:'both'},
+        {...divided, blackGateSide:'middle'}, {...divided, gateSide:null}
+    ]) assert.throws(() => parseLevel(withPen(change)));
+    for (const change of [{x:145,gateSide:'left'}, {x:1050,gateSide:'right'}, {y:150,gateSide:'top'}, {y:750,gateSide:'bottom'}]) {
+        assert.match(issues(withPen(change)).join(), /gate side.*pasture edge/);
+    }
+    assert.match(issues(withPen({ ...divided, y:750, blackGateSide:'bottom' })).join(), /black gate side.*pasture edge/);
+    assert.match(issues(withPen({ ...divided, y:150, gateSide:'top' })).join(), /white gate side.*pasture edge/);
+});
+
+test('older two-pen puzzles keep the original white footprint and put both gates towards open ground', () => {
+    for (const x of [145, 1055]) {
+        const level = blankLevel();
+        const pen = level.pieces[2];
+        Object.assign(pen, { x, y: 150 });
+        const old = { ...pen, kind: 'blackPen', x: 1200-x };
+        level.pieces.unshift(old, makePiece('blackSheep', 610, 640, level));
+        const converted = parseLevel(level);
+        assert.deepEqual(issues(converted), []);
+        assert.equal(converted.pieces.some(p => p.kind === 'blackPen'), false);
+        const gate = x === 145 ? 'right' : 'left';
+        assert.deepEqual(converted.pieces.find(p => p.kind === 'pen'), { ...pen, split:'horizontal', gateSide:gate, blackGateSide:gate });
+        roundTrip(converted);
+        assert.throws(() => parseLevel({ ...level, pieces: [...level.pieces, old] }), /one pen/);
+        assert.throws(() => parseLevel({ ...level, pieces: [...converted.pieces, old] }), /one pen/);
+        for (const change of [{height: 20}, {x: -10}, {unexpected: 'ignored'}]) {
+            assert.throws(() => parseLevel({ ...level, pieces: [{...old,...change}, pen] }));
+        }
+        assert.equal(parseLevel({ ...level, pieces: [old] }).pieces[0].x, old.x, 'preserve an incomplete draft with just the black pen');
+    }
 });
