@@ -233,8 +233,8 @@ function shadow(c: Brush, x: number, y: number, w: number, d: number) {
     c.fill();
 }
 
-function fence(c: Brush, w: number, h: number) {
-    for (const z of [8, 23]) box(c, -3, -3, z, w + 6, h + 6, 7, rail);
+function fence(c: Brush, w: number, h: number, paint = rail) {
+    for (const z of [8, 23]) box(c, -3, -3, z, w + 6, h + 6, 7, paint);
     box(c, -6, -6, 0, 12, 12, 37, bark);
     box(c, -7, -7, 35, 14, 14, 4, rail);
 }
@@ -259,6 +259,40 @@ function flag(c: Brush) {
     for (let i = 0; i < 5; i++) {
         box(c, 3 + i*9, -2, 68 + i*3, 9, 4, 30 - i*6, i === 1 ? cream : red);
     }
+}
+
+// A cutout on the back rail repeats the lamb's fleece and contrasting face.
+// The short, square ears and stepped outline stay legible at phone scale.
+function sheepSign(c: Brush, black: boolean) {
+    box(c, -5, -5, 0, 10, 10, 82, bark);
+    c.save();
+    c.translate(0, -77);
+    c.scale(5, 5);
+    const light = '#fffdf0', dark = '#302c3e';
+    function face(color: string, inset: number) {
+        c.fillStyle = color;
+        c.fillRect(-9+inset, -5+inset, 18-inset*2, 10-inset*2);
+        c.fillRect(-7+inset, -8+inset, 14-inset*2, 15-inset*2);
+        c.fillRect(-5+inset, -10+inset, 10-inset*2, 19-inset*2);
+        c.fillRect(-11+inset, -1+inset, 22-inset*2, 6-inset*2);
+    }
+    face('#56392e', 0);
+    face(black ? light : dark, .7);
+    face(black ? dark : light, 1.5);
+    c.fillStyle = black ? '#544f60' : '#e4dbc7';
+    c.fillRect(-6,-3,12,4);
+    c.fillRect(-4,-5,8,2);
+    c.fillStyle = black ? light : dark;
+    c.fillRect(-5,0,10,5);
+    c.fillRect(-3,4,6,3);
+    for (const side of [-1, 1]) {
+        c.fillStyle = '#ffa796';
+        c.fillRect(side*8-1.5,1,3,2.5);
+        c.fillStyle = black ? dark : light;
+        c.fillRect(side*3-1, 1, 2, 2);
+    }
+    c.fillRect(-1.5,4,3,1.5);
+    c.restore();
 }
 
 const straw: Material = ['#ffe37b', '#f7bd48', '#d78931'];
@@ -401,7 +435,7 @@ function trough(c: Brush) {
 }
 
 export function paintPen(c: Brush, fieldWidth: number, pen: Pen, random: () => number,
-    place: (x: number, y: number, model: Sprite) => void, sprite: SpriteCache['sprite']) {
+    place: (x: number, y: number, model: Sprite) => void, sprite: SpriteCache['sprite'], black?: boolean) {
     const {x, y, width, height} = pen;
     c.fillStyle = '#498f46';
     c.fillRect(x, y, width, height);
@@ -414,8 +448,10 @@ export function paintPen(c: Brush, fieldWidth: number, pen: Pen, random: () => n
     const mirrored = pen.center.x < fieldWidth/2;
     const back = mirrored ? x : x + width;
     place(back + (mirrored ? 32 : -32),pen.center.y,sprite(106,124,-53,-70,trough));
-    const horizontalRail = sprite(104, 88, -14, -48, brush => fence(brush,width/4,0));
-    const verticalRail = sprite(64, 114, -39, -48, brush => fence(brush,0,height/4));
+    const paint: Material = black === undefined ? rail :
+        black ? ['#575267','#322f40','#302737'] : ['#fffef0','#f7edd9','#d1c8bf'];
+    const horizontalRail = sprite(132, 88, -14, -48, brush => fence(brush,width/4,0,paint));
+    const verticalRail = sprite(72, 142, -51, -48, brush => fence(brush,0,height/4,paint));
     for (let i = 0; i < 4; i++) {
         const u = x + i*width/4, v = y + i*height/4;
         for (const edge of [y, y+height]) {
@@ -427,7 +463,8 @@ export function paintPen(c: Brush, fieldWidth: number, pen: Pen, random: () => n
         place(back,v,verticalRail);
     }
     place(back,y+height,sprite(32,60,-16,-44,b => fence(b,0,0)));
-    place(back,y,sprite(72,108,-12,-90,flag));
+    if (black === undefined) place(back,y,sprite(72,108,-12,-90,flag));
+    else place(pen.center.x,y,sprite(120,142,-60,-132,b => sheepSign(b,black)));
 }
 
 export function plantFlowers(c: Brush, w: number, h: number, random: () => number, storm: boolean,
@@ -560,7 +597,7 @@ export class Meadow {
         const level = chapter + 1;
         const lesson = lessons[chapter];
         const water = lesson.water ?? [];
-        const farmhouse = level === 23 || level === lessons.length;
+        const farmhouse = level === 23 || level === 26;
         let seed = 2137 + chapter*53;
         const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
         const place = (x: number, y: number, model: Sprite) =>
@@ -654,7 +691,8 @@ export class Meadow {
                 }
             }
             if (lesson.friends?.length) return;
-            paintPen(c, w, pen, random, place, sprite);
+            paintPen(c, w, pen, random, place, sprite, lesson.blackPen ? false : undefined);
+            if (lesson.blackPen) paintPen(c, w, lesson.blackPen, random, place, sprite, true);
         });
     }
 }

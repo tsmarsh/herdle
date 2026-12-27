@@ -1,5 +1,5 @@
 import type { Celebration } from './animal-motion.js';
-import { Dog } from './entities.js';
+import { Dog, SheepState } from './entities.js';
 import { chapters, weatherForChapter } from './story.js';
 import { passages } from './passages.js';
 import { createSession } from './session.js';
@@ -209,7 +209,15 @@ class Game {
             return button;
         }));
         this.packStick.setTeam(this.activeDogs);
-        this.canvas.setAttribute('aria-label', this.chapterTitle + ' pasture');
+        let pasture = this.chapterTitle + ' pasture';
+        const {pen, blackPen} = this.session.field;
+        if (blackPen) {
+            const vertical = Math.abs(pen.center.y - blackPen.center.y) > Math.abs(pen.center.x - blackPen.center.x);
+            const first = vertical ? pen.center.y < blackPen.center.y : pen.center.x < blackPen.center.x;
+            pasture += '. ' + (first ? 'White' : 'Black') + ' pen ' + (vertical ? 'above' : 'left of') +
+                ' the ' + (first ? 'black' : 'white') + ' pen.';
+        }
+        this.canvas.setAttribute('aria-label', pasture);
         this.updateHUD();
         this.updateScore(this.session.step(0));
         element('story-result').hidden = true;
@@ -268,11 +276,19 @@ class Game {
         if (journey.lostDogs.length) {
             score = journey.arrived + ' / ' + journey.lostDogs.length;
             label = ' friends reached';
+        } else if (journey.blackPen) {
+            let black = 0, safe = 0;
+            for (const animal of sheep) if (animal.black) {
+                black++;
+                if (animal.state === SheepState.PENNED) safe++;
+            }
+            label += '. ' + safe + ' of ' + black + ' black, ' + (penned - safe) + ' of ' + (sheep.length - black) + ' white.';
         }
         if (element('score').textContent !== score) element('score').textContent = score;
         if (element('score-label').textContent !== label) {
             element('score-label').textContent = label;
-            element('score-icon').setAttribute('href', sheep.length ? '#sheep' : '#dog');
+            element('score-icon').setAttribute('href', journey.blackPen ? '#mixed-flock' : sheep.length ? '#sheep' : '#dog');
+            element('score').parentElement!.title = journey.blackPen ? score + label : '';
         }
         if (element('click-counter').hidden !== !!silver) {
             element('click-counter').hidden = !!silver;
@@ -322,6 +338,7 @@ class Game {
         if (chapter === 2 && journey.guidePoint) return action + ' the gold paw to steer Ace round the end of the hedge.';
         if (chapter === 4) return 'Sheep move away from Ace. ' + action + ' the moving paw to keep him behind the lamb.';
         if (chapter === 10) return 'Leave a dog at the blue shield to guard the gap. The other can guide the ewe.';
+        if (journey.blackPen) return passages[chapter].hint;
         if (journey.regrouping && chapter === 12) return 'Look for the orange mark. Send Ace behind the stray to bring the pair together.';
         if (this.session.sheep.length > 1 && !journey.regrouping) {
             if (chapter === 20) return 'Keep the bouncy dog back while you guide the pair.';

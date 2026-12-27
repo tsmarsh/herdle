@@ -4,6 +4,8 @@ import { Dog, Sheep } from './entities.js';
 // Each material has a sunlit top, a warm side and a cool side.
 export type Fur = readonly [string, string, string];
 const wool: Fur = ['#fffdf0', '#f5e7cd', '#d8cfbd'];
+const midnight: Fur = ['#383443', '#292536', '#191a27'];
+const curl: Fur = ['#504b5d', '#363245', '#252332'];
 const cream: Fur = ['#fffef7', '#fff6e5', '#e8dccb'];
 const charcoal: Fur = ['#514854', '#3c3440', '#2e2937'];
 const ink: Fur = ['#292330', '#17141d', '#100f17'];
@@ -55,7 +57,9 @@ export function voxelPart(ctx: CanvasRenderingContext2D, angle: number, yaw = an
 
 export function drawAnimal(ctx: CanvasRenderingContext2D, animal: Dog | Sheep, pose: AnimalPose): void {
     const dog = animal instanceof Dog;
-    const coat = dog ? coats[animal.id] ?? charcoal : wool;
+    const black = !dog && animal.black;
+    const coat = dog ? coats[animal.id] ?? charcoal : black ? midnight : wool;
+    const tuft = black ? curl : cream;
     const { angle, back, stride, wag, bow } = pose;
     const shadow = 1 - pose.jump * .007;
 
@@ -86,7 +90,7 @@ export function drawAnimal(ctx: CanvasRenderingContext2D, animal: Dog | Sheep, p
             block(-31, wag, 27 + back, 9, 8, 9, coat);
             block(-35, wag * 1.5, 33 + back, 8, 8, 8, cream);
         } else {
-            block(-23, 0, 19 + back, 8, 11, 10, cream);
+            block(-23, 0, 19 + back, 8, 11, 10, tuft);
         }
     }
 
@@ -94,10 +98,11 @@ export function drawAnimal(ctx: CanvasRenderingContext2D, animal: Dog | Sheep, p
         const { block, near, forward } = voxelPart(ctx, angle, angle + pose.look, 11);
         const base = (dog ? 24 : 18) + back + pose.head;
         const muzzle = base + Math.min(0, pose.head * .15);
-        const face = dog ? coat : charcoal;
+        const face = dog ? coat : black ? wool : charcoal;
+        const nose = dog || black ? cream : charcoal;
         if (!forward) {
             block(36, 0, muzzle + 7, 4, 7, 4, ink);
-            block(32, 0, muzzle + 2, 8, 14, 8, dog ? cream : charcoal);
+            block(32, 0, muzzle + 2, 8, 14, 8, nose);
         }
         block(19, 0, base, 21, 27, 23, face);
         if (forward) {
@@ -110,7 +115,7 @@ export function drawAnimal(ctx: CanvasRenderingContext2D, animal: Dog | Sheep, p
                 if (!pose.blink) block(31.1, side * 8 + 0.7, base + 13, 0.6, 2.4, 2.4, cream);
                 if (!dog) block(30, side * 10, base + 5, 1.5, 4, 2.5, pink);
             }
-            block(32, 0, muzzle + 2, 8, 14, 8, dog ? cream : charcoal);
+            block(32, 0, muzzle + 2, 8, 14, 8, nose);
             block(36, 0, muzzle + 7, 4, 7, 4, ink);
         }
         if (dog) {
@@ -127,9 +132,9 @@ export function drawAnimal(ctx: CanvasRenderingContext2D, animal: Dog | Sheep, p
                 block(18, side * 17, ear, 8, 10, 7, charcoal);
                 if (forward) block(22, side * 17, ear + 2, 1, 7, 4, pink);
             }
-            block(17, 0, base + 19, 24, 30, 8, cream);
-            block(17, 0, base + 27, 15, 20, 5, wool);
-            block(28, 0, base + 17, 6, 11, 8, cream);
+            block(17, 0, base + 19, 24, 30, 8, tuft);
+            block(17, 0, base + 27, 15, 20, 5, coat);
+            block(28, 0, base + 17, 6, 11, 8, tuft);
         }
     }
 
@@ -150,9 +155,9 @@ export function drawAnimal(ctx: CanvasRenderingContext2D, animal: Dog | Sheep, p
         if (forward) ruff(animal.color);
     } else {
         // Interlocking tiers give the fleece a stepped silhouette.
-        block(-4, 0, 15 + back, 32, 35, 19, wool);
-        block(-4, 0, 32 + back, 33, 30, 9, cream);
-        block(-6, 0, 41 + back, 22, 20, 5, wool);
+        block(-4, 0, 15 + back, 32, 35, 19, coat);
+        block(-4, 0, 32 + back, 33, 30, 9, tuft);
+        block(-6, 0, 41 + back, 22, 20, 5, coat);
     }
     if (forward) head();
     else tail();
