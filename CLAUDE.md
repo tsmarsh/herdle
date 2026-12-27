@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Herdle is a TypeScript herding game with a 3D voxel pasture rendered through Canvas 2D. Players guide up to four sheepdogs through 26 chapters of The Way Home on web, Mac and Vision Pro.
+Herdle is a TypeScript herding game with a 3D voxel pasture rendered through Canvas 2D. Players guide up to four sheepdogs through 29 chapters of The Way Home on web, Mac and Vision Pro.
 
 ## Commands
 
@@ -53,6 +53,7 @@ game.ts          Game loop orchestrator
 ## Key Design Details
 
 - **Night Watch** adds three herding fields after the original 23. A coyote needs one dog nearby, a wolf two and a bear three. Use the shared rules in `src/predators.ts` in story levels and designer playtests. Complete the field with all predators held and all sheep penned.
+- **Two flocks** adds chapters 27–29 after Night Watch. The original flock and pen hold white sheep. A sorting field also has a `blackFlock` and `blackPen`. Both colours move by the same rules. A sheep can enter only its matching gate. Show both pens in the story, designer and tabletop.
 - **Sheep movement** comes from the dogs’ current positions and velocities, nearby sheep and physical terrain. Keep steering in `src/flock.ts` independent of chapter numbers, dog destinations, hints and intended solutions. The pen has three solid sides and an open gate.
 - **Lessons** in `src/story.ts` specify the starting flock, field and team objectives. The gold paw is a suggestion for the player. Withdrawing a dog should let a lone sheep slow down. Approaching from opposite sides should turn her in opposite directions. Test both through the shared session.
 - **Dog controls:** A/S/D/F selects dogs; left-click sets destination. Multiple dogs can be selected at once. On touch devices, convert stick displacement with `groundSteering` before calling the session’s `steer`. The first accepted stick movement switches that attempt to silver sheep. Score and save silver runs separately using time and dogs. Destination-only runs keep the golden sheep and click target. The right stick selects only controllable dogs and keeps its position on release. Pass selection changes to `joystick.retarget()` to hand off a held direction immediately. Selecting dogs alone is free. Reset both pointers before switching fields, pausing, issuing destination orders or changing selection outside the right stick.
@@ -64,4 +65,4 @@ game.ts          Game loop orchestrator
 
 The volumetric app lives in `visionOS/Herdle.xcodeproj`. After edits to shared simulation code, run `npm run build:visionos` and `node --test tests/simulation.test.mjs`. Keep the JavaScriptCore resource `visionOS/Herdle/Simulation.js` in sync. The Mac app instead embeds a self-contained version of the web game. See README for simulator setup.
 
-The simulator loads the 26 chapters of The Way Home directly by zero-based index. Keep `src/story.ts`, `src/passages.ts` and scene landmarks in that order. Save progress in `campaignChapter` and `completedCampaignChapters`. Preserve migration from the original seven chapters.
+The simulator loads the 29 chapters of The Way Home directly by zero-based index. Keep `src/story.ts`, `src/passages.ts` and scene landmarks in that order. Save progress in `campaignChapter` and `completedCampaignChapters`. Preserve migration from the original seven chapters.
