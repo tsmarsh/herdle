@@ -448,6 +448,10 @@ private extension Blocks {
             seed = seed * 16807 % 2147483647
             return Float(Double(seed) / 2147483647)
         }
+        let p = field.pen
+        #if os(tvOS)
+        tvMeadow(field, night: night, random: random)
+        #else
         box(600, 450, -70, 1248, 948, 17, 0x804730)
         box(600, 450, -53, 1248, 948, 34, 0xba7142)
         box(600, 450, -19, 1248, 948, 17, 0x639c37)
@@ -492,7 +496,6 @@ private extension Blocks {
                 box(x, y, -2, 39, 39.5, 2, greens[tone])
             }
         }
-        let p = field.pen
         let pens = [field.pen, field.blackPen].compactMap { $0 }
         for i in 0..<300 {
             let x = random() * 1170, y = random() * 870
@@ -537,6 +540,7 @@ private extension Blocks {
             box(x, y, 28, 23, 21, 10, 0x91cd40)
             box(x + 19, y + 6, 0, 22, 22, 18, 0x79bd36)
         }
+        #endif
         for rock in field.obstacles {
             let x = rock.x, y = rock.y, r = rock.radius
             if chapter == 2 {
@@ -561,12 +565,16 @@ private extension Blocks {
                 box(x - 29, y + 34, 7, 11, 11, 10, 0xef543a)
                 continue
             }
+            #if os(tvOS)
+            outcrop(rock)
+            #else
             box(x, y, 0, 1.58 * r, 1.5 * r, 0.72 * r, 0x899196)
             box(x, y, 0.72 * r, 1.05 * r, r, 0.28 * r, 0xaab6b0)
             box(x + r * 0.68, y + r * 0.37, 0, r * 0.58, r * 0.54, r * 0.42, 0x747d84)
             if random() > 0.6 {
                 box(x - r * 0.2, y - r * 0.25, r, r * 0.6, r * 0.44, r * 0.08, 0x74b339)
             }
+            #endif
         }
         let center = p.x + p.width / 2
         let row = p.y + p.height / 2
@@ -619,6 +627,9 @@ private extension Blocks {
     mutating func flood(_ water: FieldRect) {
         let x = water.x + water.width / 2
         let y = water.y + water.height / 2
+        #if os(tvOS)
+        riverbank(water)
+        #endif
         box(x, y, 0, water.width, water.height, 2, 0x755336)
         box(x, y, 2, water.width - 10, water.height - 9, 1, 0x85e3ed)
         box(x, y, 3, water.width - 25, water.height - 18, 1, 0x2087ba)
@@ -776,6 +787,9 @@ private extension Blocks {
     }
 
     mutating func tree(_ x: Float, _ y: Float, _ style: Int) {
+        #if os(tvOS)
+        orchardTree(x, y, style)
+        #else
         box(x + 6, y, 0, 54, 43, 0.8, 0x75af42)
         box(x, y, 0, 20, 20, 65, 0x99532f)
         box(x, y, 0, 27, 24, 8, 0xb17440)
@@ -797,6 +811,7 @@ private extension Blocks {
                 box(x + 13, y + 46, 59, 10, 10, 10, 0xff6450)
             }
         }
+        #endif
     }
 
     // A stepped fleece, contrasting face and two pink ears on both sides
@@ -883,6 +898,11 @@ private extension Blocks {
                 if posts.insert(post).inserted {
                     box(post.x, post.y, 0, 12, 12, 37, 0xa45d34)
                     box(post.x, post.y, 37, 14, 14, 4, 0xffcf80)
+                    #if os(tvOS)
+                    box(post.x, post.y, 2, 16, 16, 5, 0x814631)
+                    box(post.x, post.y + 6, 24, 4, 2, 4, 0x663b2c)
+                    box(post.x - 4, post.y + 6, 11, 2, 2, 9, 0xc7804c)
+                    #endif
                 }
             }
         }
@@ -908,6 +928,21 @@ private extension Blocks {
         }
     }
 }
+
+#if os(tvOS)
+extension Blocks {
+    // A lawn tile has no visible sides. Only its upward face is needed
+    // even at the oblique TV camera angle, keeping the scene in one mesh.
+    mutating func lawnTile(_ x: Float, _ y: Float, _ rgb: Int) {
+        let slot = slots[rgb] ?? UInt32(palette.count)
+        if slots[rgb] == nil {
+            slots[rgb] = slot
+            palette.append(rgb)
+        }
+        face(V3(x, 0, y) * unit, V3(0, 0, 7.9 * unit), V3(8 * unit, 0, 0), [0, 1, 0], slot)
+    }
+}
+#endif
 
 @MainActor
 private struct Parts {
