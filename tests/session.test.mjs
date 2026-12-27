@@ -343,11 +343,11 @@ test('The Breakfast Bell needs a watch and a second dog near either gate after s
         assert.equal(game.step(0).penned, 4);
         assert.equal(game.step(0).complete, false);
         assert.match(game.journey.feedback, /shield/);
-        const gate = game.field[finalPen];
+        const { gate } = game.field[finalPen];
         position(game, driver, { x:105, y:545 });
-        position(game, driver, { x:105, y:gate.center.y });
+        position(game, driver, { x:105, y:gate.y });
         assert.equal(position(game, 'ace', shield).complete, false);
         assert.match(game.journey.feedback, /either gate/);
-        assert.equal(position(game, driver, { x:gate.x, y:gate.center.y }).complete, true);
+        assert.equal(position(game, driver, { x:gate.x, y:gate.y }).complete, true);
     }
 });

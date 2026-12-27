@@ -170,7 +170,7 @@ export const passages = [
     },
     {
         name: 'The Breakfast Bell', lesson: 'Two flocks',
-        hint: 'Send Ace between the pair to the shield. Take Shep along each dry bank to sort the flocks.',
+        hint: 'Send Ace between the pair to the shield. Guide the white pair through the top gate and the black pair through the side.',
         title: 'Home at last', action: 'Play again',
         passage: 'Four woolly noses dip into the troughs. Ace, Shep, Duke and Fido curl up by the fire. When the rain starts again, nobody stirs.'
     }

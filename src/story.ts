@@ -146,9 +146,9 @@ export const lessons: Lesson[] = [
         ...splitPen(850, 300, 290, 300, 'horizontal', 'left', 'left')
     },
     {
-        team: 2, watches: [at(445, 390)], water: [{x:545, y:342, width:225, height:100}],
-        flock: [at(315, 320), at(700, 218)], blackFlock: [at(315, 460), at(755, 533)],
-        pen: pasture(210), blackPen: pasture(595)
+        team: 2, watches: [at(445, 390)], water: [{x:545, y:350, width:180, height:80}],
+        flock: [at(315, 320), at(720, 266)], blackFlock: [at(315, 460), at(710, 515)],
+        ...splitPen(770, 300, 290, 300, 'horizontal', 'top', 'left')
     }
 ];
 
