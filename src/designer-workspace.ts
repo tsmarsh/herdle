@@ -13,7 +13,7 @@ export const labels: Record<Kind, string> = {
 export function palette(goal: Level['goal']): Kind[] {
     const terrain: Kind[] = ['tree', 'rock', 'hedge', 'water'];
     return goal === 'herd'
-        ? ['dog', 'watch', 'sheep', 'pen', 'blackSheep', 'blackPen', ...terrain, ...predatorKinds]
+        ? ['sheep', 'pen', 'blackSheep', 'blackPen', 'dog', 'watch', ...terrain, ...predatorKinds]
         : ['dog', 'friend', 'trail', ...terrain, 'chase'];
 }
 

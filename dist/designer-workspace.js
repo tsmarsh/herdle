@@ -11,7 +11,7 @@ export const labels = {
 export function palette(goal) {
     const terrain = ['tree', 'rock', 'hedge', 'water'];
     return goal === 'herd'
-        ? ['dog', 'watch', 'sheep', 'pen', 'blackSheep', 'blackPen', ...terrain, ...predatorKinds]
+        ? ['sheep', 'pen', 'blackSheep', 'blackPen', 'dog', 'watch', ...terrain, ...predatorKinds]
         : ['dog', 'friend', 'trail', ...terrain, 'chase'];
 }
 export function changeGoal(level, goal) {

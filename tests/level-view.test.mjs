@@ -167,3 +167,20 @@ for (const mobile of [true, false]) {
         assert.equal(view.markerAt(x,badge), undefined);
     });
 }
+
+for (const mobile of [true, false]) {
+    test(`each lamb sign selects its own pen on ${mobile ? 'phone' : 'desktop'}`, t => {
+        const level = levelFromChapter(26);
+        const view = board(t, level, mobile);
+        const scale = (view.screen({x:100, y:0}).x - view.screen({x:0, y:0}).x) / 94;
+        for (const kind of ['blackPen', 'pen']) {
+            const index = level.pieces.findIndex(p => p.kind === kind);
+            const {x,y,height} = level.pieces[index];
+            const rail = view.screen({x, y:y-height/2});
+            assert.equal(view.hit(rail.x, rail.y - 77 * scale), index);
+        }
+        const sheep = level.pieces.findIndex(p => p.kind === 'blackSheep');
+        const point = view.screen(level.pieces[sheep]);
+        assert.equal(view.hit(point.x, point.y - 20 * scale), sheep);
+    });
+}
