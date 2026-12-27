@@ -47,9 +47,11 @@ private struct Tabletop: View {
                 }
             }
             .simultaneousGesture(
-                SpatialTapGesture().targetedToEntity(game.pasture.surface).onEnded { value in
+                SpatialTapGesture().targetedToAnyEntity().onEnded { value in
                     let local = value.convert(value.location3D, from: .local, to: game.pasture.root)
-                    game.sendDogs(to: local)
+                    if let point = game.pasture.destination(for: value.entity, at: local) {
+                        game.sendDogs(to: point)
+                    }
                 }
             )
             .onChange(of: reduceMotion, initial: true) { _, reduce in

@@ -4,16 +4,16 @@ import simd
 
 // The simulation's xy plane maps to RealityKit's xz plane. Author every
 // dimension in simulation units so changing the table scale is lossless.
-private let unit: Float = 0.0005
-private typealias V3 = SIMD3<Float>
+let unit: Float = 0.0005
+typealias V3 = SIMD3<Float>
 
-private func position(_ x: Float, _ y: Float) -> V3 {
+func position(_ x: Float, _ y: Float) -> V3 {
     V3(x - 600, 0, y - 450) * unit
 }
 
 // Batch the blocks of each rigid part into one flat-shaded mesh. Sheep share
 // the same mesh resources, and no mesh or material is created during animation.
-private struct Blocks {
+struct Blocks {
     private var vertices: [V3] = []
     private var normals: [V3] = []
     private var indices: [UInt32] = []
@@ -207,6 +207,7 @@ final class Pasture {
     private let hearts, checks, gates, shields: [ModelEntity]
     private let paw, stray: ModelEntity
     private var herd: [String: Puppet] = [:]
+    private var predators: [PredatorActor] = []
     private var chapter = 0
     private var runs = [Int: Int]()
     private var time = 0.0
@@ -291,8 +292,8 @@ final class Pasture {
             cue.isEnabled = false
             root.addChild(cue)
         }
-        // Only the grazing surface accepts a spatial tap. Animals and trees
-        // never intercept a destination behind them or raise its hit point.
+        // Trees and the flock never raise the hit point. A predator has its
+        // own target so a pinch on its badge sends the pack to its feet.
         surface.name = "Pasture surface"
         surface.position.y = -0.005
         surface.components.set(InputTargetComponent())
@@ -300,6 +301,11 @@ final class Pasture {
             .generateBox(size: [1200 * unit, 0.01, 900 * unit])
         ]))
         root.addChild(surface)
+    }
+
+    func destination(for entity: Entity, at point: V3) -> V3? {
+        if entity === surface { return point }
+        return predators.first { $0.target === entity }?.root.position
     }
 
     func load(_ field: Field) {
@@ -319,6 +325,8 @@ final class Pasture {
         case .clearing, .clear:
             rain = nil
         }
+        for actor in predators { actor.root.removeFromParent() }
+        predators.removeAll()
         for actor in herd.values { actor.remove() }
         herd.removeAll(keepingCapacity: true)
         var blocks = Blocks()
@@ -365,6 +373,14 @@ final class Pasture {
             droppings.append(pile)
         }
         if !frame.droppings.isEmpty { advanceDroppings(0, reduceMotion: reduceMotion) }
+        for (index, predator) in frame.predators.enumerated() {
+            if index == predators.count {
+                let actor = PredatorActor(predator)
+                predators.append(actor)
+                root.addChild(actor.root)
+            }
+            predators[index].place(predator, time: reduceMotion ? 0 : Float(time), complete: frame.complete)
+        }
         let lost = frame.dogs.filter { $0.state == "lost" }
         let height = (86 + 9 * sin(Float(time) * 4)) * unit
         // Search and herding are disjoint. Reuse the check marks for
@@ -421,6 +437,8 @@ private extension Blocks {
         // Reproducible patches keep the landscape stable across restarts.
         let chapter = field.chapter
         let wet = field.weather != .clear
+        let night = (23...25).contains(chapter)
+        let farmhouse = chapter == 22 || chapter == 25
         var seed = 2137 + chapter * 53
         func random() -> Float {
             seed = seed * 16807 % 2147483647
@@ -455,6 +473,9 @@ private extension Blocks {
             cloud(992, 64, 1.07, mirrored: true)
         case .clearing:
             greens = [0x69a55c, 0x74b061, 0x7fba62, 0x87c269, 0x91c669, 0xa0ce6e, 0xaad675]
+        case .clear where night:
+            greens = [0x478a77, 0x4e9177, 0x57977b, 0x5c9d7b, 0x63a37c, 0x69a97c, 0x72af7e]
+            moonlight()
         case .clear:
             greens = [0x93cc51, 0x99d152, 0x9fd454, 0xa4d958, 0xa9dc59, 0xb0df5c, 0xb6e260]
         }
@@ -477,7 +498,7 @@ private extension Blocks {
             }) { continue }
             // Keep flowers and tall grass outside the changing paw targets.
             if i < 96 && x > 175 && x < 855 && y > 65 && y < 725 { continue }
-            if chapter == 22 && x > p.x && y < p.y { continue }
+            if farmhouse && x > p.x && y < p.y { continue }
             if wet && i < 110 {
                 box(x, y, 0, 14, 8, 1, [0xe09844, 0xe3bf47, 0x7b9236][i % 3])
                 if i % 3 == 0 { box(x + 10, y + 6, 0, 9, 7, 1, 0xbc7231) }
@@ -490,7 +511,8 @@ private extension Blocks {
                 box(x, y, 0, 4, 4, 8, 0x78b740)
                 box(x + 6, y, 0, 4, 4, 5, 0x89bf46)
             } else {
-                box(x, y, 0, 11, 4, 0.5, i % 2 == 0 ? 0x89bf46 : 0xc6e96b)
+                let grass = night ? (0x488775, 0x89c788) : (0x89bf46, 0xc6e96b)
+                box(x, y, 0, 11, 4, 0.5, i % 2 == 0 ? grass.0 : grass.1)
             }
         }
         let orchard: [(Float, Float, Int)] = [
@@ -576,7 +598,7 @@ private extension Blocks {
                     flower(x + 17, y + 13, 0xfffcda)
                 }
             }
-            if chapter == 22 { cottage(center + 45, 246) }
+            if farmhouse { cottage(center + 45, chapter == 22 ? 246 : p.y - 154) }
             fence(p, openRight: chapter == 5)
         }
     }
@@ -609,6 +631,21 @@ private extension Blocks {
 
     // Keep the stepped cloud bank behind the playable ground. The tilted
     // rear edge of the table has less headroom than the foreground.
+    mutating func moonlight() {
+        // A small crescent and pinpricks of starlight along the back edge
+        // leave the room visible around the tabletop.
+        for (row, width) in [3, 3, 2, 2, 2, 3, 3].enumerated() {
+            let inset = Float(max(0, abs(row - 3) - 1))
+            let length = Float(width) * 10
+            box(662 + inset * 10 + length / 2, 24, 141 + Float(row) * 10, length, 12, 10, 0xffed9f)
+        }
+        for (x, y, z): (Float, Float, Float) in [(72, 30, 168), (210, 44, 107), (287, 19, 161),
+                                                (583, 42, 143), (771, 12, 179), (934, 17, 201)] {
+            box(x, y, z - 3, 21, 6, 6, 0xfff9cd)
+            box(x, y, z - 11, 6, 6, 22, 0xfff9cd)
+        }
+    }
+
     mutating func cloud(_ x: Float, _ y: Float, _ size: Float, mirrored: Bool = false) {
         let offset = mirrored ? -size : size
         box(x, y, 133, 216 * size, 78, 20, 0x536583)
