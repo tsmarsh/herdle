@@ -165,7 +165,7 @@ final class TVGame: NSObject {
             guard screen == .playing || screen == .opening || screen == .result else { return }
             pasture.advance(delta, complete: screen == .result, reduceMotion: reduceMotion)
             guard screen == .playing else { return }
-            if let controller {
+            if let controller, remoteDirections.isEmpty {
                 try engine.gamepad(controller, seconds: delta)
             } else {
                 func axis(_ positive: UIPress.PressType, _ negative: UIPress.PressType) -> Float {
@@ -226,10 +226,15 @@ struct PastureControls: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ receiver: Receiver, context: Context) {
-        receiver.controllerUserInteractionEnabled = !game.gamepad
+        // A paired pad can be idle while the player uses the remote.
+        receiver.controllerUserInteractionEnabled = true
     }
 
     final class Receiver: GCEventViewController {
+        private class Surface: UIView {
+            override var canBecomeFocused: Bool { true }
+        }
+        override func loadView() { view = Surface() }
         weak var game: TVGame?
         override var canBecomeFirstResponder: Bool { true }
         override func viewDidAppear(_ animated: Bool) {

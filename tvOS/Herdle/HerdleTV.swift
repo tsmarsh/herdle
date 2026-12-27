@@ -25,7 +25,7 @@ private struct LivingRoom: View {
                 FarmSky(weather: game.weather, night: (23...25).contains(game.chapter))
                 TVPastureView(pasture: game.pasture)
                     .frame(width: playing ? size.width : size.width * 0.61,
-                           height: playing ? size.height : size.height * 0.76)
+                           height: playing ? size.height : size.height * 0.72)
                     .offset(x: playing ? 0 : size.width * 0.177)
                     .accessibilityHidden(true)
                 if game.screen == .failure {
@@ -180,7 +180,7 @@ private struct Story: View {
                     .accessibilityLabel("\(card.sheep) out of 3 silver sheep, \(card.time.spoken), \(card.dogsUsed) dogs")
                 } else {
                     Label {
-                        Text(game.gamepad ? "Steer with the left stick. Choose dogs with the right stick. Y or R3 selects all." :
+                        Text(game.gamepad ? "Left stick to steer, right to choose dogs. Y or R3 selects all. Or use the remote’s clickpad and centre button." :
                             "Hold the clickpad edges to steer. Press the centre to switch dogs.")
                     } icon: {
                         Image(systemName: game.gamepad ? "gamecontroller.fill" : "appletvremote.gen4.fill")
@@ -225,7 +225,7 @@ private struct HUD: View {
                 HStack(spacing: 30) {
                     Text(game.count)
                     Label(game.clock.display, systemImage: "stopwatch").accessibilityAddTraits(.updatesFrequently)
-                }.monospacedDigit().plate()
+                }.monospacedDigit().lineLimit(1).fixedSize().plate()
             }
             Spacer()
             HStack(spacing: 22) {
