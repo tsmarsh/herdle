@@ -56,14 +56,33 @@ struct Blocks {
         mesh.normals = MeshBuffers.Normals(normals)
         mesh.primitives = .triangles(indices)
         mesh.materials = .perFace(faces)
+        #if os(tvOS)
+        // Cool the grass and timber under the warm key light. Keep the
+        // animals and gameplay cues bright against the meadow.
+        let balance = name == "Flower meadow" ? SIMD3<Double>(0.82, 0.875, 0.965) : .one
+        #else
+        let balance = SIMD3<Double>.one
+        #endif
         let materials: [SimpleMaterial] = palette.map { color in
-            let tint = UIColor(red: CGFloat((color >> 16) & 255) / 255,
-                               green: CGFloat((color >> 8) & 255) / 255,
-                               blue: CGFloat(color & 255) / 255, alpha: 1)
+            let tint = UIColor(red: CGFloat((color >> 16) & 255) / 255 * balance.x,
+                               green: CGFloat((color >> 8) & 255) / 255 * balance.y,
+                               blue: CGFloat(color & 255) / 255 * balance.z, alpha: 1)
             return SimpleMaterial(color: tint, roughness: 0.9, isMetallic: false)
         }
         let model = ModelEntity()
         model.name = name
+        #if os(tvOS)
+        model.components.set(EnvironmentLightingConfigurationComponent(environmentLightingWeight: 0.13))
+        if name == "Contact shadow", let shade = TVPastureView.contactShadow {
+            model.model = shade
+            model.position.y = 1.2 * unit
+            model.components.set(DynamicLightShadowComponent(castsShadow: false))
+            return model
+        }
+        if name == "Rain" || name == "Splash" {
+            model.components.set(DynamicLightShadowComponent(castsShadow: false))
+        }
+        #endif
         do {
             let resource = try MeshResource.generate(from: [mesh])
             model.model = ModelComponent(mesh: resource, materials: materials)
