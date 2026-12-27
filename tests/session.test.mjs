@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createSession } from '../dist/session.js';
 import { chapters, weatherForChapter } from '../dist/story.js';
 import { DEFAULT_CONFIG } from '../dist/config.js';
+import { plays } from '../playtest/routes.mjs';
 
 test('the storm follows the story when a player revisits a lesson', () => {
     const skies = chapters.map((_, index) => weatherForChapter(index));
@@ -304,4 +305,46 @@ test('a direct order to the guard post at the Broken Ford is blocked by the broo
     position(game, 'ace', gap);
     assert.equal(game.journey.guards[0], undefined);
     assert.ok(game.dogs[0].pos.x < game.field.water[0].x);
+});
+
+test('the paw splits the lambs, then works behind the fleece still outside', () => {
+    const settings = structuredClone(DEFAULT_CONFIG);
+    settings.dogs[0].personality.distractibility = 0;
+    const game = lesson(27, settings);
+    const [white, black] = game.sheep;
+    assert.deepEqual([white.black, black.black], [false, true]);
+    const between = white.pos.add(black.pos).mul(.5);
+    assert.deepEqual(game.journey.guidePoint, between);
+    const pair = white.pos.dist(black.pos);
+    assert.equal(send(game, between).penned, 0);
+    assert.ok(white.pos.dist(black.pos) > pair + 100);
+    assert.equal(game.journey.regrouping, false);
+    const first = send(game, { x:850, y:410 });
+    assert.equal(first.penned, 1);
+    assert.equal(first.complete, false);
+    assert.equal(white.state, 'penned');
+    assert.match(game.journey.feedback, /black sign/);
+    assert.ok(game.journey.guidePoint.x > black.pos.x, 'black sheep goes left');
+});
+
+test('The Breakfast Bell needs a watch and a second dog near either gate after sorting', () => {
+    const settings = structuredClone(DEFAULT_CONFIG);
+    for (const dog of settings.dogs) dog.personality.distractibility = 0;
+    for (const finalPen of ['pen', 'blackPen']) {
+        const game = lesson(29, settings);
+        const [shield] = game.journey.gaps;
+        // Stop just short of the shield. The flocks can still go home.
+        position(game, 'ace', { x:shield.x - 85, y:shield.y });
+        const [, [driver, orders]] = plays[game.chapter];
+        for (const [x,y] of orders) position(game, driver, { x,y });
+        assert.equal(game.step(0).penned, 4);
+        assert.equal(game.step(0).complete, false);
+        assert.match(game.journey.feedback, /shield/);
+        const gate = game.field[finalPen];
+        position(game, driver, { x:105, y:545 });
+        position(game, driver, { x:105, y:gate.center.y });
+        assert.equal(position(game, 'ace', shield).complete, false);
+        assert.match(game.journey.feedback, /either gate/);
+        assert.equal(position(game, driver, { x:gate.x, y:gate.center.y }).complete, true);
+    }
 });
