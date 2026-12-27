@@ -21,9 +21,10 @@ private struct LivingRoom: View {
         GeometryReader { geometry in
             let size = geometry.size
             let playing = game.screen == .playing
+            let night = (23...25).contains(game.chapter)
             ZStack {
-                FarmSky(weather: game.weather, night: (23...25).contains(game.chapter))
-                TVPastureView(pasture: game.pasture)
+                FarmSky(weather: game.weather, night: night, playing: playing)
+                TVPastureView(pasture: game.pasture, weather: game.weather, night: night)
                     .frame(width: playing ? size.width : size.width * 0.61,
                            height: playing ? size.height : size.height * 0.72)
                     .offset(x: playing ? 0 : size.width * 0.177)
@@ -61,42 +62,6 @@ private struct LivingRoom: View {
         .onChange(of: reduced, initial: true) { _, value in game.reduceMotion = value }
         .onChange(of: phase, initial: true) { _, value in game.setActive(value == .active) }
         .onDisappear { game.setActive(false) }
-    }
-}
-
-private struct FarmSky: View {
-    let weather: Weather
-    let night: Bool
-    var body: some View {
-        let storm = weather == .storm || weather == .rain
-        let top = night ? Color(red: 0.09, green: 0.14, blue: 0.32) :
-            storm ? Color(red: 0.23, green: 0.41, blue: 0.54) : Color(red: 0.36, green: 0.75, blue: 0.94)
-        let base = night ? Color(red: 0.47, green: 0.46, blue: 0.69) :
-            storm ? Color(red: 0.74, green: 0.85, blue: 0.87) : Color(red: 0.97, green: 0.99, blue: 0.93)
-        LinearGradient(colors: [top, base], startPoint: .top, endPoint: .bottom)
-            .overlay {
-                Canvas { context, size in
-                    if night {
-                        for i in 0..<75 {
-                            let x = size.width * CGFloat(i * 2351 % 961) / 961
-                            let y = size.height * CGFloat(i * 131 % 573) / 623
-                            let r = CGFloat(2 + i % 4)
-                            context.fill(Path(CGRect(x: x, y: y, width: r, height: r)), with: .color(cream.opacity(0.6)))
-                        }
-                    } else {
-                        for (x, y, scale) in [(0.03, 0.3, 1.2), (0.14, 0.75, 0.64), (0.48, 0.15, 0.7),
-                                              (0.9, 0.69, 1.1), (0.98, 0.22, 1.5), (0.7, 0.82, 0.65)] {
-                            var cloud = Path()
-                            for (offset, width) in [(-110, 220), (-86, 172), (-46, 84), (-26, 47)].enumerated() {
-                                cloud.addRect(CGRect(x: x * size.width + Double(width.0) * scale,
-                                                     y: y * size.height - Double(offset * 19) * scale,
-                                                     width: Double(width.1) * scale, height: 20 * scale))
-                            }
-                            context.fill(cloud, with: .color(.white.opacity(storm ? 0.16 : 0.35)))
-                        }
-                    }
-                }.accessibilityHidden(true)
-            }
     }
 }
 
