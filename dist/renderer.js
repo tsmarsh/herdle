@@ -9,6 +9,15 @@ import Vector from './vector.js';
 const cos = .94, sin = .342, tilt = .72;
 export const depth = (p) => sin * p.x + cos * p.y;
 export const project = (p) => new Vector(cos * p.x - sin * p.y, depth(p) * tilt);
+// Undo the camera's tilt and rotation, using the same rounded matrix as project().
+function unproject(x, y) {
+    return new Vector(cos * x + sin * y / tilt, cos * y / tilt - sin * x).div(cos ** 2 + sin ** 2);
+}
+// A stick describes a screen direction, independent of camera position and zoom.
+// Foreshortening changes the bearing on the ground, but must not change the speed.
+export function groundSteering(x, y) {
+    return unproject(x, y).normalize().mul(Math.hypot(x, y));
+}
 export class Camera {
     width;
     height;
@@ -16,6 +25,7 @@ export class Camera {
     scale = 1;
     center = new Vector();
     panLimit = new Vector();
+    trackingBox = new Vector();
     aim = null;
     zoomed = false;
     constructor(width, height) {
@@ -28,6 +38,7 @@ export class Camera {
         this.center = new Vector(w / 2, (top + bottom) / 2 + 18 * this.scale)
             .sub(project(new Vector(this.width / 2, this.height / 2)).mul(this.scale));
         this.origin = this.center;
+        this.trackingBox = new Vector(w * .3, (bottom - top) * .3);
         this.panLimit = new Vector(Math.max(0, ((bounds.x + 100) * this.scale - w) / 2), Math.max(0, ((bounds.y + 170) * this.scale - bottom + top) / 2));
         if (this.zoomed && focus)
             this.follow(focus);
@@ -42,6 +53,15 @@ export class Camera {
         const delta = this.center.add(project(worldCenter).mul(this.scale)).sub(this.worldToScreen(p));
         this.pan(delta.x, delta.y);
     }
+    // Keep the camera still until a steered dog nears the edge of the zoomed field.
+    track(p) {
+        if (!this.zoomed)
+            return;
+        const center = this.center.add(project(new Vector(this.width / 2, this.height / 2)).mul(this.scale));
+        const offset = this.worldToScreen(p).sub(center);
+        const excess = (v, limit) => Math.sign(v) * Math.max(0, Math.abs(v) - limit);
+        this.pan(-excess(offset.x, this.trackingBox.x), -excess(offset.y, this.trackingBox.y));
+    }
     pan(dx, dy) {
         const delta = this.origin.sub(this.center).add(new Vector(dx, dy));
         const limit = (v, n) => Math.max(-n, Math.min(n, v));
@@ -49,8 +69,7 @@ export class Camera {
     }
     screenToWorld(x, y) {
         const p = new Vector(x, y).sub(this.origin).div(this.scale);
-        // Invert both the foreshortening and the rounded rotation matrix.
-        return new Vector(cos * p.x + sin * p.y / tilt, cos * p.y / tilt - sin * p.x).div(cos ** 2 + sin ** 2);
+        return unproject(p.x, p.y);
     }
 }
 export function paintHeart(ctx) {
