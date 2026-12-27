@@ -235,62 +235,48 @@ final class TVGame: NSObject {
     }
 }
 
-// While playing, use actual down/up events for the remote. The focus engine
-// takes over again on all menus. A thumbstick should never move menu focus
-// underneath the board or generate a second set of steering events.
-struct PastureControls: UIViewControllerRepresentable {
+// The remote needs both the down and the up event. A tvOS focus handoff
+// can consume the first press after a button disappears. Observe the window
+// only while the pasture is displayed, leaving menus to the focus engine.
+struct PastureControls: UIViewRepresentable {
     let game: TVGame
-    func makeUIViewController(context: Context) -> Receiver {
-        let receiver = Receiver()
-        receiver.game = game
-        return receiver
+    func makeUIView(context: Context) -> Surface {
+        let surface = Surface()
+        surface.game = game
+        return surface
     }
+    func updateUIView(_ surface: Surface, context: Context) {}
 
-    func updateUIViewController(_ receiver: Receiver, context: Context) {
-        // A paired pad can be idle while the player uses the remote.
-        receiver.controllerUserInteractionEnabled = true
-    }
-
-    final class Receiver: GCEventViewController {
-        private class Surface: UIView {
-            override var canBecomeFocused: Bool { true }
-        }
-        override func loadView() { view = Surface() }
+    final class Surface: UIView {
         weak var game: TVGame?
-        override var preferredFocusEnvironments: [UIFocusEnvironment] { [view] }
-        override var canBecomeFirstResponder: Bool { true }
-        override func viewDidAppear(_ animated: Bool) {
-            super.viewDidAppear(animated)
-            becomeFirstResponder()
-            // tvOS sometimes removes the menu's focus after viewDidAppear.
-            // Acquire focus on the next run loop so the first clickpad press
-            // steers the dog instead of finding a focus target.
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.game?.screen == .playing, self.view.window != nil,
-                      let system = UIFocusSystem.focusSystem(for: self.view) else { return }
-                system.requestFocusUpdate(to: self.view)
-                system.updateFocusIfNeeded()
+        private lazy var steering: [UILongPressGestureRecognizer] = {
+            [.leftArrow, .rightArrow, .upArrow, .downArrow, .select].map { (button: UIPress.PressType) in
+                let hold = UILongPressGestureRecognizer(target: self, action: #selector(press))
+                hold.minimumPressDuration = 0
+                hold.allowedTouchTypes = []
+                hold.allowedPressTypes = [NSNumber(value: button.rawValue)]
+                return hold
+            }
+        }()
+
+        override var canBecomeFocused: Bool { true }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            for hold in steering {
+                hold.view?.removeGestureRecognizer(hold)
+                window?.addGestureRecognizer(hold)
             }
         }
 
-        override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-            for press in presses {
-                switch press.type {
-                case .leftArrow, .rightArrow, .upArrow, .downArrow:
-                    game?.direction(press.type, down: true)
-                case .select: game?.cycleDog()
-                case .menu, .playPause: game?.pause()
-                default: super.pressesBegan([press], with: event)
-                }
+        @objc private func press(_ hold: UILongPressGestureRecognizer) {
+            guard let raw = hold.allowedPressTypes.first,
+                  let button = UIPress.PressType(rawValue: raw.intValue) else { return }
+            if button == .select {
+                if hold.state == .began { game?.cycleDog() }
+            } else {
+                game?.direction(button, down: hold.state == .began || hold.state == .changed)
             }
-        }
-
-        override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-            for press in presses { game?.direction(press.type, down: false) }
-        }
-
-        override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-            for press in presses { game?.direction(press.type, down: false) }
         }
     }
 }

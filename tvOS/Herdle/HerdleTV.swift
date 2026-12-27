@@ -14,6 +14,7 @@ private let honey = Color(red: 1, green: 0.82, blue: 0.39)
 
 private struct LivingRoom: View {
     @State private var game = TVGame()
+    @FocusState private var onField: Bool
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduced
 
@@ -39,6 +40,8 @@ private struct LivingRoom: View {
                     switch game.screen {
                     case .playing:
                         PastureControls(game: game)
+                            .focused($onField)
+                            .onAppear { onField = true }
                             .onExitCommand { game.pause() }
                             .onPlayPauseCommand { game.pause() }
                         HUD(game: game)
