@@ -1,4 +1,5 @@
 import Foundation
+import GameController
 import JavaScriptCore
 
 struct Point2: Codable, Equatable {
@@ -72,6 +73,7 @@ struct Frame: Codable, Equatable {
     let dogs, sheep: [Animal]
     let predators: [Predator]
     let penned, clicks, elapsedTicks, dogsUsed: Int
+    let silver: Bool?
     let scorecard: Scorecard?
     let voice: String?
     let droppings: [Point2]
@@ -86,11 +88,15 @@ struct Frame: Codable, Equatable {
 struct Scorecard: Codable, Equatable {
     let sheep, elapsedTicks, clicks, dogsUsed: Int
     let parSeconds, parClicks, parDogs: Int
+    var silver: Bool?
+
+    var isSilver: Bool { silver == true }
 
     var time: ChapterTime { ChapterTime(ticks: elapsedTicks, complete: true) }
 
     func beats(_ other: Scorecard) -> Bool {
         if sheep != other.sheep { return sheep > other.sheep }
+        if isSilver { return (elapsedTicks, dogsUsed) < (other.elapsedTicks, other.dogsUsed) }
         return (elapsedTicks, clicks, dogsUsed) < (other.elapsedTicks, other.clicks, other.dogsUsed)
     }
 }
@@ -122,19 +128,24 @@ enum CampaignProgress {
     static let location = "campaignChapter"
     static let completions = "completedCampaignChapters"
 
-    private static func scoreKey(_ chapter: Int) -> String { "campaignScorecard.\(chapter)" }
+    private static func scoreKey(_ chapter: Int, silver: Bool) -> String {
+        silver ? "campaignSilverScorecard.\(chapter)" : "campaignScorecard.\(chapter)"
+    }
 
-    static func best(for chapter: Int, in defaults: UserDefaults) -> Scorecard? {
-        guard let data = defaults.data(forKey: scoreKey(chapter)),
+    static func best(for chapter: Int, in defaults: UserDefaults, silver: Bool = false) -> Scorecard? {
+        guard let data = defaults.data(forKey: scoreKey(chapter, silver: silver)),
               let card = try? JSONDecoder().decode(Scorecard.self, from: data),
               (1...3).contains(card.sheep), (1...4).contains(card.dogsUsed),
-              card.clicks > 0, (1...Int.max / 100).contains(card.elapsedTicks) else { return nil }
+              card.isSilver == silver, silver ? card.clicks == 0 : card.clicks > 0,
+              (1...Int.max / 100).contains(card.elapsedTicks) else { return nil }
         return card
     }
 
     static func record(_ card: Scorecard, for chapter: Int, in defaults: UserDefaults) -> Scorecard {
-        if let previous = best(for: chapter, in: defaults), !card.beats(previous) { return previous }
-        defaults.set(try? JSONEncoder().encode(card), forKey: scoreKey(chapter))
+        if let previous = best(for: chapter, in: defaults, silver: card.isSilver), !card.beats(previous) {
+            return previous
+        }
+        defaults.set(try? JSONEncoder().encode(card), forKey: scoreKey(chapter, silver: card.isSilver))
         return card
     }
 
@@ -199,6 +210,17 @@ final class Simulation {
     func step(_ seconds: Double) throws -> Frame { try read("step", [seconds]) }
     func toggle(_ id: String) throws { _ = try call("toggle", [id]) }
     func move(x: Float, y: Float) throws { _ = try call("move", [x, y]) }
+
+    // Apple axes point up. The tabletop extends away from the player along
+    // negative z, which is the negative y direction in the shared pasture.
+    func gamepad(_ pad: GCExtendedGamepad, seconds: Double) throws {
+        let left = pad.leftThumbstick, right = pad.rightThumbstick
+        let all = pad.buttonY.isPressed || pad.rightThumbstickButton?.isPressed == true
+        _ = try call("gamepad", [left.xAxis.value, -left.yAxis.value,
+                                 right.xAxis.value, -right.yAxis.value, all, seconds])
+    }
+
+    func resetGamepad() throws { _ = try call("resetGamepad", []) }
 
     private func read<T: Decodable>(_ method: String, _ arguments: [Any]) throws -> T {
         let value = try call(method, arguments)

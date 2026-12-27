@@ -1,6 +1,7 @@
 // Compile alongside visionOS/Herdle/Simulation.swift on macOS. Place the
 // bundled Simulation.js next to the test executable for Bundle.main to load.
 import Foundation
+import GameController
 
 @main
 struct StoryBridge {
@@ -93,7 +94,63 @@ struct StoryBridge {
             throw Failure("The Last Pasture inherited the previous run.")
         }
         try checkNightWatch(game)
+        try checkGamepad(game)
         print("JavaScriptCore decoded all 26 chapters, lost dogs, guards, strays, predators, floodwater, clicks, time, chapter scorecards and animal cues.")
+    }
+
+    // Exercise Apple's real extended profile and the bundled JSCore adapter
+    // together, including the sign change between thumbstick and pasture y.
+    @MainActor static func checkGamepad(_ game: Simulation) throws {
+        let controller = GCController.withExtendedGamepad()
+        guard let pad = controller.extendedGamepad else { throw Failure("Missing extended controller profile.") }
+        func tick() throws -> Frame {
+            try game.gamepad(pad, seconds: 0.05)
+            return try game.step(0.05)
+        }
+        _ = try game.load(19)
+        let start = try tick()
+        pad.rightThumbstick.setValueForXAxis(0, yAxis: -1)
+        let chosen = try tick()
+        guard chosen.dogs.filter(\.selected).map(\.id) == ["duke"], chosen.elapsedTicks == 0,
+              chosen.dogsUsed == 0, chosen.silver != true else { throw Failure("Choosing Duke issued an order.") }
+        pad.rightThumbstick.setValueForXAxis(0, yAxis: 0)
+        pad.leftThumbstick.setValueForXAxis(0, yAxis: 1)
+        let run = try tick()
+        guard run.silver == true, run.clicks == 0, run.dogs[2].y < start.dogs[2].y,
+              run.dogs.filter(\.moving).map(\.id) == ["duke"] else { throw Failure("Duke didn't run up the field.") }
+        pad.buttonY.setValue(1)
+        let all = try tick()
+        guard all.dogs.allSatisfy({ $0.selected && $0.moving }) else { throw Failure("The pack didn't join Duke.") }
+        try game.resetGamepad()
+        guard try tick().dogs.allSatisfy({ !$0.moving }) else { throw Failure("Held input resumed after a reset.") }
+
+        _ = try game.load(0)
+        pad.buttonY.setValue(0)
+        pad.leftThumbstick.setValueForXAxis(0, yAxis: 0)
+        _ = try tick()
+        pad.leftThumbstick.setValueForXAxis(1, yAxis: 150.0 / 740)
+        var finish = try tick()
+        for _ in 0..<120 where !finish.complete { finish = try tick() }
+        guard let silver = finish.scorecard, silver.isSilver, silver.clicks == 0,
+              silver.dogsUsed == 1, silver.sheep == 3 else { throw Failure("Missing silver rescue score.") }
+
+        _ = try game.load(0)
+        try game.move(x: 920, y: 300)
+        var tap = try game.step(0.05)
+        for _ in 0..<120 where !tap.complete { tap = try game.step(0.05) }
+        guard let gold = tap.scorecard, !gold.isSilver, gold.clicks == 1 else {
+            throw Failure("Pinches lost gold after a gamepad run.")
+        }
+        let suite = "Herdle-Gamepad-" + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        for score in [gold, silver] { _ = CampaignProgress.record(score, for: 0, in: defaults) }
+        let restored = UserDefaults(suiteName: suite)!
+        guard CampaignProgress.best(for: 0, in: restored) == gold,
+              CampaignProgress.best(for: 0, in: restored, silver: true) == silver else {
+            throw Failure("Gold and silver records must survive together.")
+        }
+        print("Apple extended gamepad selected Duke, steered the pack and saved a silver rescue alongside gold.")
     }
 
     @MainActor static func checkNightWatch(_ game: Simulation) throws {
