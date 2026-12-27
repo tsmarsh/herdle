@@ -1,6 +1,7 @@
 import { blankLevel, createLevelSession, issues, levelFromChapter, starterLevel } from './level.js';
-import { LevelView, drawIcon } from './level-view.js';
-import { changeGoal, labels, palette, place, placement, position, replacePiece, Workspace } from './designer-workspace.js';
+import { LevelView, drawFeatureIcon, drawIcon } from './level-view.js';
+import { bounds, groups, members, resizeFeature } from './boundaries.js';
+import { changeGoal, labels, palette, place, placement, position, replacePiece, removeFeature, setMeasurement, transform, Workspace } from './designer-workspace.js';
 import { chapters } from './story.js';
 import { DEFAULT_CONFIG } from './config.js';
 import SoundEngine from './sound.js';
@@ -116,28 +117,47 @@ function history(redo = false) {
     refresh();
     announce(redo ? 'Redone' : 'Undone');
 }
-function remove(index = selected) {
+function remove(index = selected, trim = false) {
     const piece = level().pieces[index];
     if (!piece)
         return;
-    edit({ pieces: level().pieces.filter((_, i) => i !== index) }, -1);
-    announce(labels[piece.kind] + ' removed.');
+    const count = members(level().pieces, index).length;
+    edit(removeFeature(level(), index, trim), -1);
+    announce(trim && count > 1 ? 'One section erased.' : describe(piece, count) + ' removed.');
 }
-function describe(p) {
+const joinedNames = { rock: 'Rock wall', hedge: 'Hedge', water: 'Pond' };
+const joiningHints = {
+    rock: 'Touching rocks join into a wall', hedge: 'Touching hedges join automatically',
+    water: 'Touching water tiles form one pond'
+};
+function describe(p, count) {
+    if (count > 1)
+        return joinedNames[p.kind] + ' (' + count + ')';
     const dog = DEFAULT_CONFIG.dogs.find(d => d.id === p.dog);
     return labels[p.kind] + (dog ? ' · ' + dog.name : '');
 }
 function instruction() {
     if (playing)
         return;
-    const piece = level().pieces[selected];
-    const hint = piece ? describe(piece) + (mobile.matches ? ' selected · Tap the sliders to edit' : ' selected · Drag or use arrow keys to move') :
-        brush ? (brush === 'pen' && level().pieces.some(p => p.kind === 'pen') ? 'Choose a new spot for the pen' :
-            'Place ' + labels[brush].toLowerCase() + ' on the pasture') :
-            tool === 'erase' ? 'Choose an item to erase' :
-                tool === 'pan' ? 'Drag to pan the pasture' :
-                    mobile.matches ? 'Tap an item to place it, or drag to move it' :
-                        'Drag items onto the pasture or select one to edit';
+    const { pieces } = level();
+    const piece = pieces[selected];
+    let hint;
+    if (piece) {
+        const name = describe(piece, members(pieces, selected).length);
+        hint = name + (piece.radius || piece.width ? ' · Drag a corner to resize' :
+            mobile.matches ? ' selected · Tap the sliders to edit' : ' selected · Drag or use arrow keys to move');
+    }
+    else if (brush) {
+        hint = brush === 'pen' && pieces.some(p => p.kind === 'pen') ? 'Choose a new spot for the pen' :
+            joiningHints[brush] ?? 'Place ' + labels[brush].toLowerCase() + ' on the pasture';
+    }
+    else if (tool === 'erase')
+        hint = 'Erase one item or trim a joined section';
+    else if (tool === 'pan')
+        hint = 'Drag to pan the pasture';
+    else
+        hint = mobile.matches ? 'Tap an item to place it, or drag to move it' :
+            'Drag items onto the pasture or select one to edit';
     setText('hint', hint);
 }
 function choose(next, kind, index = -1) {
@@ -146,6 +166,7 @@ function choose(next, kind, index = -1) {
     brush = kind;
     ghost = cursor = undefined;
     field.dataset.tool = tool;
+    delete field.dataset.corner;
     for (const b of buttons('button[data-tool]'))
         press(b, b.dataset.tool === tool);
     for (const b of buttons('[data-piece]'))
@@ -153,13 +174,23 @@ function choose(next, kind, index = -1) {
     inspect();
     instruction();
 }
+function selectionIcon(pieces, indices) {
+    const preview = canvas('preview');
+    if (!preview.clientWidth)
+        return;
+    const p = pieces[indices[0]];
+    if (indices.length > 1)
+        drawFeatureIcon(preview, indices.map(i => pieces[i]));
+    else
+        drawIcon(preview, p.kind, p.dog);
+}
 function thumbnail() {
     for (const b of buttons('[data-piece]')) {
         drawIcon(b.querySelector('canvas'), b.dataset.piece);
     }
-    const p = level().pieces[selected];
-    if (p)
-        drawIcon(canvas('preview'), p.kind, p.dog);
+    const { pieces } = level();
+    if (pieces[selected])
+        selectionIcon(pieces, members(pieces, selected));
 }
 function catalog() {
     const tiles = element('tiles');
@@ -190,19 +221,33 @@ function arm(kind) {
         field.focus({ preventScroll: true });
     });
 }
+const rounded = (n) => String(Math.round(n * 100) / 100);
+function syncMeasurements(pieces, indices) {
+    const box = bounds(pieces, indices);
+    const values = { ...box, radius: pieces[indices[0]].radius };
+    for (const key of ['x', 'y', 'radius', 'width', 'height']) {
+        const node = input('piece-' + key);
+        const value = values[key];
+        if (node && value !== undefined)
+            node.value = rounded(value);
+    }
+}
 function inspect() {
     const p = level().pieces[selected];
+    const indices = p ? members(level().pieces, selected) : [];
+    const count = indices.length;
+    const joined = count > 1;
     document.body.classList.toggle('selected', !!p);
     element('settings').hidden = !!p;
     element('inspector').hidden = !p;
-    const heading = p ? describe(p) : 'Level settings';
+    const heading = p ? describe(p, count) : 'Level settings';
     setText('heading', heading);
     if (dialog('sheet').open)
         title();
     button('mobile-panel').setAttribute('aria-label', p ? 'Edit ' + heading : heading);
     if (!p)
         return;
-    drawIcon(canvas('preview'), p.kind, p.dog);
+    selectionIcon(level().pieces, indices);
     const fields = element('fields');
     const focus = fields.contains(document.activeElement) ? document.activeElement?.id : '';
     fields.replaceChildren();
@@ -216,16 +261,18 @@ function inspect() {
         field.inputMode = 'decimal';
         field.id = 'piece-' + key;
         field.min = String(min);
-        field.max = String(max);
+        if (max !== undefined)
+            field.max = String(max);
         field.step = 'any';
-        field.value = String(p[key]);
         field.onchange = () => {
-            // Preserve the next field's focus when switching between dimensions.
-            if (field.value && Number.isFinite(field.valueAsNumber)) {
-                edit(replacePiece(level(), selected, { [key]: field.valueAsNumber }), selected, true);
+            if (!field.value || !Number.isFinite(field.valueAsNumber)) {
+                syncMeasurements(level().pieces, members(level().pieces, selected));
+                return;
             }
-            else
-                field.value = String(level().pieces[selected][key]);
+            const next = setMeasurement(level(), selected, key, field.valueAsNumber);
+            // Preserve the next input when tabbing between dimensions, unless
+            // joining another section has changed the inspector's controls.
+            edit(next, selected, members(next.pieces, selected).length === count);
         };
         label.append(field);
         fields.append(label);
@@ -264,13 +311,15 @@ function inspect() {
     }
     value('x', 0, 1200);
     value('y', 0, 900);
-    if (p.radius)
+    if (p.radius && !joined)
         value('radius', 30, 110);
-    if (p.width) {
+    if (p.width || joined) {
         const pen = p.kind === 'pen';
-        value('width', pen ? 160 : 60, pen ? 450 : 1200);
-        value('height', pen ? 160 : 60, pen ? 450 : 900);
+        value('width', pen ? 160 : 60, pen ? 450 : p.radius ? undefined : 1200);
+        value('height', pen ? 160 : 60, pen ? 450 : p.radius ? undefined : 900);
     }
+    syncMeasurements(level().pieces, indices);
+    setText('remove-label', joined ? 'Remove ' + (p.kind === 'rock' ? 'wall' : joinedNames[p.kind].toLowerCase()) : 'Remove');
     const notes = {
         pen: 'The gate faces the middle of the field.',
         watch: 'Leave a dog at each shield while another herds.',
@@ -278,7 +327,8 @@ function inspect() {
         trail: 'Gold paw marks guide the lead dog. They are optional in play.',
         chase: 'The lost dog runs here when found. Add more points for a longer chase.'
     };
-    setText('note', notes[p.kind] || '');
+    setText('note', joined ? (p.radius ? 'Width and height scale together. ' : '') +
+        'Use the eraser to trim one section.' : notes[p.kind] || '');
     if (focus)
         document.getElementById(focus)?.focus({ preventScroll: true });
 }
@@ -312,11 +362,10 @@ function refresh(keepFields = false) {
     setText('warning', workspace.warning);
     catalog();
     if (keepFields) {
-        for (const key of ['x', 'y', 'radius', 'width', 'height']) {
-            const value = draft.pieces[selected][key];
-            if (value !== undefined)
-                input('piece-' + key).value = String(value);
-        }
+        const indices = members(draft.pieces, selected);
+        syncMeasurements(draft.pieces, indices);
+        if (indices.length > 1)
+            selectionIcon(draft.pieces, indices);
     }
     else
         inspect();
@@ -455,8 +504,11 @@ button('export').onclick = () => {
     announce('Exported ' + level().name);
 };
 button('objects').onclick = () => {
-    element('items').replaceChildren(...level().pieces.map((piece, index) => {
-        const name = describe(piece) + ' · ' + piece.x + ', ' + piece.y;
+    const { pieces } = level();
+    element('items').replaceChildren(...groups(pieces).map(indices => {
+        const index = indices[0];
+        const { x, y } = bounds(pieces, indices);
+        const name = describe(pieces[index], indices.length) + ' · ' + rounded(x) + ', ' + rounded(y);
         return row(name, () => {
             dialog('inventory').close();
             choose('select', undefined, index);
@@ -481,7 +533,8 @@ function drop(kind, p) {
         choose('select', undefined, placed.index);
         refresh();
         field.focus({ preventScroll: true });
-        announce(labels[kind] + ' placed.');
+        const count = members(level().pieces, placed.index).length;
+        announce(count > 1 ? describe(placed.level.pieces[placed.index], count) + ' joined.' : labels[kind] + ' placed.');
     });
 }
 let drag;
@@ -491,14 +544,18 @@ function begin(e, fromTile) {
     if (playing && finishedAt !== undefined)
         return;
     const node = e.currentTarget;
+    if (node === field)
+        field.focus({ preventScroll: true });
     node.setPointerCapture(e.pointerId);
     const p = relative(e);
     cursor = ghost = undefined;
-    drag = {
-        id: e.pointerId, start: p, last: p, moved: false, fromTile,
-        index: fromTile || playing ? -1 : view.hit(p.x, p.y),
-        pan: !playing && !fromTile && (tool === 'pan' || e.button === 1)
-    };
+    const pan = !playing && !fromTile && (tool === 'pan' || e.button === 1);
+    const corner = !fromTile && !pan ? grip(p) : undefined;
+    const index = fromTile || playing || pan ? -1 : corner ? selected : view.hit(p.x, p.y);
+    const indices = index >= 0 ? members(level().pieces, index) : [];
+    drag = { id: e.pointerId, start: p, last: p, moved: false, fromTile, index, indices, pan, corner };
+    if (corner)
+        field.dataset.corner = corner;
 }
 function hover(kind, p) {
     ghost = undefined;
@@ -509,15 +566,28 @@ function hover(kind, p) {
         catch { /* The drop or click explains why this item cannot be placed. */ }
     }
 }
+function grip(p) {
+    if (!playing && tool === 'select' && selected >= 0)
+        return view.handleAt(selected, p.x, p.y);
+}
 field.onpointerdown = e => begin(e);
-field.onpointerleave = () => { if (!drag)
-    ghost = undefined; };
+field.onpointerleave = () => {
+    if (!drag) {
+        ghost = undefined;
+        delete field.dataset.corner;
+    }
+};
 window.addEventListener('pointermove', e => {
     const p = relative(e);
     const world = view.world(p.x, p.y);
     if (!drag) {
         if (e.target === field && brush)
             hover(brush, world);
+        const corner = e.target === field ? grip(p) : undefined;
+        if (corner)
+            field.dataset.corner = corner;
+        else
+            delete field.dataset.corner;
         return;
     }
     if (e.pointerId !== drag.id || playing)
@@ -533,29 +603,38 @@ window.addEventListener('pointermove', e => {
         hover((drag.fromTile || brush), world);
     }
     else if (tool === 'select' && drag.index >= 0) {
-        const piece = level().pieces[drag.index];
+        if (selected !== drag.index)
+            choose('select', undefined, drag.index);
         const origin = view.world(drag.start.x, drag.start.y);
-        const change = position({ x: piece.x + world.x - origin.x, y: piece.y + world.y - origin.y }, snap);
-        drag.preview = replacePiece(level(), drag.index, change);
-        selected = drag.index;
+        const delta = { x: world.x - origin.x, y: world.y - origin.y };
+        drag.preview = transform(level(), drag.indices, delta, snap, drag.corner);
         field.classList.add('dragging');
         display(drag.preview);
+        syncMeasurements(drag.preview.pieces, drag.indices);
+        if (drag.corner) {
+            const { width, height } = bounds(drag.preview.pieces, drag.indices);
+            setText('hint', 'Size · ' + rounded(width) + ' × ' + rounded(height));
+        }
     }
     drag.last = p;
 });
 function cancelDrag() {
     field.classList.remove('dragging');
+    delete field.dataset.corner;
     drag = undefined;
     ghost = undefined;
     if (!playing)
         refresh();
 }
-window.addEventListener('pointercancel', e => { if (e.pointerId === drag?.id)
-    cancelDrag(); });
+for (const event of ['pointercancel', 'lostpointercapture']) {
+    window.addEventListener(event, e => { if (e.pointerId === drag?.id)
+        cancelDrag(); });
+}
 window.addEventListener('pointerup', e => {
     if (!drag || e.pointerId !== drag.id)
         return;
     const { index, pan, fromTile, moved, preview } = drag;
+    delete field.dataset.corner;
     drag = undefined;
     ghost = undefined;
     field.classList.remove('dragging');
@@ -581,7 +660,7 @@ window.addEventListener('pointerup', e => {
     else if (brush)
         drop(brush, world);
     else if (tool === 'erase')
-        remove(index);
+        remove(index, true);
     else if (preview)
         edit(preview, index);
     else
@@ -589,24 +668,28 @@ window.addEventListener('pointerup', e => {
 });
 function aim(key, fine) {
     const piece = level().pieces[selected];
-    const base = piece ?? cursor ?? (playing ? team().find(d => d.selected)?.pos : undefined) ?? { x: 600, y: 450 };
+    const indices = piece ? members(level().pieces, selected) : [];
+    const base = cursor ?? (playing ? team().find(d => d.selected)?.pos : undefined) ?? { x: 600, y: 450 };
     const step = !playing && snap ? 50 : fine ? 1 : piece ? 10 : 25;
     const dx = Number(key === 'ArrowRight') - Number(key === 'ArrowLeft');
     const dy = Number(key === 'ArrowDown') - Number(key === 'ArrowUp');
-    const next = position({
+    if (tool === 'pan') {
+        view.pan(-dx * 30, -dy * 30);
+        return;
+    }
+    if (piece) {
+        edit(transform(level(), indices, { x: dx * step, y: dy * step }, snap));
+        const { x, y } = bounds(level().pieces, members(level().pieces, selected));
+        announce(rounded(x) + ', ' + rounded(y));
+        return;
+    }
+    cursor = position({
         x: Math.max(0, Math.min(1200, base.x + step * dx)),
         y: Math.max(0, Math.min(900, base.y + step * dy))
     }, !playing && snap);
-    if (tool === 'pan')
-        view.pan(-dx * 30, -dy * 30);
-    else if (piece)
-        edit(replacePiece(level(), selected, next));
-    else {
-        cursor = next;
-        if (brush)
-            hover(brush, next);
-    }
-    announce(next.x + ', ' + next.y);
+    if (brush)
+        hover(brush, cursor);
+    announce(cursor.x + ', ' + cursor.y);
 }
 field.onkeydown = e => {
     if (finishedAt !== undefined || drag || e.ctrlKey || e.metaKey || e.altKey)
@@ -614,6 +697,17 @@ field.onkeydown = e => {
     if (e.key.startsWith('Arrow')) {
         e.preventDefault();
         aim(e.key, e.shiftKey);
+    }
+    else if (!playing && selected >= 0 && (e.key === '[' || e.key === ']')) {
+        const indices = members(level().pieces, selected);
+        const { width, height } = bounds(level().pieces, indices);
+        if (!width)
+            return;
+        e.preventDefault();
+        const step = (e.key === ']' ? 1 : -1) * (snap ? 50 : 10);
+        edit(resizeFeature(level(), indices, 'center', { x: width + step, y: height + step }, false));
+        const size = bounds(level().pieces, members(level().pieces, selected));
+        announce('Size ' + rounded(size.width) + ' by ' + rounded(size.height));
     }
     else if (e.key === 'Enter' && !e.repeat) {
         const target = cursor ?? { x: 600, y: 450 };
@@ -625,7 +719,7 @@ field.onkeydown = e => {
             const p = view.screen(target);
             const index = view.hit(p.x, p.y);
             if (tool === 'erase')
-                remove(index);
+                remove(index, true);
             else
                 choose('select', undefined, index);
         }
@@ -757,8 +851,10 @@ window.addEventListener('keydown', e => {
         return;
     const key = e.key.toLowerCase();
     if (key === 'escape') {
-        if (drag)
+        if (drag && !playing) {
             cancelDrag();
+            return;
+        }
         if (playing)
             exit();
         else {
@@ -819,7 +915,8 @@ function frame(now) {
             advance(delta / 1000);
         if (playing && finishedAt !== undefined && sceneTime - finishedAt > 950)
             show('result');
-        const plop = view.draw(sceneTime, { play: playing, grid: snap, selected, cursor, ghost, finishedAt });
+        const selection = drag?.preview ? drag.indices : undefined;
+        const plop = view.draw(sceneTime, { play: playing, grid: snap, selected, selection, cursor, ghost, finishedAt });
         if (plop && playing)
             sound.plop();
     }

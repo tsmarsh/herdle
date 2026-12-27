@@ -54,8 +54,9 @@ Sheep react to every dog nearby. They keep a little space between themselves and
 Open **Chapters → Level designer** or visit [the designer](https://hurdle.tildarc.com/designer/). Start on **Clover Bend** and choose **Playtest**. Send Ace to the middle of the open gate to see how the flock moves. Choose **Edit** to return to the same starting positions.
 
 - Choose **Levels** to start a field, duplicate a draft, or edit a copy of any of the 23 story chapters under **Templates**. Edits and playtest scores leave the story and your chapter records untouched.
-- Pick an item and click or tap the field to place it. Drag to move it. Select a pen, patch of water or obstacle to change its size. The pen opens towards the middle of the field.
-- With the pasture focused, use the arrow keys to aim or move a selected item. Press **Enter** to place, select or send a dog, and **Delete** to remove a selection. Use **Ctrl/⌘ Z** to undo and **Ctrl/⌘ Shift Z** to redo.
+- Pick an item and click or tap the field to place it. Drag to move it. Select a pen, patch of water or obstacle and drag a corner to resize it. Use the inspector to type exact dimensions. On a phone, tap the sliders to open the inspector. The pen opens towards the middle of the field.
+- Rocks, hedges and water join automatically when they touch another piece of the same type. Move, resize or delete the whole feature in one step. Use the eraser to trim one section or split a wall or pond.
+- With the pasture focused, use the arrow keys to aim or move a selected item. Press `[` to shrink selected terrain or a pen and `]` to grow it. Press **Enter** to place, select or send a dog, and **Delete** to remove a selection. Use **Ctrl/⌘ Z** to undo and **Ctrl/⌘ Shift Z** to redo.
 - For a herding field, place up to twelve sheep and one pen. Leave a dog free to drive if you add guards. For a reunion, give each lost dog a rescuer. A trail suggests a route for the lead dog. Chase points send a single lost dog on to the next meeting spot.
 - Choose the weather, flock temperament, first sheep’s voice and gold targets. The designer checks starting positions and missing pieces. Play the field to check that the routes work and the targets feel fair.
 

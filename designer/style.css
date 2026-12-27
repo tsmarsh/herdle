@@ -111,6 +111,8 @@ button.small { width: 33px; height: 33px; min-height: 33px; min-width: 33px; mar
 #field[data-tool="erase"] { cursor: cell }
 #field[data-tool="place"] { cursor: crosshair }
 #field.dragging { cursor: grabbing }
+#field[data-corner="nw"], #field[data-corner="se"] { cursor: nwse-resize }
+#field[data-corner="ne"], #field[data-corner="sw"] { cursor: nesw-resize }
 #issues, #warning {
     position: absolute; max-width: 92%; width: max-content; left: 50%; translate: -50% 0;
     background: #fff5d7; color: #834916; box-shadow: 0 2px 3px #46592c20;
@@ -152,6 +154,7 @@ input[type="number"] { width: 65px; min-height: 33px; text-align: center; margin
 input::-webkit-inner-spin-button, input::-webkit-outer-spin-button { -webkit-appearance: none }
 #preview { display: block; width: 100%; height: 95px; background: #f1f4e6; border-radius: 13px }
 #fields { gap: 11px }
+#fields input[type="number"] { width: 79px }
 #note, #reunion-note, #library-note { font-size: 15px; color: var(--muted); line-height: 1.4 }
 #note:empty { display: none }
 #remove, #to-settings, .library-actions button:not(.primary), .actions button:not(.primary) { border: 1px solid var(--border); padding-inline: 12px }

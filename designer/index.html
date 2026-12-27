@@ -111,7 +111,7 @@
         </section>
         <div class="stage">
             <canvas id="field" tabindex="0" aria-label="Level pasture" aria-describedby="hint keyboard"></canvas>
-            <span class="sr" id="keyboard">Use arrow keys to aim or move a selection. Press Enter to place, select or send a dog. Use Delete to remove a selection. Press Escape to cancel or leave playtest.</span>
+            <span class="sr" id="keyboard">Use arrow keys to aim or move a selection. Press Enter to place, select or send a dog. Press the left and right bracket keys to shrink or grow terrain and pens. Use Delete to remove a selection or the eraser to trim one section. Press Escape to cancel or leave playtest.</span>
             <button id="issues" hidden aria-haspopup="dialog"></button>
         </div>
         <div id="side" class="edit-only">
@@ -159,7 +159,7 @@
                     <canvas id="preview" aria-hidden="true"></canvas>
                     <div id="fields"></div>
                     <p id="note"></p>
-                    <button id="remove" class="danger"><svg aria-hidden="true"><use href="#i-bin"/></svg>Remove</button>
+                    <button id="remove" class="danger"><svg aria-hidden="true"><use href="#i-bin"/></svg><span id="remove-label">Remove</span></button>
                     <button id="to-settings"><svg aria-hidden="true"><use href="#i-sliders"/></svg>Level settings</button>
                 </div>
             </aside>
