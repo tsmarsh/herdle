@@ -31,6 +31,16 @@
             <path fill="white" d="M6 10h2v2H6zm6 0h2v2h-2z"/>
             <path fill="#eca31b" d="M8 13h4v2H8z"/>
         </symbol>
+        <symbol id="silver-sheep" viewBox="0 0 20 18">
+            <use href="#sheep-slot" color="#40566b"/>
+            <path fill="#8ca4b9" d="M6 1h8v2h2v3h2v3h-3v3H5V9H2V6h2V3h2z"/>
+            <path fill="#cfdfec" d="M6 1h8v2h2v4h-3v2H7V7H4V3h2z"/>
+            <path fill="#ffffff" d="M6 1h6v2H8v2H4V3h2zm7 4h2v2h-2z"/>
+            <path fill="#324454" d="M4 8h3v2h6V8h3v5h-2v2h-1v2H7v-2H6v-2H4z"/>
+            <path fill="#cfdfec" d="M1 10h3v2H1zm15 0h3v2h-3z"/>
+            <path fill="white" d="M6 10h2v2H6zm6 0h2v2h-2z"/>
+            <path fill="#8ca4b9" d="M8 13h4v2H8z"/>
+        </symbol>
         <symbol id="dog" viewBox="0 0 18 18">
             <path fill="currentColor" d="M1 0h4v2h2v2h4V2h2V0h4v12h-2v3h-2v2H5v-2H3v-3H1z"/>
             <path fill="#f89c83" d="M2 2h2v2h1v2H2zm14 0h-2v2h-1v2h3z"/>
@@ -94,7 +104,8 @@
         <div class="run play-only">
             <strong id="run-name"></strong>
             <span id="progress" role="status"></span>
-            <span aria-label="Clicks"><svg aria-hidden="true"><use href="#i-clicks"/></svg><span id="count"></span></span>
+            <span id="click-count" aria-label="Clicks"><svg aria-hidden="true"><use href="#i-clicks"/></svg><span id="count"></span></span>
+            <span id="silver-run" hidden><svg aria-hidden="true"><use href="#silver-sheep"/></svg>Silver</span>
             <span role="timer" aria-label="Time"><svg aria-hidden="true"><use href="#i-clock"/></svg><span id="time"></span></span>
             <button id="pause" title="Pause (P)" aria-label="Pause"><svg aria-hidden="true"><use href="#i-pause"/></svg></button>
             <button id="retry" title="Restart" aria-label="Restart"><svg aria-hidden="true"><use href="#i-retry"/></svg></button>
@@ -157,6 +168,7 @@
                         <label><svg aria-hidden="true"><use href="#i-clock"/></svg>Time (s)<input type="number" min="1" max="3600" id="seconds" inputmode="numeric"></label>
                         <label><svg aria-hidden="true"><use href="#i-clicks"/></svg>Clicks<input type="number" min="1" max="999" id="clicks" inputmode="numeric"></label>
                         <label><svg aria-hidden="true"><use href="#i-paw"/></svg>Dogs<input type="number" min="1" max="4" id="dogs" inputmode="numeric"></label>
+                        <p>Joystick runs earn silver sheep for finishing, time and dogs used.</p>
                     </fieldset>
                 </div>
                 <div id="inspector" hidden>
@@ -221,7 +233,7 @@
             <button class="primary" id="confirm"></button>
         </div>
     </dialog>
-    <dialog id="result" aria-labelledby="result-title">
+    <dialog id="result" aria-labelledby="result-title" aria-describedby="rating report">
         <h2 id="result-title"></h2>
         <div id="rating"></div>
         <p id="report"></p>

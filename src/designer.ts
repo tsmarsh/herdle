@@ -816,19 +816,24 @@ function pause() {
     }, { once: true });
 }
 function advance(seconds: number) {
-    const { penned, clicks, elapsedTicks, scorecard } = session.step(seconds);
+    const { penned, clicks, elapsedTicks, dogsUsed, silver = false, scorecard } = session.step(seconds);
     sound.voice(session.takeVoice());
     const { journey } = session;
     const friends = journey.lostDogs.length;
     const progress = friends ? journey.arrived + ' / ' + friends : penned + ' / ' + session.sheep.length;
     setText('progress', progress + (friends ? ' found' : ' penned'));
+    if (element('click-count').hidden !== silver) {
+        element('click-count').hidden = silver;
+        element('silver-run').hidden = !silver;
+        announce(silver ? 'Silver sheep. Finish and meet the time and dog targets.' : 'Gold targets restored.');
+    }
     setText('count', String(clicks));
     setText('time', (elapsedTicks / 60).toFixed(1) + 's');
     const dogs = team().filter(d => d.selected);
     const hint = journey.feedback.startsWith('Deep water') ? 'Deep water! Go around the bank.' :
         journey.predators.length && journey.feedback ? journey.feedback :
         !dogs.length ? 'Choose a dog to move' :
-        joystick.visible && !clicks ? 'Drag the stick to steer or tap the field to send a dog' :
+        joystick.visible && !dogsUsed ? 'Drag the stick to steer or tap the field to send a dog' :
         !friends && penned === session.sheep.length && journey.feedback ? journey.feedback :
         journey.guards.some(g => !g) ? 'Leave a dog at each blue shield and guide the flock home' :
         friends ? (journey.guidePoint ? 'Follow the gold paw to find the lost dog' : 'Bring a dog to each heart') :
@@ -837,18 +842,20 @@ function advance(seconds: number) {
     if (!scorecard) return;
     joystick.setEnabled(false);
     finishedAt = sceneTime;
-    const { sheep, dogsUsed, parClicks, parDogs, parSeconds } = scorecard;
+    const { sheep, parClicks, parDogs, parSeconds } = scorecard;
+    const medal = silver ? 'silver' : 'golden';
     setText('result-title', friends ? 'Together again!' : 'All safely home!');
     element('rating').replaceChildren(...[1, 2, 3].map(n => {
         const earned = n <= sheep;
-        const sheepIcon = icon(earned ? 'golden-sheep' : 'sheep-slot');
+        const sheepIcon = icon(earned ? medal + '-sheep' : 'sheep-slot');
         if (earned) sheepIcon.classList.add('earned');
         return sheepIcon;
     }));
     element('rating').setAttribute('role', 'img');
-    element('rating').setAttribute('aria-label', sheep + ' out of 3 golden sheep');
-    setText('report', 'Time ' + (elapsedTicks / 60).toFixed(2) + 's / ' + parSeconds + 's\nClicks ' + clicks + ' / ' +
-        parClicks + '   ·   Dogs ' + dogsUsed + ' / ' + parDogs);
+    element('rating').setAttribute('aria-label', sheep + ' out of 3 ' + medal + ' sheep');
+    const clickReport = silver ? '' : 'Clicks ' + clicks + ' / ' + parClicks + '   ·   ';
+    setText('report', 'Time ' + (elapsedTicks / 60).toFixed(2) + 's / ' + parSeconds + 's\n' +
+        clickReport + 'Dogs ' + dogsUsed + ' / ' + parDogs);
     setText('hint', 'Playtest complete');
 }
 button('play').onclick = button('retry').onclick = start;
