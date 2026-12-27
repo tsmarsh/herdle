@@ -106,22 +106,51 @@ var Herdle = (() => {
     }
   };
   var Pen = class {
-    constructor(x, y, width3, height3) {
+    constructor(x, y, width3, height3, gateSide) {
       __publicField(this, "x");
       __publicField(this, "y");
       __publicField(this, "width");
       __publicField(this, "height");
       __publicField(this, "center");
+      __publicField(this, "gateSide");
       this.x = x;
       this.y = y;
       this.width = width3;
       this.height = height3;
       this.center = new Vector(x + width3 / 2, y + height3 / 2);
+      this.gateSide = gateSide ?? (this.center.x < 600 ? "right" : "left");
+    }
+    get verticalGate() {
+      return this.gateSide === "left" || this.gateSide === "right";
+    }
+    get gate() {
+      switch (this.gateSide) {
+        case "left":
+          return new Vector(this.x, this.center.y);
+        case "right":
+          return new Vector(this.x + this.width, this.center.y);
+        case "top":
+          return new Vector(this.center.x, this.y);
+        case "bottom":
+          return new Vector(this.center.x, this.y + this.height);
+      }
     }
     contains(entity) {
       return entity.pos.x > this.x && entity.pos.x < this.x + this.width && entity.pos.y > this.y && entity.pos.y < this.y + this.height;
     }
   };
+  function splitPen(x, y, width3, height3, split, whiteGate, blackGate) {
+    const across = split === "horizontal";
+    if (whiteGate === (across ? "bottom" : "right") || blackGate === (across ? "top" : "left")) {
+      throw new RangeError("Put both gates on the outside of the pen.");
+    }
+    const w = across ? width3 : width3 / 2;
+    const h = across ? height3 / 2 : height3;
+    return {
+      pen: new Pen(x, y, w, h, whiteGate),
+      blackPen: new Pen(across ? x : x + w, across ? y + h : y, w, h, blackGate)
+    };
+  }
   var Dog = class extends Entity {
     constructor(id, name, key, color, x, y, personality) {
       super(x, y, 12, color);
@@ -422,12 +451,17 @@ var Herdle = (() => {
     for (const bank of field.water)
       surface(bank.x, bank.y, bank.width, bank.height);
     function rails(pen, closed) {
-      const left = pen.center.x < width / 2;
-      surface(pen.x, pen.y, pen.width, 0);
-      surface(pen.x, pen.y + pen.height, pen.width, 0);
-      if (left || closed)
+      const opening = closed ? void 0 : pen.gateSide;
+      const white = field.pen;
+      const sharedTop = pen.x === white.x && pen.y === white.y + white.height;
+      const sharedLeft = pen.y === white.y && pen.x === white.x + white.width;
+      if (opening !== "top" && !sharedTop)
+        surface(pen.x, pen.y, pen.width, 0);
+      if (opening !== "bottom")
+        surface(pen.x, pen.y + pen.height, pen.width, 0);
+      if (opening !== "left" && !sharedLeft)
         surface(pen.x, pen.y, 0, pen.height);
-      if (!left || closed)
+      if (opening !== "right")
         surface(pen.x + pen.width, pen.y, 0, pen.height);
     }
     rails(field.pen, sheep.black);
@@ -459,7 +493,7 @@ var Herdle = (() => {
       if (safe) {
         if (speed < 1)
           sheep.vel = new Vector();
-      } else if (pen?.contains(sheep) && Math.abs(pen.center.x - sheep.pos.x) <= pen.width / 2 - 24) {
+      } else if (pen?.contains(sheep) && (pen.verticalGate ? Math.abs(pen.center.x - sheep.pos.x) <= pen.width / 2 - 24 : Math.abs(pen.center.y - sheep.pos.y) <= pen.height / 2 - 24)) {
         sheep.state = SheepState.PENNED;
       } else if (spooked)
         sheep.state = SheepState.SPOOKED;
@@ -684,12 +718,12 @@ var Herdle = (() => {
       hint: "Keep three dogs near the bear. Leave the fourth free to guide both lambs into the pen.",
       title: "Two little voices",
       action: "Meet the lambs",
-      passage: "The bear ambles off in search of honey. At first light, a black lamb and a white one peek through the same hole in the hedge. Their mums are calling from opposite pens."
+      passage: "The bear ambles off in search of honey. At first light, a black lamb and a white one peek through the same hole in the hedge. Their mums are calling from either side of a fence."
     },
     {
       name: "Chalk and Coal",
       lesson: "Two flocks",
-      hint: "Slip Ace between the lambs. Guide each one to the sign that matches its wool.",
+      hint: "Two gates, one pen. Guide the white lamb to the white sign, then the black lamb to the black sign.",
       title: "A kiss through the rails",
       action: "Follow the bleats",
       passage: "Each little nose finds its mum. Across the lane, two more friends are sticking together like burrs on a tail."
@@ -705,7 +739,7 @@ var Herdle = (() => {
     {
       name: "The Breakfast Bell",
       lesson: "Two flocks",
-      hint: "Send Ace between the pair to the shield. Take Shep along each dry bank to sort the flocks.",
+      hint: "Send Ace between the pair to the shield. Guide the white pair through the top gate and the black pair through the side.",
       title: "Home at last",
       action: "Play again",
       passage: "Four woolly noses dip into the troughs. Ace, Shep, Duke and Fido curl up by the fire. When the rain starts again, nobody stirs."
@@ -861,16 +895,14 @@ var Herdle = (() => {
       flock: [at(450, 640), at(615, 600)],
       pen: pasture(640)
     },
-    // Two flocks came down together. First cut between them in open
-    // grass, then drive along separate paths and finally leave a guard.
+    // Learn the two gates, cut between close neighbours, then post a guard.
     {
       team: 1,
-      dogStart: at(600, 630),
+      dogStart: at(220, 365),
       sheepVoice: "lamb",
-      flock: [at(685, 450)],
-      blackFlock: [at(515, 450)],
-      pen: pasture(400),
-      blackPen: pasture(400, true)
+      flock: [at(495, 365)],
+      blackFlock: [at(580, 535)],
+      ...splitPen(850, 300, 290, 300, "horizontal", "left", "left")
     },
     {
       team: 1,
@@ -878,17 +910,15 @@ var Herdle = (() => {
       obstacles: row(690, [450], 60),
       flock: [at(525, 390)],
       blackFlock: [at(525, 510)],
-      pen: pasture(250),
-      blackPen: pasture(650)
+      ...splitPen(850, 300, 290, 300, "horizontal", "left", "left")
     },
     {
       team: 2,
       watches: [at(445, 390)],
-      water: [{ x: 545, y: 342, width: 225, height: 100 }],
-      flock: [at(315, 320), at(700, 218)],
-      blackFlock: [at(315, 460), at(755, 533)],
-      pen: pasture(210),
-      blackPen: pasture(595)
+      water: [{ x: 545, y: 350, width: 180, height: 80 }],
+      flock: [at(315, 320), at(720, 266)],
+      blackFlock: [at(315, 460), at(710, 515)],
+      ...splitPen(770, 300, 290, 300, "horizontal", "top", "left")
     }
   ];
   var chapters = passages.map((p) => p.name);
@@ -903,23 +933,31 @@ var Herdle = (() => {
       throw new Error("A lesson needs a reunion or a pen");
     return { pen: goal, ...blackPen && { blackPen }, obstacles, water, sheepSpawns: flock };
   }
-  function gate(pen) {
-    return at(pen.center.x < 600 ? pen.x + pen.width : pen.x, pen.center.y);
-  }
   function aimFrom(pos, field, pen = field.pen) {
-    const { obstacles, water } = field;
-    const opening = gate(pen);
-    const side = pen.center.x < 600 ? -1 : 1;
-    const inside = at(opening.x + side * 65, opening.y);
-    if ((opening.x - pos.x) * side < 40 && Math.abs(pos.y - opening.y) > pen.height / 2 - 18) {
-      return at(opening.x - side * 110, pos.y);
+    const sign = pen.gateSide === "left" || pen.gateSide === "top" ? 1 : -1;
+    const local = ({ x, y }) => pen.verticalGate ? at(sign * x, y) : at(sign * y, x);
+    const world = ({ x, y }) => pen.verticalGate ? at(sign * x, y) : at(y, sign * x);
+    const span = pen.verticalGate ? pen.height : pen.width;
+    const start = local(pos), opening = local(pen.gate);
+    if (opening.x - start.x < 40 && Math.abs(start.y - opening.y) > span / 2 - 18) {
+      return world(at(opening.x - 110, start.y));
     }
-    if (!obstacles.length && !water.length)
-      return inside;
     const bounds = [
-      ...obstacles.map(({ pos: pos2, radius }) => ({ x: pos2.x - radius, y: pos2.y - radius, width: 2 * radius, height: 2 * radius })),
-      ...water
+      ...field.obstacles.map(({ pos: pos2, radius }) => {
+        const { x, y } = local(pos2);
+        return { x: x - radius, y: y - radius, width: 2 * radius, height: 2 * radius };
+      }),
+      ...field.water.map(({ x, y, width: width3, height: height3 }) => {
+        const a = local(at(x, y)), b = local(at(x + width3, y + height3));
+        return { x: Math.min(a.x, b.x), y: a.y, width: Math.abs(a.x - b.x), height: b.y - a.y };
+      })
     ];
+    return world(aroundBend(start, opening, bounds, pen.verticalGate ? 900 : 1200));
+  }
+  function aroundBend(pos, opening, bounds, depth) {
+    const inside = at(opening.x + 65, opening.y);
+    if (!bounds.length)
+      return inside;
     const left = Math.min(...bounds.map((r) => r.x)), right = Math.max(...bounds.map((r) => r.x + r.width));
     if (pos.x >= right)
       return inside;
@@ -929,8 +967,8 @@ var Herdle = (() => {
     const exit = pos.y + (opening.y - pos.y) * (right - pos.x) / (opening.x - pos.x);
     if (Math.max(y, exit) < top - 32 || Math.min(y, exit) > bottom + 32)
       return inside;
-    const turns = [top - 84, bottom + 84].filter((y2) => y2 > 30 && y2 < 870);
-    const cost = (y2) => Math.abs(pos.y - y2) + Math.abs(opening.y - y2) - Math.min(y2, 900 - y2, 200);
+    const turns = [top - 84, bottom + 84].filter((y2) => y2 > 30 && y2 < depth - 30);
+    const cost = (y2) => Math.abs(pos.y - y2) + Math.abs(opening.y - y2) - Math.min(y2, depth - y2, 200);
     const turn = turns.sort((a, b) => cost(a) - cost(b))[0];
     if (!turn)
       return inside;
@@ -989,7 +1027,8 @@ var Herdle = (() => {
         const outside = this.sheep.filter((s) => s.state !== SheepState.PENNED);
         for (const s of outside) {
           const other = s.black ? this.field.pen : this.blackPen;
-          if (Math.abs(s.pos.x - gate(other).x) < 48 && Math.abs(s.pos.y - other.center.y) < other.height / 2) {
+          const delta = s.pos.sub(other.gate);
+          if (other.verticalGate ? Math.abs(delta.x) < 48 && Math.abs(delta.y) < other.height / 2 : Math.abs(delta.y) < 48 && Math.abs(delta.x) < other.width / 2) {
             return s.black ? "Wrong gate! Turn the black sheep towards the black sign." : "Wrong gate! Turn the white sheep towards the white sign.";
           }
         }
@@ -1160,7 +1199,7 @@ var Herdle = (() => {
         this.notice = "The sheep are safe. Leave a dog at each blue shield.";
         return false;
       }
-      if (!this.dogs.some((d) => !guards.includes(d) && (d.pos.dist(gate(pen)) < 220 || blackPen && d.pos.dist(gate(blackPen)) < 220))) {
+      if (!this.dogs.some((d) => !guards.includes(d) && (d.pos.dist(pen.gate) < 220 || blackPen && d.pos.dist(blackPen.gate) < 220))) {
         this.notice = blackPen ? "Leave a dog on watch. Bring the free dog to either gate." : "Leave the guards on watch. Bring the free dog to the pen gate.";
         return false;
       }
@@ -1619,7 +1658,7 @@ var Herdle = (() => {
     session = createSession(index);
     const { chapter, field } = session;
     const { pen, blackPen, obstacles, water } = field;
-    const rect = ({ x, y, width: width3, height: height3 }) => ({ x, y, width: width3, height: height3 });
+    const rect = ({ x, y, width: width3, height: height3, gateSide }) => ({ x, y, width: width3, height: height3, gateSide });
     return JSON.stringify({
       chapter,
       weather: weatherForChapter(chapter),
